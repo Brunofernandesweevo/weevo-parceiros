@@ -1,0 +1,19 @@
+# dependências e build
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# segredos
+.env
+.env*.local
+
+# DADOS PESSOAIS (LGPD): nunca enviar ao GitHub
+seed/
+referencia/
+
+# sistema
+.DS_Store
+Thumbs.db
+.vercel

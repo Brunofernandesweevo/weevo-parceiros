@@ -1,0 +1,180 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
+  genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen,
+} from "./regras";
+
+const cfg = {
+  tpl1: DEFAULT_TPL1,
+  tpl2: DEFAULT_TPL2,
+  data_evento: "07/10 (quarta-feira), às 16h",
+  local: "Weevo, R. Lafayete Lamartine, 1945, Candelária, Natal/RN",
+  link: "weevoedu.com",
+};
+
+function contato(p: Partial<Contato>): Contato {
+  return {
+    id: "x", nome: "Fulano de Tal", empresa: "", telefone: "", segmento: "", tipo: "Parceiro", nota: null,
+    ponto_contato_original: "", ponto_contato: "", veio_workshop: false, status: "A contatar",
+    status_atualizado_em: null, cupom: null, origem: "planilha", removido_em: null, ...p,
+  };
+}
+
+const arnaud = contato({ id: "arnaud-silva-8525", nome: "Arnaud Silva", empresa: "ELITE Consultores", telefone: "(84) 99108-8525", cupom: "Convidado_Arnaud_Silva" });
+
+describe("mensagens", () => {
+  it("critério 3: convite do Arnaud sai igual ao modelo, sem linha em branco duplicada", () => {
+    const m = renderMsg(arnaud, 1, cfg);
+    expect(m.startsWith("Oi, Arnaud! Tudo bem?\n\nSeparei")).toBe(true);
+    expect(m).toBe(DEFAULT_TPL1.replace("{primeiro_nome}", "Arnaud"));
+    expect(m).not.toMatch(/\n\s*\n\s*\n/);
+  });
+
+  it("critério 4: detalhes sem cupom escondem a frase de inscrição", () => {
+    const m = renderMsg({ ...arnaud, cupom: null }, 2, cfg);
+    expect(m).not.toContain("inscrição");
+    expect(m).not.toContain("[[");
+    expect(m).not.toMatch(/\n\s*\n\s*\n/);
+    expect(m).toBe("Que bom, Arnaud! Seguem os detalhes:\n\n*Data:* 07/10 (quarta-feira), às 16h\n*Local:* Weevo, R. Lafayete Lamartine, 1945, Candelária, Natal/RN\n\nTe espero lá!");
+  });
+
+  it("detalhes com cupom mostram link e cupom", () => {
+    expect(renderMsg(arnaud, 2, cfg)).toContain("Faça sua inscrição em weevoedu.com e use o cupom *Convidado_Arnaud_Silva*. Ele zera o valor do ingresso.");
+  });
+
+  it("data vazia vira 'a definir' e variável desconhecida fica como está", () => {
+    const m = renderMsg(arnaud, 1, { ...cfg, data_evento: " ", tpl1: "{data} {xyz} {empresa}" });
+    expect(m).toBe("a definir {xyz} ELITE Consultores");
+  });
+
+  it("primeiro nome normaliza tudo maiúsculo ou minúsculo", () => {
+    expect(firstName("JOÃO DA SILVA")).toBe("João");
+    expect(firstName("maria clara")).toBe("Maria");
+    expect(firstName("McDonald Silva")).toBe("McDonald");
+  });
+
+  it("empresa vazia, None, - e travessão somem", () => {
+    for (const e of ["", "None", "-", "—"]) expect(cleanEmpresa(e)).toBe("");
+  });
+
+  it("prévia converte *negrito* e escapa HTML", () => {
+    expect(waHtml("*oi* <b>")).toBe("<b>oi</b> &lt;b&gt;");
+  });
+});
+
+describe("WhatsApp", () => {
+  it("normaliza número", () => {
+    expect(phoneDigits("(84) 99108-8525")).toBe("5584991088525");
+    expect(phoneDigits("+55 84 99108-8525")).toBe("5584991088525");
+    expect(phoneDigits("8432221111")).toBe("558432221111");
+    expect(phoneDigits("99108-8525")).toBe("991088525");
+    expect(phoneDigits("")).toBe("");
+  });
+});
+
+describe("cupom e indicação", () => {
+  it("critério 8: Maria Teste Souza gera Convidado_Maria_Souza", () => {
+    expect(genCupom("Maria Teste Souza", new Set())).toBe("Convidado_Maria_Souza");
+  });
+  it("sufixos de família usam o penúltimo nome", () => {
+    expect(genCupom("José Carlos Filho", new Set())).toBe("Convidado_Jose_Carlos");
+    expect(genCupom("José Filho", new Set())).toBe("Convidado_Jose_Filho");
+  });
+  it("nome de uma palavra e repetidos", () => {
+    expect(genCupom("Cleiner", new Set())).toBe("Convidado_Cleiner");
+    expect(genCupom("Ana Lima", new Set(["Convidado_Ana_Lima", "Convidado_Ana_Lima_2"]))).toBe("Convidado_Ana_Lima_3");
+  });
+  it("critério 8: telefone repetido é bloqueado pelos 8 últimos dígitos", () => {
+    expect(telefoneRepetido("84 9 9108-8525", [arnaud])).toBe(true);
+    expect(telefoneRepetido("(84) 99999-0000", [arnaud])).toBe(false);
+    expect(telefoneRepetido("", [arnaud])).toBe(false);
+    expect(telefoneRepetido("99108-8525", [{ ...arnaud, removido_em: "2026-10-01" }])).toBe(false);
+  });
+  it("id de indicação", () => {
+    expect(idIndicacao("Maria Teste Souza", 36)).toBe("novo-mariatestesouza-10");
+  });
+});
+
+describe("lista", () => {
+  const base = [
+    contato({ id: "a", nome: "Bruno", nota: 3, telefone: "1" }),
+    contato({ id: "b", nome: "Ana", nota: 5 }),
+    contato({ id: "c", nome: "Carla", nota: 5, telefone: "1", status: SEMP, status_atualizado_em: "2026-10-01T10:00:00Z" }),
+    contato({ id: "d", nome: "Davi", tipo: "Cliente", nota: 5, telefone: "1" }),
+    contato({ id: "e", nome: "Edu", tipo: "Cliente", status: "Topou", status_atualizado_em: "2026-10-01T10:00:00Z" }),
+    contato({ id: "f", nome: "Fabi", nota: 5, telefone: "1", veio_workshop: true }),
+    contato({ id: "g", nome: "Gil", tipo: "", origem: "indicacao" }),
+    contato({ id: "h", nome: "Hugo", removido_em: "2026-10-01T10:00:00Z" }),
+  ];
+  const f = { ponto: TODOS, status: "", nota: 0, busca: "", ocultarVeio: false, soComTelefone: false };
+
+  it("quem aparece (noSistema) e ordenação", () => {
+    expect(base.filter(noSistema).map((c) => c.id)).toEqual(["a", "b", "c", "e", "f", "g"]);
+    expect(filtrar(base, f).map((c) => c.id)).toEqual(["f", "b", "a", "e", "g", "c"]);
+  });
+
+  it("ocultar quem veio, só com telefone, nota e busca", () => {
+    expect(filtrar(base, { ...f, ocultarVeio: true }).map((c) => c.id)).not.toContain("f");
+    expect(filtrar(base, { ...f, soComTelefone: true }).map((c) => c.id)).toEqual(["f", "a", "c"]);
+    expect(filtrar(base, { ...f, nota: 5 }).map((c) => c.id)).toEqual(["f", "b", "c"]);
+    expect(filtrar(base, { ...f, busca: "CARL" }).map((c) => c.id)).toEqual(["c"]);
+  });
+
+  it("contadores", () => {
+    expect(contadores(filtrar(base, f))).toEqual({ contatos: 6, contatados: 1, responderam: 1, toparam: 1, semPotencial: 1 });
+  });
+
+  it("critério 7: trocar o ponto move o card e atualiza as contagens", () => {
+    const l = base.map((c) => ({ ...c, ponto_contato: "Rai Firmo" }));
+    l[0] = { ...l[0], ponto_contato: "Pedro Galvão" };
+    expect(contagemPontos(l)).toEqual({ total: 6, opcoes: [["Rai Firmo", 5], ["Pedro Galvão", 1]] });
+    expect(filtrar(l, { ...f, ponto: "Pedro Galvão" }).map((c) => c.id)).toEqual(["a"]);
+    l[0] = { ...l[0], ponto_contato: "" };
+    expect(contagemPontos(l).opcoes).toEqual([["Rai Firmo", 5], ["Sem ponto de contato", 1]]);
+  });
+
+  it("responsáveis: ignora Verificar e Outros, mas mostra valor atual fora da lista", () => {
+    const l = [contato({ ponto_contato: "Verificar" }), contato({ ponto_contato: "Zé" })];
+    const r = listaResponsaveis(["Rai Firmo", "Álvaro"], l);
+    expect(r).toEqual(["Álvaro", "Rai Firmo", "Zé"]);
+    expect(opcoesPonto("Verificar", r)[0]).toBe("Verificar");
+  });
+});
+
+describe("exportação", () => {
+  it("critério 10: 9 colunas na ordem", () => {
+    const rows = [
+      contato({ nome: "Ana", status: "Topou", status_atualizado_em: "2026-10-01T18:20:00Z", cupom: "C1" }),
+      contato({ nome: "Bia", ponto_contato_original: "X", ponto_contato: "Y" }),
+      contato({ nome: "Caio" }),
+    ];
+    const tsv = paraTSV(linhasExport(rows)).split("\n");
+    expect(tsv[0]).toBe("Nome\tEmpresa\tTelefone\tPonto de contato\tCupom\tStatus\tData\tNova indicação\tPonto alterado");
+    expect(tsv.length).toBe(3);
+    expect(tsv[1].split("\t")).toEqual(["Ana", "", "", "", "C1", "Topou", "01/10 15:20", "", ""]);
+    expect(tsv[2].split("\t")[8]).toBe("Sim");
+    expect(paraCSV(linhasExport(rows)).startsWith("﻿Nome;Empresa")).toBe(true);
+  });
+  it("datas no fuso de São Paulo", () => {
+    expect(fmtWhen("2026-10-01T02:30:00Z")).toBe("30/09 23:30");
+  });
+});
+
+// Confere os números da carga (item 9.5 do PRD) direto no arquivo de seed, quando ele existir.
+const SEED = "seed/contatos.json";
+describe.runIf(existsSync(SEED))("seed", () => {
+  const dados: Contato[] = JSON.parse(readFileSync(SEED, "utf8"));
+  it("números de conferência", () => {
+    expect(dados.length).toBe(1051);
+    expect(dados.filter((c) => c.tipo === "Parceiro").length).toBe(196);
+    expect(dados.filter((c) => c.veio_workshop).length).toBe(167);
+    expect(dados.filter((c) => !c.cupom).length).toBe(8);
+  });
+  it("critério 2: Pedro Galvão sem quem veio ao workshop", () => {
+    const rows = filtrar(dados, { ponto: "Pedro Galvão", status: "", nota: 0, busca: "", ocultarVeio: true, soComTelefone: false });
+    console.log("Pedro Galvão:", contadores(rows), rows.slice(0, 3).map((c) => c.nome));
+    expect(rows.length).toBeGreaterThan(0);
+  });
+});

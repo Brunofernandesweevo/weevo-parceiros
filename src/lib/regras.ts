@@ -1,0 +1,292 @@
+// Regras de negócio da página de convites (portadas de referencia/artefato-atual.html).
+// Funções puras: não acessam banco nem tela, para poderem ser testadas.
+
+export type Contato = {
+  id: string;
+  nome: string;
+  empresa: string;
+  telefone: string;
+  segmento: string;
+  tipo: string; // 'Parceiro' | 'Cliente' | ''
+  nota: number | null;
+  ponto_contato_original: string;
+  ponto_contato: string;
+  veio_workshop: boolean;
+  status: string;
+  status_atualizado_em: string | null;
+  cupom: string | null;
+  origem: string; // 'planilha' | 'indicacao'
+  criado_em?: string;
+  removido_em?: string | null;
+};
+
+export type ConfigMensagem = {
+  tpl1: string;
+  tpl2: string;
+  data_evento: string;
+  local: string;
+  link: string;
+  imagem_path: string;
+};
+
+export const SEMP = "Sem potencial de parceria";
+export const STATUSES = [
+  "A contatar",
+  "Mensagem enviada",
+  "Respondeu",
+  "Reunião marcada",
+  "Topou",
+  "Não topou",
+  "Sem resposta (3 tentativas)",
+  SEMP,
+];
+export const SEM_PONTO = "Sem ponto de contato";
+export const TODOS = "__all";
+
+export const DEFAULT_TPL1 = `Oi, {primeiro_nome}! Tudo bem?
+
+Separei uma vaga de cortesia para você no próximo workshop da Weevo *Gestão com IA: sua empresa menos dependente de você*. Nele mostramos, na prática, como donos de empresa estão usando IA para automatizar e delegar tarefas com qualidade.
+
+O ingresso custa R$ 797 e estou convidando pessoalmente algumas pessoas. Mais pra frente quero conversar com você sobre uma possível parceria, mas antes faço questão que você conheça nosso trabalho de perto.
+
+Topa vir?`;
+
+export const DEFAULT_TPL2 = `Que bom, {primeiro_nome}! Seguem os detalhes:
+
+*Data:* {data}
+*Local:* {local}
+
+[[Faça sua inscrição em {link} e use o cupom *{cupom}*. Ele zera o valor do ingresso.]]
+
+Te espero lá!`;
+
+export const RESPONSAVEIS_INICIAIS = [
+  "Rai Firmo", "Vinicius Godoy", "Pedro Galvão", "Igor Freire", "Marcelo Medeiros",
+  "Maria Clara Carvalho", "Clebson Werner", "Walter Danilo", "Cleiner", "João Gabriel",
+  "Josué Josadak", "Emerson Matheus", "Tuanne Mariz", "Lucas Mega", "Valdomiro",
+  "Cassio Maia", "Thais Poliana", "Alvaro", "Leocárdio",
+];
+
+const ptSort = (a: string, b: string) => a.localeCompare(b, "pt");
+
+// ---------- textos ----------
+
+export function cap(w: string) {
+  if (!w) return w;
+  return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+}
+
+export function firstName(n: string) {
+  const t = (n || "").trim().split(/\s+/)[0] || "";
+  return t === t.toUpperCase() || t === t.toLowerCase() ? cap(t) : t;
+}
+
+export function cleanEmpresa(e: string | null | undefined) {
+  if (!e || /^(none|-|—)$/i.test(e)) return "";
+  return e;
+}
+
+export function renderMsg(c: Contato, which: 1 | 2, cfg: Pick<ConfigMensagem, "tpl1" | "tpl2" | "data_evento" | "local" | "link">) {
+  const vars: Record<string, string> = {
+    primeiro_nome: firstName(c.nome),
+    nome: c.nome,
+    empresa: cleanEmpresa(c.empresa),
+    cupom: c.cupom || "",
+    data: cfg.data_evento.trim() || "a definir",
+    local: cfg.local.trim(),
+    link: cfg.link.trim(),
+  };
+  let t = (which === 2 ? cfg.tpl2 : cfg.tpl1).replace(/\[\[([\s\S]*?)\]\]/g, (_m, inner: string) => {
+    const keys = [...inner.matchAll(/\{(\w+)\}/g)].map((x) => x[1]);
+    return keys.some((k) => !vars[k]) ? "" : inner;
+  });
+  t = t.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+  return t
+    .split("\n")
+    .filter((l, i, a) => !(l.trim() === "" && i > 0 && a[i - 1].trim() === ""))
+    .join("\n")
+    .trim();
+}
+
+// Converte *negrito* do WhatsApp em <b> para as prévias (texto já escapado).
+export function waHtml(s: string) {
+  const esc = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return esc.replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+}
+
+export function phoneDigits(t: string) {
+  const d = (t || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("55") && d.length >= 12) return d;
+  if (d.length === 10 || d.length === 11) return "55" + d;
+  return d;
+}
+
+export function linkWhatsApp(c: Contato, msg: string) {
+  const ph = phoneDigits(c.telefone);
+  return ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msg)}` : "";
+}
+
+const fmtData = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+const fmtHora = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
+export function fmtWhen(at: string | null | undefined) {
+  if (!at) return "";
+  const d = new Date(at);
+  return fmtData.format(d) + " " + fmtHora.format(d);
+}
+
+// ---------- lista ----------
+
+export const pontoOf = (c: Contato) => c.ponto_contato || "";
+export const pontoAlterado = (c: Contato) => (c.ponto_contato || "") !== (c.ponto_contato_original || "");
+
+// Quem aparece na lista: parceiros, novas indicações e quem já tem andamento.
+export function noSistema(c: Contato) {
+  if (c.removido_em) return false;
+  return c.tipo === "Parceiro" || c.origem === "indicacao" || (!!c.status && c.status !== "A contatar");
+}
+
+export type Filtros = {
+  ponto: string; // TODOS, SEM_PONTO ou nome
+  status: string; // "" = todos
+  nota: number; // 0 = qualquer
+  busca: string;
+  ocultarVeio: boolean;
+  soComTelefone: boolean;
+};
+
+export function ordenar(a: Contato, b: Contato) {
+  return (
+    Number(a.status === SEMP) - Number(b.status === SEMP) ||
+    Number(b.tipo === "Parceiro") - Number(a.tipo === "Parceiro") ||
+    (b.nota || 0) - (a.nota || 0) ||
+    Number(!!b.telefone) - Number(!!a.telefone) ||
+    a.nome.localeCompare(b.nome, "pt")
+  );
+}
+
+export function filtrar(lista: Contato[], f: Filtros) {
+  const q = f.busca.trim().toLowerCase();
+  return lista
+    .filter((c) => {
+      if (!noSistema(c)) return false;
+      if (f.ponto !== TODOS && (pontoOf(c) || SEM_PONTO) !== f.ponto) return false;
+      if (f.status && c.status !== f.status) return false;
+      if (f.nota && !((c.nota || 0) >= f.nota)) return false;
+      if (f.ocultarVeio && c.veio_workshop) return false;
+      if (f.soComTelefone && !c.telefone) return false;
+      if (q && !(c.nome + " " + c.empresa + " " + (c.cupom || "")).toLowerCase().includes(q)) return false;
+      return true;
+    })
+    .sort(ordenar);
+}
+
+export function contadores(rows: Contato[]) {
+  return {
+    contatos: rows.length,
+    contatados: rows.filter((c) => !["A contatar", SEMP].includes(c.status)).length,
+    responderam: rows.filter((c) => ["Respondeu", "Reunião marcada", "Topou"].includes(c.status)).length,
+    toparam: rows.filter((c) => c.status === "Topou").length,
+    semPotencial: rows.filter((c) => c.status === SEMP).length,
+  };
+}
+
+// Opções do filtro de ponto de contato: [nome, contagem], maior contagem primeiro.
+export function contagemPontos(lista: Contato[]) {
+  const cnt: Record<string, number> = {};
+  let total = 0;
+  for (const c of lista) {
+    if (!noSistema(c)) continue;
+    total++;
+    const k = pontoOf(c) || SEM_PONTO;
+    cnt[k] = (cnt[k] || 0) + 1;
+  }
+  const nomes = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+  return { total, opcoes: nomes.map((n) => [n, cnt[n]] as [string, number]) };
+}
+
+// Responsáveis do seletor do card e da lista sugerida no cadastro.
+export function listaResponsaveis(responsaveisAtivos: string[], lista: Contato[]) {
+  const s = new Set(responsaveisAtivos);
+  for (const c of lista) {
+    if (c.removido_em) continue;
+    const p = pontoOf(c);
+    if (p && p !== "Verificar" && p !== "Outros") s.add(p);
+  }
+  return [...s].sort(ptSort);
+}
+
+export function opcoesPonto(atual: string, responsaveis: string[]) {
+  const extra = atual && !responsaveis.includes(atual) ? [atual] : [];
+  return extra.concat(responsaveis);
+}
+
+export function segmentos(lista: Contato[]) {
+  return [...new Set(lista.map((c) => c.segmento).filter(Boolean))].sort(ptSort);
+}
+
+// ---------- nova indicação ----------
+
+export function clean(s: string) {
+  return (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9]/g, "");
+}
+
+const SUF = new Set(["Filho", "Neto", "Junior", "Jr", "Sobrinho", "Segundo", "Terceiro"]);
+
+export function genCupom(nome: string, usados: Set<string>) {
+  const toks = (nome || "")
+    .trim()
+    .split(/\s+/)
+    .map(clean)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+  if (!toks.length) return "";
+  let last = toks[toks.length - 1];
+  if (SUF.has(last) && toks.length > 2) last = toks[toks.length - 2];
+  const base = "Convidado_" + toks[0] + (toks.length > 1 ? "_" + last : "");
+  let c = base;
+  let i = 2;
+  while (usados.has(c)) c = base + "_" + i++;
+  return c;
+}
+
+export function idIndicacao(nome: string, agora = Date.now()) {
+  return "novo-" + clean(nome).toLowerCase().slice(0, 30) + "-" + agora.toString(36);
+}
+
+export function telefoneRepetido(tel: string, lista: Contato[]) {
+  const dig = (tel || "").replace(/\D/g, "");
+  if (!dig) return false;
+  return lista.some((c) => !c.removido_em && c.telefone && c.telefone.replace(/\D/g, "").slice(-8) === dig.slice(-8));
+}
+
+// ---------- exportação ----------
+
+export const COLUNAS_EXPORT = ["Nome", "Empresa", "Telefone", "Ponto de contato", "Cupom", "Status", "Data", "Nova indicação", "Ponto alterado"];
+
+export function linhasExport(rows: Contato[]) {
+  return rows
+    .filter((c) => c.status_atualizado_em || pontoAlterado(c) || c.origem === "indicacao")
+    .map((c) => [
+      c.nome,
+      cleanEmpresa(c.empresa),
+      c.telefone,
+      pontoOf(c),
+      c.cupom || "",
+      c.status,
+      fmtWhen(c.status_atualizado_em),
+      c.origem === "indicacao" ? "Sim" : "",
+      pontoAlterado(c) ? "Sim" : "",
+    ]);
+}
+
+export function paraTSV(linhas: string[][]) {
+  return [COLUNAS_EXPORT.join("\t")].concat(linhas.map((l) => l.map((v) => v.replace(/[\t\n]/g, " ")).join("\t"))).join("\n");
+}
+
+// CSV no padrão do Excel em português (ponto e vírgula, com BOM para acentos).
+export function paraCSV(linhas: string[][]) {
+  const q = (v: string) => (/[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  return "﻿" + [COLUNAS_EXPORT, ...linhas].map((l) => l.map(q).join(";")).join("\r\n");
+}
