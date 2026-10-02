@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
-import { ETAPAS_INTERESSE, ETAPA_CURTA, SEMP, SEM_PERFIL, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
+import { ETAPAS_INTERESSE, ETAPA_CURTA, SEMP, SEM_PERFIL, rotuloPerfil, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
 
 type Usuario = { email: string; nome: string | null; admin: boolean };
 type Responsavel = { nome: string; ativo: boolean };
@@ -40,6 +40,24 @@ export default function Admin({ email }: { email: string }) {
     setQuemCadastrou(Object.fromEntries((ev.data || []).map((e) => [e.contato_id, e.usuario_email])));
   }, [sb]);
 
+  const [semPerfil, setSemPerfil] = useState<Contato[]>([]);
+  const [quemMarcou, setQuemMarcou] = useState<Record<string, string>>({});
+  const carregarSemPerfil = useCallback(async () => {
+    const [c, ev] = await Promise.all([
+      sb.from("contatos").select("*").eq("status", SEMP).is("removido_em", null).order("status_atualizado_em", { ascending: false, nullsFirst: false }),
+      sb.from("eventos").select("contato_id, usuario_email, em").eq("tipo", "status").eq("para", SEMP).order("em", { ascending: true }),
+    ]);
+    setSemPerfil((c.data as Contato[]) || []);
+    // fica o registro mais recente de cada contato
+    setQuemMarcou(Object.fromEntries((ev.data || []).map((e) => [e.contato_id, e.usuario_email])));
+  }, [sb]);
+
+  async function devolverParaLista(c: Contato) {
+    const { error } = await sb.rpc("mudar_status", { p_id: c.id, p_status: "A contatar" });
+    setMsg(error ? "Não consegui salvar. Tente de novo." : `${c.nome} voltou para "A contatar".`);
+    if (!error) carregarSemPerfil();
+  }
+
   const carregarTodos = useCallback(async () => {
     const lista: Contato[] = [];
     for (let de = 0; ; de += 1000) {
@@ -55,12 +73,14 @@ export default function Admin({ email }: { email: string }) {
     carregar();
     carregarIndicacoes();
     carregarTodos();
+    carregarSemPerfil();
     // novas indicações aparecem sozinhas, sem recarregar a página
     const canal = sb
       .channel("admin-indicacoes")
       .on("postgres_changes", { event: "*", schema: "public", table: "contatos" }, (p) => {
         const novo = p.new as Contato;
         if (novo?.origem === "indicacao") carregarIndicacoes();
+        carregarSemPerfil();
         if (novo?.id)
           setTodos((l) => {
             const i = l.findIndex((c) => c.id === novo.id);
@@ -74,7 +94,7 @@ export default function Admin({ email }: { email: string }) {
     return () => {
       sb.removeChannel(canal);
     };
-  }, [sb, carregar, carregarIndicacoes, carregarTodos]);
+  }, [sb, carregar, carregarIndicacoes, carregarTodos, carregarSemPerfil]);
 
   const [gerando, setGerando] = useState<string | null>(null);
   async function gerarNoStripe(c: Indicacao) {
@@ -243,6 +263,42 @@ export default function Admin({ email }: { email: string }) {
           </table>
         </div>
         <p className="sub">Atualiza sozinha quando alguém do time muda um contato. Passe o mouse no nome da coluna para ver a etapa completa.</p>
+        </div>
+      </details>
+
+      <details className="admin-sec">
+        <summary>
+          <h2 id="tSemPerfil">Contatos sem perfil</h2>
+          <span className="resumo">{semPerfil.length} contato{semPerfil.length === 1 ? "" : "s"}</span>
+        </summary>
+        <div className="admin-corpo">
+        <p className="sub">Quem o time marcou com o botão &quot;Sem perfil&quot; (não tem perfil para parceria nem para cliente).</p>
+        {semPerfil.length === 0 ? (
+          <p className="sub">Ninguém marcado como sem perfil.</p>
+        ) : (
+          <div className="tbl-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr><th>Contato</th><th>Telefone</th><th>Ponto de contato</th><th>Perfil</th><th>Marcado</th><th></th></tr>
+              </thead>
+              <tbody>
+                {semPerfil.map((c) => (
+                  <tr key={c.id}>
+                    <td><b>{c.nome}</b>{cleanEmpresa(c.empresa) && <div className="sub">{cleanEmpresa(c.empresa)}</div>}</td>
+                    <td className="mono">{c.telefone || "Sem telefone"}</td>
+                    <td>{c.ponto_contato || "Sem ponto de contato"}</td>
+                    <td>{rotuloPerfil(c.tipo)}</td>
+                    <td>
+                      {fmtWhen(c.status_atualizado_em) || "Antes do sistema"}
+                      {quemMarcou[c.id] && <div className="sub">{["importacao", "migração de etapas"].includes(quemMarcou[c.id]) ? "marcado antes do sistema" : `por ${nomeDe(quemMarcou[c.id])}`}</div>}
+                    </td>
+                    <td><button type="button" className="linkbtn" onClick={() => devolverParaLista(c)}>Devolver para &quot;A contatar&quot;</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         </div>
       </details>
 
