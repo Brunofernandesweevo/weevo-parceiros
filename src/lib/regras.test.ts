@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
   genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
-  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil,
 } from "./regras";
 
 const cfg = {
@@ -112,28 +112,36 @@ describe("lista", () => {
   const f = { ponto: TODOS, status: "", nota: 0, busca: "", ocultarVeio: false, soComTelefone: false };
 
   it("quem aparece (noSistema) e ordenação", () => {
-    expect(base.filter(noSistema).map((c) => c.id)).toEqual(["a", "b", "c", "e", "f", "g"]);
-    expect(filtrar(base, f).map((c) => c.id)).toEqual(["f", "b", "a", "e", "g", "c"]);
+    expect(base.filter(noSistema).map((c) => c.id)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
+    expect(filtrar(base, f).map((c) => c.id)).toEqual(["f", "b", "a", "d", "e", "g", "c"]);
   });
 
   it("ocultar quem veio, só com telefone, nota e busca", () => {
     expect(filtrar(base, { ...f, ocultarVeio: true }).map((c) => c.id)).not.toContain("f");
-    expect(filtrar(base, { ...f, soComTelefone: true }).map((c) => c.id)).toEqual(["f", "a", "c"]);
-    expect(filtrar(base, { ...f, nota: 5 }).map((c) => c.id)).toEqual(["f", "b", "c"]);
+    expect(filtrar(base, { ...f, soComTelefone: true }).map((c) => c.id)).toEqual(["f", "a", "d", "c"]);
+    expect(filtrar(base, { ...f, nota: 5 }).map((c) => c.id)).toEqual(["f", "b", "d", "c"]);
     expect(filtrar(base, { ...f, busca: "CARL" }).map((c) => c.id)).toEqual(["c"]);
   });
 
+  it("filtro de perfil", () => {
+    expect(filtrar(base, { ...f, perfil: "Cliente" }).map((c) => c.id)).toEqual(["d", "e"]);
+    expect(filtrar(base, { ...f, perfil: SEM_PERFIL }).map((c) => c.id)).toEqual(["g"]);
+    expect(filtrar(base, { ...f, perfil: "Parceiro" }).length).toBe(4);
+    expect(rotuloPerfil("Cliente")).toBe("Potencial cliente");
+    expect(rotuloPerfil("")).toBe("Nenhum perfil");
+  });
+
   it("contadores", () => {
-    expect(contadores(filtrar(base, f))).toEqual({ contatos: 6, contatados: 1, interessados: 1, inscritos: 1, vieram: 1, indicaram: 0, semPerfil: 1 });
+    expect(contadores(filtrar(base, f))).toEqual({ contatos: 7, contatados: 1, interessados: 1, inscritos: 1, vieram: 1, indicaram: 0, semPerfil: 1 });
   });
 
   it("critério 7: trocar o ponto move o card e atualiza as contagens", () => {
     const l = base.map((c) => ({ ...c, ponto_contato: "Rai Firmo" }));
     l[0] = { ...l[0], ponto_contato: "Pedro Galvão" };
-    expect(contagemPontos(l)).toEqual({ total: 6, opcoes: [["Rai Firmo", 5], ["Pedro Galvão", 1]] });
+    expect(contagemPontos(l)).toEqual({ total: 7, opcoes: [["Rai Firmo", 6], ["Pedro Galvão", 1]] });
     expect(filtrar(l, { ...f, ponto: "Pedro Galvão" }).map((c) => c.id)).toEqual(["a"]);
     l[0] = { ...l[0], ponto_contato: "" };
-    expect(contagemPontos(l).opcoes).toEqual([["Rai Firmo", 5], ["Sem ponto de contato", 1]]);
+    expect(contagemPontos(l).opcoes).toEqual([["Rai Firmo", 6], ["Sem ponto de contato", 1]]);
   });
 
   it("responsáveis: ignora Verificar e Outros, mas mostra valor atual fora da lista", () => {

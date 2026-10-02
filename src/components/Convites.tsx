@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import {
-  ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores,
+  ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil,
   contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport, linkWhatsApp,
   listaResponsaveis, opcoesPonto, paraCSV, paraTSV, pontoAlterado, pontoOf, renderMsg, segmentos, telefoneRepetido, waHtml,
 } from "@/lib/regras";
@@ -67,6 +67,7 @@ function descreverEvento(e: Evento) {
   switch (e.tipo) {
     case "status": return `${e.de || "A contatar"} → ${e.para}`;
     case "ponto_contato": return `Ponto de contato: ${e.de || "sem ponto"} → ${e.para || "sem ponto"}`;
+    case "tipo": return `Perfil: ${rotuloPerfil(e.de || "")} → ${rotuloPerfil(e.para || "")}`;
     case "criacao": return `Indicação cadastrada: ${e.para}`;
     case "remocao": return "Indicação removida";
     case "copia_convite": return "Copiou o convite";
@@ -109,6 +110,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
 
   // filtros
   const [ponto, setPonto] = useState(TODOS);
+  const [perfil, setPerfil] = useState("");
   const [status, setStatus] = useState("");
   const [nota, setNota] = useState(0);
   const [busca, setBusca] = useState("");
@@ -256,8 +258,8 @@ export default function Convites({ email, admin }: { email: string; admin: boole
 
   // ---------- derivados ----------
   const rows = useMemo(
-    () => filtrar(contatos, { ponto, status, nota, busca, ocultarVeio, soComTelefone }),
-    [contatos, ponto, status, nota, busca, ocultarVeio, soComTelefone],
+    () => filtrar(contatos, { ponto, perfil, status, nota, busca, ocultarVeio, soComTelefone }),
+    [contatos, ponto, perfil, status, nota, busca, ocultarVeio, soComTelefone],
   );
   const cont = contadores(rows);
   const pontos = useMemo(() => contagemPontos(contatos), [contatos]);
@@ -351,6 +353,15 @@ export default function Convites({ email, admin }: { email: string; admin: boole
   function alternarPotencial(c: Contato) {
     if (c.status === SEMP) mudarStatus(c, "A contatar", `${firstName(c.nome)} voltou para a lista`);
     else mudarStatus(c, SEMP, `${firstName(c.nome)} marcado como sem perfil para parceria nem para cliente`);
+  }
+
+  async function mudarPerfil(c: Contato, tipo: string) {
+    try {
+      aplicar(await rpc<Contato>("mudar_tipo", { p_id: c.id, p_tipo: tipo }));
+      toast(`${firstName(c.nome)} agora tem o perfil ${rotuloPerfil(tipo)}`);
+    } catch {
+      toast("Não consegui salvar o perfil. Tente de novo.");
+    }
   }
 
   async function mudarPonto(c: Contato, p: string) {
@@ -527,7 +538,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
             <span className="name">{c.nome}</span>
             {emp && <span className="co">{emp}</span>}
             <span className="chips">
-              {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : ""}`}>{c.tipo}</span>}
+              {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
               {c.nota != null && <span className={`chip n${c.nota}`}>Nota {c.nota}</span>}
               {c.segmento && <span className="chip">{c.segmento}</span>}
               {c.veio_workshop && <span className="chip veio">Já veio ao workshop</span>}
@@ -554,6 +565,12 @@ export default function Convites({ email, admin }: { email: string; admin: boole
               <select className="ponto" value={pAtual} onChange={(e) => mudarPonto(c, e.target.value)} aria-label={`Ponto de contato de ${c.nome}`}>
                 <option value="">Sem ponto de contato</option>
                 {opcoesPonto(pAtual, responsaveis).map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            <label className="mini">
+              Perfil
+              <select value={c.tipo || ""} onChange={(e) => mudarPerfil(c, e.target.value)} aria-label={`Perfil de ${c.nome}`}>
+                {PERFIS.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
               </select>
             </label>
             <label className="mini">
@@ -686,6 +703,12 @@ export default function Convites({ email, admin }: { email: string; admin: boole
             <option value={TODOS}>Todos os pontos de contato ({pontos.total})</option>
             {pontos.opcoes.map(([n, q]) => <option key={n} value={n}>{n} ({q})</option>)}
           </select>
+          <select aria-label="Perfil" value={perfil} onChange={(e) => mudarFiltro(setPerfil)(e.target.value)}>
+            <option value="">Todos os perfis</option>
+            <option value="Parceiro">Parceiro</option>
+            <option value="Cliente">Potencial cliente</option>
+            <option value={SEM_PERFIL}>Nenhum perfil</option>
+          </select>
           <select aria-label="Status" value={status} onChange={(e) => mudarFiltro(setStatus)(e.target.value)}>
             <option value="">Todos os status</option>
             {STATUSES.map((s) => <option key={s}>{s}</option>)}
@@ -744,11 +767,9 @@ export default function Convites({ email, admin }: { email: string; admin: boole
               <datalist id="segList">{segs.map((s) => <option key={s} value={s} />)}</datalist>
             </label>
             <label className="f" htmlFor="nTipo">
-              Tipo
+              Perfil
               <select id="nTipo" value={nTipo} onChange={(e) => setNTipo(e.target.value)}>
-                <option>Parceiro</option>
-                <option>Cliente</option>
-                <option value="">Não sei</option>
+                {PERFIS.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
               </select>
             </label>
             <label className="f" htmlFor="nNota">

@@ -61,6 +61,15 @@ export const STATUS_ANTIGO: Record<string, string> = {
   "Sem potencial de parceria": SEMP,
 };
 export const converterStatus = (st: string) => STATUS_ANTIGO[st] || st || "A contatar";
+// Perfil do contato (coluna "tipo" no banco). "Cliente" aparece na tela como "Potencial cliente".
+export const PERFIS: { valor: string; rotulo: string }[] = [
+  { valor: "Parceiro", rotulo: "Parceiro" },
+  { valor: "Cliente", rotulo: "Potencial cliente" },
+  { valor: "", rotulo: "Nenhum perfil" },
+];
+export const rotuloPerfil = (tipo: string) => PERFIS.find((p) => p.valor === (tipo || ""))?.rotulo || tipo;
+export const SEM_PERFIL = "nenhum"; // valor do filtro para "Nenhum perfil"
+
 export const SEM_PONTO = "Sem ponto de contato";
 export const TODOS = "__all";
 
@@ -164,14 +173,14 @@ export function fmtWhen(at: string | null | undefined) {
 export const pontoOf = (c: Contato) => c.ponto_contato || "";
 export const pontoAlterado = (c: Contato) => (c.ponto_contato || "") !== (c.ponto_contato_original || "");
 
-// Quem aparece na lista: parceiros, novas indicações e quem já tem andamento.
+// Quem aparece na lista: todos os contatos, menos as indicações removidas.
 export function noSistema(c: Contato) {
-  if (c.removido_em) return false;
-  return c.tipo === "Parceiro" || c.origem === "indicacao" || (!!c.status && c.status !== "A contatar");
+  return !c.removido_em;
 }
 
 export type Filtros = {
   ponto: string; // TODOS, SEM_PONTO ou nome
+  perfil?: string; // "" = todos, "Parceiro", "Cliente" ou SEM_PERFIL
   status: string; // "" = todos
   nota: number; // 0 = qualquer
   busca: string;
@@ -195,6 +204,7 @@ export function filtrar(lista: Contato[], f: Filtros) {
     .filter((c) => {
       if (!noSistema(c)) return false;
       if (f.ponto !== TODOS && (pontoOf(c) || SEM_PONTO) !== f.ponto) return false;
+      if (f.perfil && (c.tipo || "") !== (f.perfil === SEM_PERFIL ? "" : f.perfil)) return false;
       if (f.status && c.status !== f.status) return false;
       if (f.nota && !((c.nota || 0) >= f.nota)) return false;
       if (f.ocultarVeio && c.veio_workshop) return false;

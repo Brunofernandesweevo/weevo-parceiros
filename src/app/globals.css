@@ -49,7 +49,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .prev-title{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600;margin-bottom:6px}
 .alert{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
 .bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:10px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line)}
-.filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .toggles{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:14px}
 .toggles label{display:flex;gap:6px;align-items:center;cursor:pointer}
 .toggles input{width:auto}
@@ -163,3 +163,4 @@ button.when{background:none;border:none;padding:0;min-height:0;font-weight:400;c
 .tbl-wrap{overflow-x:auto}
 @media (max-width:700px){.admin-add{grid-template-columns:minmax(0,1fr)}}
 .mini select{max-width:min(100%,280px)}
+.chip.cli{background:var(--sunk);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
