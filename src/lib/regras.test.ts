@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
   genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
-  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom,
 } from "./regras";
 
 const cfg = {
@@ -149,6 +149,22 @@ describe("lista", () => {
     const r = listaResponsaveis(["Rai Firmo", "Álvaro"], l);
     expect(r).toEqual(["Álvaro", "Rai Firmo", "Zé"]);
     expect(opcoesPonto("Verificar", r)[0]).toBe("Verificar");
+  });
+});
+
+describe("pedido de cupom", () => {
+  it("monta a mensagem para o Raí sem linhas vazias", () => {
+    const m = msgPedidoCupom(contato({ nome: "Maria Teste Souza", telefone: "(84) 98888-7777", tipo: "Parceiro", nota: 4, ponto_contato: "Tuanne Mariz", cupom: "Convidado_Maria_Souza", empresa: "-" }));
+    expect(m).toBe([
+      "Oi, Raí! Cadastrei uma nova indicação no sistema de convites. Pode criar o cupom?",
+      "",
+      "*Nome:* Maria Teste Souza",
+      "*Telefone:* (84) 98888-7777",
+      "*Perfil:* Parceiro",
+      "*Possibilidade:* 4 de 5",
+      "*Ponto de contato:* Tuanne Mariz",
+      "*Cupom sugerido:* Convidado_Maria_Souza",
+    ].join("\n"));
   });
 });
 

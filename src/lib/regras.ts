@@ -325,3 +325,24 @@ export function paraCSV(linhas: string[][]) {
   const q = (v: string) => (/[";\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   return "﻿" + [COLUNAS_EXPORT, ...linhas].map((l) => l.map(q).join(";")).join("\r\n");
 }
+
+// ---------- pedido de cupom ----------
+
+// Mensagem que o ponto de contato manda ao Raí para ele criar o cupom de uma indicação nova.
+export function msgPedidoCupom(c: Contato) {
+  const linhas: [string, string][] = [
+    ["Nome", c.nome],
+    ["Empresa", cleanEmpresa(c.empresa)],
+    ["Telefone", c.telefone],
+    ["Segmento", c.segmento],
+    ["Perfil", rotuloPerfil(c.tipo)],
+    ["Possibilidade", c.nota == null ? "" : `${c.nota} de 5`],
+    ["Ponto de contato", c.ponto_contato],
+    ["Cupom sugerido", c.cupom || ""],
+  ];
+  return [
+    "Oi, Raí! Cadastrei uma nova indicação no sistema de convites. Pode criar o cupom?",
+    "",
+    ...linhas.filter(([, v]) => v).map(([k, v]) => `*${k}:* ${v}`),
+  ].join("\n");
+}

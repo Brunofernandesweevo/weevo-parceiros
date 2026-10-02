@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import {
-  ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil,
+  ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil, msgPedidoCupom,
   contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport, linkWhatsApp,
   listaResponsaveis, opcoesPonto, paraCSV, paraTSV, pontoAlterado, pontoOf, renderMsg, segmentos, telefoneRepetido, waHtml,
 } from "@/lib/regras";
@@ -136,6 +136,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
 
   // outros
   const [armado, setArmado] = useState<string | null>(null);
+  const [pedidoCupom, setPedidoCupom] = useState<Contato | null>(null);
   const [hist, setHist] = useState<{ c: Contato; eventos: Evento[] | null; erro?: boolean } | null>(null);
   const [toastMsg, setToastMsg] = useState("");
   const toastT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -280,6 +281,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
       if (e.key === "Escape") {
         setImgBox(false);
         setHist(null);
+        setPedidoCupom(null);
       }
     };
     document.addEventListener("keydown", f);
@@ -513,6 +515,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
       setNovoAberto(false);
       setBusca("");
       toast(`${firstName(nome)} adicionado para ${p}`);
+      setPedidoCupom(row);
     } catch (e) {
       const m = String((e as { message?: string })?.message || "");
       setNErr(m.includes("telefone_duplicado") ? "Esse telefone já está na base. Busque pelo nome antes de cadastrar de novo." : "Não consegui salvar. Tente de novo.");
@@ -842,6 +845,26 @@ export default function Convites({ email, admin }: { email: string; admin: boole
               </ul>
             )}
             <button type="button" onClick={() => setHist(null)} autoFocus>Fechar</button>
+          </div>
+        </div>
+      )}
+
+      {pedidoCupom && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="cupomTitle">
+          <div className="modal-in">
+            <h2 id="cupomTitle">Indicação salva. Agora peça o cupom ao Raí</h2>
+            <p className="sub">Envie esta mensagem para o Raí no WhatsApp. Ele cria o cupom de {firstName(pedidoCupom.nome)} na plataforma de inscrição.</p>
+            <div className="preview" dangerouslySetInnerHTML={{ __html: waHtml(msgPedidoCupom(pedidoCupom)) }} />
+            <div className="novo-actions">
+              <button type="button" className="primary" autoFocus
+                onClick={async () => toast((await copyText(msgPedidoCupom(pedidoCupom))) ? "Mensagem copiada. Cole no WhatsApp do Raí." : "Não deu para copiar. Tente de novo.")}>
+                Copiar mensagem
+              </button>
+              <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(msgPedidoCupom(pedidoCupom))}`} target="_blank" rel="noopener">
+                Abrir no WhatsApp
+              </a>
+              <button type="button" onClick={() => setPedidoCupom(null)}>Fechar</button>
+            </div>
           </div>
         </div>
       )}
