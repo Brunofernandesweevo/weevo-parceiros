@@ -138,6 +138,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
   // outros
   const [armado, setArmado] = useState<string | null>(null);
   const [pedidoCupom, setPedidoCupom] = useState<Contato | null>(null);
+  const [cupomAuto, setCupomAuto] = useState<"gerando" | "criado" | "manual">("manual");
   const [hist, setHist] = useState<{ c: Contato; eventos: Evento[] | null; erro?: boolean } | null>(null);
   const [toastMsg, setToastMsg] = useState("");
   const toastT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -500,6 +501,19 @@ export default function Convites({ email, admin }: { email: string; admin: boole
     });
   }
 
+  // Pede ao weevoedu.com que crie o cupom no Stripe. Se não der, fica o caminho manual (mensagem ao Raí).
+  async function gerarCupomAutomatico(c: Contato) {
+    if (!c.cupom) return setCupomAuto("manual");
+    setCupomAuto("gerando");
+    try {
+      const r = await fetch("/api/cupons/gerar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contato_id: c.id }) });
+      const d = await r.json().catch(() => ({}));
+      setCupomAuto(d.ok ? "criado" : "manual");
+    } catch {
+      setCupomAuto("manual");
+    }
+  }
+
   async function salvarNovo() {
     const nome = nNome.trim();
     const p = nPonto.trim();
@@ -517,6 +531,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
       setBusca("");
       toast(`${firstName(nome)} adicionado para ${p}`);
       setPedidoCupom(row);
+      gerarCupomAutomatico(row);
     } catch (e) {
       const m = String((e as { message?: string })?.message || "");
       setNErr(m.includes("telefone_duplicado") ? "Esse telefone já está na base. Busque pelo nome antes de cadastrar de novo." : "Não consegui salvar. Tente de novo.");
@@ -866,6 +881,27 @@ export default function Convites({ email, admin }: { email: string; admin: boole
       {pedidoCupom && (
         <div className="modal" role="dialog" aria-modal="true" aria-labelledby="cupomTitle">
           <div className="modal-in">
+            {cupomAuto === "gerando" ? (
+              <>
+                <h2 id="cupomTitle">Indicação salva</h2>
+                <p className="sub" role="status">Criando o cupom <b className="mono">{pedidoCupom.cupom}</b> na plataforma de inscrição…</p>
+              </>
+            ) : cupomAuto === "criado" ? (
+              <>
+                <h2 id="cupomTitle">Indicação salva e cupom criado</h2>
+                <p className="sub" role="status">
+                  O cupom <b className="mono">{pedidoCupom.cupom}</b> já está ativo (100% de desconto, 1 uso). Pode mandar o convite para {firstName(pedidoCupom.nome)}.
+                </p>
+                <div className="novo-actions">
+                  <button type="button" className="primary" autoFocus
+                    onClick={async () => toast((await copyText(pedidoCupom.cupom || "")) ? "Cupom copiado" : "Não deu para copiar. Tente de novo.")}>
+                    Copiar cupom
+                  </button>
+                  <button type="button" onClick={() => setPedidoCupom(null)}>Fechar</button>
+                </div>
+              </>
+            ) : (
+            <>
             <h2 id="cupomTitle">Indicação salva. Agora peça o cupom ao Raí</h2>
             <p className="sub">Envie esta mensagem para o Raí no WhatsApp. Ele cria o cupom de {firstName(pedidoCupom.nome)} na plataforma de inscrição.</p>
             <div className="preview" dangerouslySetInnerHTML={{ __html: waHtml(msgPedidoCupom(pedidoCupom)) }} />
@@ -879,6 +915,8 @@ export default function Convites({ email, admin }: { email: string; admin: boole
               </a>
               <button type="button" onClick={() => setPedidoCupom(null)}>Fechar</button>
             </div>
+            </>
+            )}
           </div>
         </div>
       )}

@@ -76,6 +76,20 @@ export default function Admin({ email }: { email: string }) {
     };
   }, [sb, carregar, carregarIndicacoes, carregarTodos]);
 
+  const [gerando, setGerando] = useState<string | null>(null);
+  async function gerarNoStripe(c: Indicacao) {
+    setGerando(c.id);
+    const r = await fetch("/api/cupons/gerar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contato_id: c.id }) }).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    setGerando(null);
+    const motivos: Record<string, string> = {
+      nao_configurado: "A ligação com o weevoedu.com ainda não foi configurada (falta CUPONS_ADMIN_SENHA na Vercel).",
+      senha_invalida: "O weevoedu.com recusou a senha. Confira CUPONS_ADMIN_SENHA na Vercel.",
+    };
+    setMsg(d.ok ? `Cupom ${c.cupom} criado no Stripe.` : motivos[d.motivo] || "Não consegui criar o cupom no weevoedu.com. Tente de novo ou crie à mão.");
+    if (d.ok) carregarIndicacoes();
+  }
+
   async function marcarCupom(c: Indicacao, criado: boolean) {
     const { error } = await sb.rpc("marcar_cupom_criado", { p_id: c.id, p_criado: criado });
     setMsg(error ? "Não consegui salvar. Tente de novo." : criado ? `Cupom de ${c.nome} marcado como criado.` : `Cupom de ${c.nome} voltou para pendente.`);
@@ -153,6 +167,13 @@ export default function Admin({ email }: { email: string }) {
                     <td>
                       <span className="mono">{c.cupom || "Sem cupom"}</span>{" "}
                       {c.cupom && <button type="button" className="linkbtn" onClick={() => copiar(c.cupom!, `Cupom ${c.cupom} copiado.`)}>Copiar</button>}
+                      {c.cupom && !c.cupom_criado_em && (
+                        <div>
+                          <button type="button" className="linkbtn" disabled={gerando === c.id} onClick={() => gerarNoStripe(c)}>
+                            {gerando === c.id ? "Criando..." : "Criar no Stripe"}
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td>
                       <b>{c.nome}</b>

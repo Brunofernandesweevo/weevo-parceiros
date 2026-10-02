@@ -34,6 +34,13 @@ Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, Storage, Realtime) + 
 Importar o repositório e configurar `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e
 `SUPABASE_SERVICE_ROLE_KEY`. A chave secreta é lida só no servidor (rota de login) e nunca vai ao navegador.
 
+## Cupom automático
+
+Ao cadastrar uma indicação, o sistema chama `POST /api/cupons/gerar`, que cria o código promocional no Stripe
+pela rota do weevoedu.com (`lp-weevo: app/api/cupom/admin`, ação `criar`, 100% de desconto, 1 uso) e marca
+"Cupom criado". Precisa de `CUPONS_ADMIN_SENHA` na Vercel. Sem ela, ou se a chamada falhar, o time recebe a
+mensagem para pedir o cupom ao Raí, e na Administração há o botão "Criar no Stripe" para tentar de novo.
+
 ## Segurança
 
 - Sem login, nenhuma tela nem consulta devolve dados (RLS em todas as tabelas).
