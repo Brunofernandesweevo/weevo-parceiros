@@ -67,6 +67,7 @@ function descreverEvento(e: Evento) {
   switch (e.tipo) {
     case "status": return `${e.de || "A contatar"} → ${e.para}`;
     case "ponto_contato": return `Ponto de contato: ${e.de || "sem ponto"} → ${e.para || "sem ponto"}`;
+    case "cupom_criado": return e.para === "Sim" ? "Cupom criado pelo Raí" : "Cupom voltou para pendente";
     case "tipo": return `Perfil: ${rotuloPerfil(e.de || "")} → ${rotuloPerfil(e.para || "")}`;
     case "criacao": return `Indicação cadastrada: ${e.para}`;
     case "remocao": return "Indicação removida";

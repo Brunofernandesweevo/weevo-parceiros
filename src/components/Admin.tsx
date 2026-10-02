@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
+import { cleanEmpresa, fmtWhen, msgPedidoCupom, type Contato } from "@/lib/regras";
 
 type Usuario = { email: string; nome: string | null; admin: boolean };
 type Responsavel = { nome: string; ativo: boolean };
+type Indicacao = Contato & { cupom_criado_em: string | null };
 
 export default function Admin({ email }: { email: string }) {
   const sb = useMemo(() => criarClienteNavegador(), []);
@@ -15,6 +17,8 @@ export default function Admin({ email }: { email: string }) {
   const [uNome, setUNome] = useState("");
   const [uAdmin, setUAdmin] = useState(false);
   const [rNome, setRNome] = useState("");
+  const [indicacoes, setIndicacoes] = useState<Indicacao[]>([]);
+  const [quemCadastrou, setQuemCadastrou] = useState<Record<string, string>>({});
 
   const carregar = useCallback(async () => {
     const [u, r] = await Promise.all([
@@ -25,9 +29,48 @@ export default function Admin({ email }: { email: string }) {
     setResps(((r.data as Responsavel[]) || []).sort((a, b) => a.nome.localeCompare(b.nome, "pt")));
   }, [sb]);
 
+  const carregarIndicacoes = useCallback(async () => {
+    const [c, ev] = await Promise.all([
+      sb.from("contatos").select("*").eq("origem", "indicacao").is("removido_em", null).order("criado_em", { ascending: false }),
+      sb.from("eventos").select("contato_id, usuario_email").eq("tipo", "criacao"),
+    ]);
+    setIndicacoes((c.data as Indicacao[]) || []);
+    setQuemCadastrou(Object.fromEntries((ev.data || []).map((e) => [e.contato_id, e.usuario_email])));
+  }, [sb]);
+
   useEffect(() => {
     carregar();
-  }, [carregar]);
+    carregarIndicacoes();
+    // novas indicações aparecem sozinhas, sem recarregar a página
+    const canal = sb
+      .channel("admin-indicacoes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "contatos" }, (p) => {
+        if ((p.new as Contato)?.origem === "indicacao") carregarIndicacoes();
+      })
+      .subscribe();
+    return () => {
+      sb.removeChannel(canal);
+    };
+  }, [sb, carregar, carregarIndicacoes]);
+
+  async function marcarCupom(c: Indicacao, criado: boolean) {
+    const { error } = await sb.rpc("marcar_cupom_criado", { p_id: c.id, p_criado: criado });
+    setMsg(error ? "Não consegui salvar. Tente de novo." : criado ? `Cupom de ${c.nome} marcado como criado.` : `Cupom de ${c.nome} voltou para pendente.`);
+    if (!error) carregarIndicacoes();
+  }
+
+  async function copiar(txt: string, aviso: string) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setMsg(aviso);
+    } catch {
+      setMsg("Não deu para copiar.");
+    }
+  }
+
+  const nomeDe = (email?: string) => (email ? usuarios.find((u) => u.email === email)?.nome || email : "");
+  const pendentes = indicacoes.filter((c) => !c.cupom_criado_em);
+  const ordenadas = [...pendentes, ...indicacoes.filter((c) => c.cupom_criado_em)];
 
   async function feito(p: PromiseLike<{ error: unknown }>, ok: string) {
     const { error } = await p;
@@ -62,6 +105,45 @@ export default function Admin({ email }: { email: string }) {
         <a className="btn" href="/">Voltar aos convites</a>
       </header>
       {msg && <div className="alert" role="status">{msg}</div>}
+
+      <section className="admin-sec" aria-labelledby="tInd">
+        <h2 id="tInd">Novas indicações: cupons ({pendentes.length} pendente{pendentes.length === 1 ? "" : "s"})</h2>
+        {indicacoes.length === 0 ? (
+          <p className="sub">Nenhuma indicação nova cadastrada ainda. Quando alguém do time cadastrar, ela aparece aqui na hora.</p>
+        ) : (
+          <div className="tbl-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr><th>Cupom criado</th><th>Cupom sugerido</th><th>Indicação</th><th>Telefone</th><th>Ponto de contato</th><th>Cadastrada</th></tr>
+              </thead>
+              <tbody>
+                {ordenadas.map((c) => (
+                  <tr key={c.id} style={c.cupom_criado_em ? { opacity: 0.6 } : undefined}>
+                    <td>
+                      <label style={{ display: "flex", gap: 6, alignItems: "center", whiteSpace: "nowrap" }}>
+                        <input type="checkbox" checked={!!c.cupom_criado_em} onChange={(e) => marcarCupom(c, e.target.checked)} aria-label={`Cupom de ${c.nome} criado`} />
+                        {c.cupom_criado_em ? `Sim, ${fmtWhen(c.cupom_criado_em)}` : "Pendente"}
+                      </label>
+                    </td>
+                    <td>
+                      <span className="mono">{c.cupom || "Sem cupom"}</span>{" "}
+                      {c.cupom && <button type="button" className="linkbtn" onClick={() => copiar(c.cupom!, `Cupom ${c.cupom} copiado.`)}>Copiar</button>}
+                    </td>
+                    <td>
+                      <b>{c.nome}</b>
+                      {cleanEmpresa(c.empresa) && <div className="sub">{cleanEmpresa(c.empresa)}</div>}
+                      <button type="button" className="linkbtn" onClick={() => copiar(msgPedidoCupom(c), "Dados da indicação copiados.")}>Copiar dados</button>
+                    </td>
+                    <td className="mono">{c.telefone || "Sem telefone"}</td>
+                    <td>{c.ponto_contato || "Sem ponto de contato"}</td>
+                    <td>{fmtWhen(c.criado_em)}{quemCadastrou[c.id] && <div className="sub">por {nomeDe(quemCadastrou[c.id])}</div>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       <section className="admin-sec" aria-labelledby="tUs">
         <h2 id="tUs">E-mails autorizados</h2>

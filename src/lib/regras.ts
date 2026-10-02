@@ -18,6 +18,7 @@ export type Contato = {
   origem: string; // 'planilha' | 'indicacao'
   criado_em?: string;
   removido_em?: string | null;
+  cupom_criado_em?: string | null;
 };
 
 export type ConfigMensagem = {
