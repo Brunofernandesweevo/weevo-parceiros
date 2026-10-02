@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
-import { ETAPA_CURTA, SEM_PERFIL, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
+import { ETAPAS_INTERESSE, ETAPA_CURTA, SEMP, SEM_PERFIL, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
 
 type Usuario = { email: string; nome: string | null; admin: boolean };
 type Responsavel = { nome: string; ativo: boolean };
@@ -109,6 +109,11 @@ export default function Admin({ email }: { email: string }) {
   const pendentes = indicacoes.filter((c) => !c.cupom_criado_em);
   const ordenadas = [...pendentes, ...indicacoes.filter((c) => c.cupom_criado_em)];
   const tabela = useMemo(() => tabelaEtapas(todos, perfilTabela), [todos, perfilTabela]);
+  const resumoEtapas = useMemo(() => {
+    const g = tabelaEtapas(todos).geral;
+    const soma = (lista: string[]) => lista.reduce((t, st) => t + (g.porEtapa[st] || 0), 0);
+    return { total: g.total, contatados: g.total - soma(["A contatar", SEMP]), interesse: soma(ETAPAS_INTERESSE) };
+  }, [todos]);
   const celula = (n?: number) => (n ? <b>{n}</b> : <span className="sub">0</span>);
 
   async function feito(p: PromiseLike<{ error: unknown }>, ok: string) {
@@ -145,8 +150,12 @@ export default function Admin({ email }: { email: string }) {
       </header>
       {msg && <div className="alert" role="status">{msg}</div>}
 
-      <section className="admin-sec" aria-labelledby="tInd">
-        <h2 id="tInd">Novas indicações: cupons ({pendentes.length} pendente{pendentes.length === 1 ? "" : "s"})</h2>
+      <details className="admin-sec">
+        <summary>
+          <h2 id="tInd">Novas indicações: cupons</h2>
+          <span className="resumo">{pendentes.length} pendente{pendentes.length === 1 ? "" : "s"} · {indicacoes.length} no total</span>
+        </summary>
+        <div className="admin-corpo">
         {indicacoes.length === 0 ? (
           <p className="sub">Nenhuma indicação nova cadastrada ainda. Quando alguém do time cadastrar, ela aparece aqui na hora.</p>
         ) : (
@@ -189,11 +198,16 @@ export default function Admin({ email }: { email: string }) {
             </table>
           </div>
         )}
-      </section>
+        </div>
+      </details>
 
-      <section className="admin-sec" aria-labelledby="tEtapas">
-        <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+      <details className="admin-sec">
+        <summary>
           <h2 id="tEtapas">Convidados por etapa e ponto de contato</h2>
+          <span className="resumo">{resumoEtapas.total} contatos · {resumoEtapas.contatados} já contatados · {resumoEtapas.interesse} com interesse</span>
+        </summary>
+        <div className="admin-corpo">
+        <div>
           <select aria-label="Perfil da tabela" value={perfilTabela} onChange={(e) => setPerfilTabela(e.target.value)} style={{ width: "auto" }}>
             <option value="">Todos os perfis</option>
             <option value="Parceiro">Parceiro</option>
@@ -229,10 +243,15 @@ export default function Admin({ email }: { email: string }) {
           </table>
         </div>
         <p className="sub">Atualiza sozinha quando alguém do time muda um contato. Passe o mouse no nome da coluna para ver a etapa completa.</p>
-      </section>
+        </div>
+      </details>
 
-      <section className="admin-sec" aria-labelledby="tUs">
-        <h2 id="tUs">E-mails autorizados</h2>
+      <details className="admin-sec">
+        <summary>
+          <h2 id="tUs">E-mails autorizados</h2>
+          <span className="resumo">{usuarios.length} pessoa{usuarios.length === 1 ? "" : "s"} com acesso</span>
+        </summary>
+        <div className="admin-corpo">
         <form className="admin-add" onSubmit={addUsuario}>
           <input type="email" placeholder="email@empresa.com" aria-label="E-mail" value={uEmail} onChange={(e) => setUEmail(e.target.value)} />
           <input placeholder="Nome" aria-label="Nome" value={uNome} onChange={(e) => setUNome(e.target.value)} />
@@ -263,10 +282,15 @@ export default function Admin({ email }: { email: string }) {
             </tbody>
           </table>
         </div>
-      </section>
+        </div>
+      </details>
 
-      <section className="admin-sec" aria-labelledby="tResp">
-        <h2 id="tResp">Responsáveis (pontos de contato)</h2>
+      <details className="admin-sec">
+        <summary>
+          <h2 id="tResp">Responsáveis (pontos de contato)</h2>
+          <span className="resumo">{resps.filter((r) => r.ativo).length} ativos</span>
+        </summary>
+        <div className="admin-corpo">
         <form className="admin-add" onSubmit={addResp} style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
           <input placeholder="Nome do responsável" aria-label="Nome do responsável" value={rNome} onChange={(e) => setRNome(e.target.value)} />
           <button className="primary" type="submit">Incluir</button>
@@ -288,7 +312,8 @@ export default function Admin({ email }: { email: string }) {
           </table>
         </div>
         <p className="sub">Desativar tira o nome das sugestões. Quem ainda é ponto de contato de algum contato continua aparecendo.</p>
-      </section>
+        </div>
+      </details>
     </div>
   );
 }
