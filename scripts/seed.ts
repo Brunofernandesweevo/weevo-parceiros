@@ -4,7 +4,7 @@
 // Precisa de .env.local com NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY e ADMIN_EMAIL.
 import { createClient } from "@supabase/supabase-js";
 import { readFileSync } from "node:fs";
-import { DEFAULT_TPL1, DEFAULT_TPL2, RESPONSAVEIS_INICIAIS } from "../src/lib/regras";
+import { DEFAULT_TPL1, DEFAULT_TPL2, RESPONSAVEIS_INICIAIS, SEMP, converterStatus } from "../src/lib/regras";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -61,7 +61,7 @@ async function main() {
     ponto_contato_original: c.ponto_contato_original ?? "",
     ponto_contato: c.ponto_contato ?? "",
     veio_workshop: !!c.veio_workshop,
-    status: c.status || "A contatar",
+    status: converterStatus(String(c.status || "")),
     status_atualizado_em: vazio(c.status_atualizado_em),
     cupom: vazio(c.cupom),
     origem: c.origem || "planilha",
@@ -106,11 +106,9 @@ async function main() {
     ["sem cupom", conta((c) => !c.cupom), 8],
     ["cupons repetidos", cupons.length - new Set(cupons).size, 0],
     ["A contatar", st["A contatar"] || 0, 1019],
-    ["Sem potencial de parceria", st["Sem potencial de parceria"] || 0, 24],
-    ["Mensagem enviada", st["Mensagem enviada"] || 0, 3],
-    ["Respondeu", st["Respondeu"] || 0, 3],
-    ["Topou", st["Topou"] || 0, 1],
-    ["Reunião marcada", st["Reunião marcada"] || 0, 1],
+    [SEMP, st[SEMP] || 0, 24],
+    ["Primeira mensagem enviada", st["Primeira mensagem enviada"] || 0, 3],
+    ["Demonstrou interesse (antes Respondeu, Topou, Reunião marcada)", st["Demonstrou interesse"] || 0, 5],
   ];
   let falhou = false;
   console.log("\nConferência da carga:");

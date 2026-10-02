@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
   genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
-  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus,
 } from "./regras";
 
 const cfg = {
@@ -104,7 +104,7 @@ describe("lista", () => {
     contato({ id: "b", nome: "Ana", nota: 5 }),
     contato({ id: "c", nome: "Carla", nota: 5, telefone: "1", status: SEMP, status_atualizado_em: "2026-10-01T10:00:00Z" }),
     contato({ id: "d", nome: "Davi", tipo: "Cliente", nota: 5, telefone: "1" }),
-    contato({ id: "e", nome: "Edu", tipo: "Cliente", status: "Topou", status_atualizado_em: "2026-10-01T10:00:00Z" }),
+    contato({ id: "e", nome: "Edu", tipo: "Cliente", status: "Veio no workshop", status_atualizado_em: "2026-10-01T10:00:00Z" }),
     contato({ id: "f", nome: "Fabi", nota: 5, telefone: "1", veio_workshop: true }),
     contato({ id: "g", nome: "Gil", tipo: "", origem: "indicacao" }),
     contato({ id: "h", nome: "Hugo", removido_em: "2026-10-01T10:00:00Z" }),
@@ -124,7 +124,7 @@ describe("lista", () => {
   });
 
   it("contadores", () => {
-    expect(contadores(filtrar(base, f))).toEqual({ contatos: 6, contatados: 1, responderam: 1, toparam: 1, semPotencial: 1 });
+    expect(contadores(filtrar(base, f))).toEqual({ contatos: 6, contatados: 1, interessados: 1, inscritos: 1, vieram: 1, indicaram: 0, semPerfil: 1 });
   });
 
   it("critério 7: trocar o ponto move o card e atualiza as contagens", () => {
@@ -144,17 +144,40 @@ describe("lista", () => {
   });
 });
 
+describe("etapas", () => {
+  it("lista de etapas na ordem pedida", () => {
+    expect(STATUSES).toEqual([
+      "A contatar", "Primeira mensagem enviada", "Demonstrou interesse", "Se inscreveu no workshop", "Veio no workshop",
+      "Fez a primeira indicação", "Continuou indicando", "Teve indicação fechada na imersão", "Não tem interesse",
+      "Não tem perfil para parceria nem para cliente",
+    ]);
+  });
+  it("funil: cada contador inclui as etapas seguintes, mas não os sem interesse", () => {
+    const l = STATUSES.map((st, i) => contato({ id: String(i), status: st }));
+    expect(contadores(l)).toEqual({ contatos: 10, contatados: 8, interessados: 6, inscritos: 5, vieram: 4, indicaram: 3, semPerfil: 1 });
+  });
+  it("converte as etapas antigas", () => {
+    expect(converterStatus("Mensagem enviada")).toBe("Primeira mensagem enviada");
+    expect(converterStatus("Topou")).toBe("Demonstrou interesse");
+    expect(converterStatus("Não topou")).toBe("Não tem interesse");
+    expect(converterStatus("Sem potencial de parceria")).toBe(SEMP);
+    expect(converterStatus("A contatar")).toBe("A contatar");
+    expect(converterStatus("")).toBe("A contatar");
+    for (const st of Object.values({ a: converterStatus("Respondeu"), b: converterStatus("Reunião marcada") })) expect(STATUSES).toContain(st);
+  });
+});
+
 describe("exportação", () => {
   it("critério 10: 9 colunas na ordem", () => {
     const rows = [
-      contato({ nome: "Ana", status: "Topou", status_atualizado_em: "2026-10-01T18:20:00Z", cupom: "C1" }),
+      contato({ nome: "Ana", status: "Se inscreveu no workshop", status_atualizado_em: "2026-10-01T18:20:00Z", cupom: "C1" }),
       contato({ nome: "Bia", ponto_contato_original: "X", ponto_contato: "Y" }),
       contato({ nome: "Caio" }),
     ];
     const tsv = paraTSV(linhasExport(rows)).split("\n");
     expect(tsv[0]).toBe("Nome\tEmpresa\tTelefone\tPonto de contato\tCupom\tStatus\tData\tNova indicação\tPonto alterado");
     expect(tsv.length).toBe(3);
-    expect(tsv[1].split("\t")).toEqual(["Ana", "", "", "", "C1", "Topou", "01/10 15:20", "", ""]);
+    expect(tsv[1].split("\t")).toEqual(["Ana", "", "", "", "C1", "Se inscreveu no workshop", "01/10 15:20", "", ""]);
     expect(tsv[2].split("\t")[8]).toBe("Sim");
     expect(paraCSV(linhasExport(rows)).startsWith("﻿Nome;Empresa")).toBe(true);
   });

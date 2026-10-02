@@ -29,17 +29,38 @@ export type ConfigMensagem = {
   imagem_path: string;
 };
 
-export const SEMP = "Sem potencial de parceria";
+// Etapas do contato, na ordem do funil.
+export const SEMP = "Não tem perfil para parceria nem para cliente";
 export const STATUSES = [
   "A contatar",
-  "Mensagem enviada",
-  "Respondeu",
-  "Reunião marcada",
-  "Topou",
-  "Não topou",
-  "Sem resposta (3 tentativas)",
+  "Primeira mensagem enviada",
+  "Demonstrou interesse",
+  "Se inscreveu no workshop",
+  "Veio no workshop",
+  "Fez a primeira indicação",
+  "Continuou indicando",
+  "Teve indicação fechada na imersão",
+  "Não tem interesse",
   SEMP,
 ];
+// A partir de cada uma destas etapas (inclusive), até "Teve indicação fechada na imersão".
+const funilDesde = (etapa: string) => STATUSES.slice(STATUSES.indexOf(etapa), STATUSES.indexOf("Não tem interesse"));
+export const ETAPAS_INTERESSE = funilDesde("Demonstrou interesse");
+export const ETAPAS_INSCRITO = funilDesde("Se inscreveu no workshop");
+export const ETAPAS_VEIO = funilDesde("Veio no workshop");
+export const ETAPAS_INDICOU = funilDesde("Fez a primeira indicação");
+
+// Conversão das etapas antigas (artefato e seed de 01/10/2026) para as atuais.
+export const STATUS_ANTIGO: Record<string, string> = {
+  "Mensagem enviada": "Primeira mensagem enviada",
+  "Respondeu": "Demonstrou interesse",
+  "Reunião marcada": "Demonstrou interesse",
+  "Topou": "Demonstrou interesse",
+  "Não topou": "Não tem interesse",
+  "Sem resposta (3 tentativas)": "Primeira mensagem enviada",
+  "Sem potencial de parceria": SEMP,
+};
+export const converterStatus = (st: string) => STATUS_ANTIGO[st] || st || "A contatar";
 export const SEM_PONTO = "Sem ponto de contato";
 export const TODOS = "__all";
 
@@ -188,9 +209,11 @@ export function contadores(rows: Contato[]) {
   return {
     contatos: rows.length,
     contatados: rows.filter((c) => !["A contatar", SEMP].includes(c.status)).length,
-    responderam: rows.filter((c) => ["Respondeu", "Reunião marcada", "Topou"].includes(c.status)).length,
-    toparam: rows.filter((c) => c.status === "Topou").length,
-    semPotencial: rows.filter((c) => c.status === SEMP).length,
+    interessados: rows.filter((c) => ETAPAS_INTERESSE.includes(c.status)).length,
+    inscritos: rows.filter((c) => ETAPAS_INSCRITO.includes(c.status)).length,
+    vieram: rows.filter((c) => ETAPAS_VEIO.includes(c.status)).length,
+    indicaram: rows.filter((c) => ETAPAS_INDICOU.includes(c.status)).length,
+    semPerfil: rows.filter((c) => c.status === SEMP).length,
   };
 }
 

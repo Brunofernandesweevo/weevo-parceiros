@@ -350,7 +350,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
 
   function alternarPotencial(c: Contato) {
     if (c.status === SEMP) mudarStatus(c, "A contatar", `${firstName(c.nome)} voltou para a lista`);
-    else mudarStatus(c, SEMP, `${firstName(c.nome)} marcado como sem potencial de parceria`);
+    else mudarStatus(c, SEMP, `${firstName(c.nome)} marcado como sem perfil para parceria nem para cliente`);
   }
 
   async function mudarPonto(c: Contato, p: string) {
@@ -532,7 +532,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
               {c.segmento && <span className="chip">{c.segmento}</span>}
               {c.veio_workshop && <span className="chip veio">Já veio ao workshop</span>}
               {c.origem === "indicacao" && <span className="chip novo-chip">Nova indicação</span>}
-              {dead && <span className="chip semtag">Ponto de contato marcou como sem potencial</span>}
+              {dead && <span className="chip semtag">Sem perfil para parceria nem para cliente</span>}
             </span>
           </div>
           <div className="l2">
@@ -574,7 +574,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
                 WhatsApp
               </a>
             )}
-            <button type="button" className="semp" onClick={() => alternarPotencial(c)}>{dead ? "Tem potencial" : "Sem potencial"}</button>
+            <button type="button" className="semp" onClick={() => alternarPotencial(c)}>{dead ? "Tem perfil" : "Sem perfil"}</button>
             {c.origem === "indicacao" && (
               <button type="button" onClick={() => remover(c)}>{armado === c.id ? "Confirmar remoção" : "Remover"}</button>
             )}
@@ -713,9 +713,11 @@ export default function Convites({ email, admin }: { email: string; admin: boole
         <div className="stats">
           <div className="stat"><b>{cont.contatos}</b> contatos</div>
           <div className="stat"><b>{cont.contatados}</b> já contatados</div>
-          <div className="stat"><b>{cont.responderam}</b> responderam</div>
-          <div className="stat"><b>{cont.toparam}</b> toparam</div>
-          <div className="stat"><b>{cont.semPotencial}</b> sem potencial</div>
+          <div className="stat"><b>{cont.interessados}</b> demonstraram interesse</div>
+          <div className="stat"><b>{cont.inscritos}</b> se inscreveram</div>
+          <div className="stat"><b>{cont.vieram}</b> vieram no workshop</div>
+          <div className="stat"><b>{cont.indicaram}</b> indicaram</div>
+          <div className="stat"><b>{cont.semPerfil}</b> sem perfil</div>
         </div>
       </div>
 
