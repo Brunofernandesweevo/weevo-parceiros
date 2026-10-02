@@ -24,8 +24,6 @@ Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, Storage, Realtime) + 
 4. `npm run seed` para carregar os contatos (precisa da pasta `seed/`).
 5. `npm run dev` e abrir http://localhost:3000
 
-No Supabase, em Authentication > URL Configuration, cadastrar o endereço do site (ex.: `https://convites.vercel.app`)
-como Site URL e incluir `http://localhost:3000/**` e `https://SEU-SITE/**` em Redirect URLs.
 
 ## Testes
 
@@ -33,11 +31,12 @@ como Site URL e incluir `http://localhost:3000/**` e `https://SEU-SITE/**` em Re
 
 ## Deploy na Vercel
 
-Importar o repositório e configurar só `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-A `SUPABASE_SERVICE_ROLE_KEY` é usada apenas no script de carga e nunca deve ir para a Vercel.
+Importar o repositório e configurar `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e
+`SUPABASE_SERVICE_ROLE_KEY`. A chave secreta é lida só no servidor (rota de login) e nunca vai ao navegador.
 
 ## Segurança
 
 - Sem login, nenhuma tela nem consulta devolve dados (RLS em todas as tabelas).
-- Só e-mails da tabela `usuarios_autorizados` conseguem criar conta e ler os dados.
+- Login só com o e-mail, sem verificação (decisão do Raí em 02/10/2026, ciente de que quem souber um e-mail do time entra).
+  Só e-mails da tabela `usuarios_autorizados` entram e leem os dados.
 - Toda alteração passa por funções no banco que gravam o evento de histórico na mesma transação.
