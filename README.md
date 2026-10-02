@@ -1,7 +1,7 @@
 # Convites de Parceiros Weevo
 
 CRM de parceiros da Weevo: cada ponto de contato filtra os próprios contatos, copia o convite personalizado para o WhatsApp
-e registra o andamento. Especificação completa em [PRD.md](PRD.md).
+e registra o andamento. Contexto de negócio em [docs/CONTEXTO.md](docs/CONTEXTO.md) (a seção 13 traz o estado atual). Especificação original em [docs/PRD.md](docs/PRD.md).
 
 Stack: Next.js 16 (App Router) + Supabase (Postgres, Auth, Storage, Realtime) + Vercel.
 

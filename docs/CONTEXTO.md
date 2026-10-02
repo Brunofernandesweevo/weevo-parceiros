@@ -1,0 +1,217 @@
+# Contexto do projeto · Convites de Parceiros Weevo
+
+Documento de contexto para quem constrói ou mantém o sistema (pessoa ou IA). O PRD (`PRD.md`) diz **o que** o sistema faz. Este arquivo explica **por que** ele existe, para quem é, as regras de negócio por trás das telas e as decisões já tomadas. Em caso de conflito sobre comportamento de tela, vale o PRD. Em caso de dúvida sobre intenção, tom ou negócio, vale este arquivo.
+
+Atualizado em 02/10/2026. Dono: Raí (CEO da Weevo).
+
+---
+
+## 1. A empresa
+
+**Weevo** é uma escola de IA aplicada a negócios para donos de empresa, sediada em Natal/RN. Ela pertence ao **Grupo SB**, uma holding que também controla a Carbone (comunidade de empresários), a Onevo e a Seu Boné. A Weevo ensina o empresário a aplicar IA na gestão do próprio negócio, de forma prática.
+
+Esteira de produtos (o que o parceiro e seus clientes podem comprar depois):
+1. **Workshop / evento de topo de funil** "Gestão com IA: sua empresa menos dependente de você". É a porta de entrada e o evento para onde os parceiros são convidados. Ingresso de R$ 797.
+2. **Imersão presencial de 2 dias**, o produto principal.
+3. **Plataforma / comunidade** com assinatura mensal.
+4. **In-company**, cursos fechados para empresas.
+
+## 2. O problema que o sistema resolve
+
+A Weevo precisa de volume no evento de topo de funil: a meta é de cerca de **40 empresários por semana**. Tráfego pago sozinho não chega lá, e em Natal "workshop gratuito" é um formato desgastado. O canal escolhido é a indicação por **parceiros**: profissionais que atendem donos de empresa todo mês e têm a confiança deles.
+
+O canal roda em duas etapas:
+
+| Etapa | Objetivo | Situação |
+|---|---|---|
+| **1. Convidar o parceiro** | O parceiro vem ao workshop como convidado, conhece a forma de ensinar da Weevo e aprende IA na prática. | **É o que este sistema faz hoje.** |
+| **2. Ativar o parceiro** | Depois de conhecer, o parceiro passa a indicar os clientes dele para o evento. | Planejado (ver item 9). Fora do sistema por enquanto. |
+
+O sistema organiza a etapa 1: quem convida quem, com qual mensagem, e em que pé está cada convite.
+
+## 3. Quem é parceiro (perfil)
+
+Profissionais que atendem donos de empresa de forma recorrente e têm uma carteira ativa:
+- Contabilidade e BPO financeiro
+- Escritórios de advocacia empresarial
+- Consultorias de gestão, comercial e RH
+- Corretoras de seguros
+- Agências de marketing e tráfego
+- Tecnologia e software B2B
+- Educação e comunidades de empresários
+- Associações e entidades (CDL Jovem, FIERN Jovem, Sebrae, conselhos de classe)
+- Médicos, dentistas e imobiliárias, só com ticket a partir de R$ 1 mil
+
+Fica de fora quem vende só para pessoa física e quem, no workshop, se declarou gestor de área, operacional ou braço direito. Essas pessoas não são donas da carteira de clientes.
+
+## 4. De onde vêm os dados
+
+A base nasceu da planilha **"Candidatos a Parceiros Weevo"**, que consolidou várias fontes (coluna "Origem dos dados"):
+
+| Fonte | O que trouxe |
+|---|---|
+| Membros Carbone (30/09/2026) | Membros ativos e inativos da comunidade, com segmento e porte. |
+| Experiências Membros | Quem é promotor da Carbone e quem é o ponto de contato. |
+| NPS Carbone Summit 2025 | Nome e nota de quem foi ao evento. Sem telefone nem empresa. |
+| Indicações de sócios (10/02/2026) | 534 indicações antigas, quase só com nome e telefone. |
+| Diagnósticos Workshop Weevo | 174 diagnósticos de quem já veio ao workshop (origem do "Veio ao workshop"). |
+| Parceiros Weevo v2 | Radar de parceiros montado à mão pelo Raí. |
+| Fechados na imersão | Alunos que compraram a Imersão. |
+
+Campos herdados da planilha e o que significam:
+
+- **Tipo**:
+  - `Parceiro`: segue as regras do item 3 ou está no radar de parceiros.
+  - `Cliente`: perfil de comprador, sem perfil de parceiro.
+  - Vazio: sem dado para classificar.
+- **Nota (Possibilidade de sucesso, de 0 a 5)**. Cada critério abaixo vale +1, e o resultado é limitado entre 0 e 5:
+  - relação ativa com o grupo
+  - perfil de Parceiro
+  - segmento núcleo (contabilidade, jurídico, consultoria, marketing, tecnologia, seguros)
+  - afinidade (promotor, NPS do Summit 9 ou mais, nível A no radar ou já viu o workshop)
+  - abertura (quer oferecer serviço, busca parcerias ou já patrocinou)
+
+  Desconta 1 se não for promotor ou tiver NPS 6 ou menos, e mais 1 se estiver inadimplente.
+- **Ponto de contato**: quem do time tem a melhor relação com a pessoa. `Verificar` significa que ainda não foi definido.
+- **Cupom**: código pessoal `Convidado_Nome_Sobrenome`, que zera o ingresso de R$ 797.
+
+Números da base na importação (01/10/2026, 18h43):
+- 1.051 contatos, sendo 196 do tipo Parceiro.
+- 167 já vieram ao workshop.
+- 24 foram marcados pelo time como sem potencial.
+
+Por decisão do Raí, o sistema mostra **só os Parceiros**, mais as novas indicações e quem já tem andamento registrado.
+
+## 5. O time (pontos de contato)
+
+Sócios e liderança: Raí Firmo (CEO da Weevo), Vinicius Godoy (sócio operador), Igor Freire, Pedro Galvão e Marcelo Medeiros (sócios do Grupo SB).
+
+Também convidam: Maria Clara Carvalho, Clebson Werner e Walter Danilo, além dos outros pontos de contato que vieram da planilha (Cleiner, João Gabriel, Josué Josadak, Emerson Matheus, Tuanne Mariz, Lucas Mega, Valdomiro, Cassio Maia, Thais Poliana, Alvaro, Leocárdio).
+
+Cada um convida os próprios contatos. O ponto de contato pode passar um contato para outra pessoa quando a relação for melhor com ela.
+
+## 6. O evento para onde os parceiros são convidados
+
+| Item | Valor atual |
+|---|---|
+| Nome | Gestão com IA: sua empresa menos dependente de você |
+| Formato | Workshop presencial, em turma |
+| Próxima data | 07/10/2026 (quarta-feira), às 16h |
+| Local | Weevo, R. Lafayete Lamartine, 1945, Candelária, Natal/RN |
+| Inscrição | weevoedu.com, com o cupom pessoal |
+| Preço | R$ 797. Para o parceiro convidado, cortesia (o cupom zera o valor). |
+| Promessa | Mostrar, na prática, como donos de empresa estão usando IA para automatizar e delegar tarefas com qualidade. |
+
+A data, o local e a arte mudam a cada edição. Por isso ficam no editor da mensagem, e não no código.
+
+## 7. Como o convite funciona (fluxo do ponto de contato)
+
+1. Filtra a lista pelo próprio nome. Os parceiros com nota mais alta aparecem primeiro.
+2. Copia a **imagem** do convite e cola na conversa do WhatsApp.
+3. Copia a **mensagem 1** e cola como legenda. O status vira "Mensagem enviada".
+4. Se a pessoa topar, copia a **mensagem 2**, com data, local, link e cupom. O status vira "Respondeu".
+5. Quando a pessoa confirma a inscrição, marca **"Topou"**.
+6. Se o contato não faz sentido como parceiro, marca **"Sem potencial"**. Ele fica no sistema com a etiqueta vermelha e vai para o fim da lista.
+7. Se aparecer uma indicação nova, cadastra em **"+ Nova indicação"**.
+
+O envio é manual, de propósito. O convite sai do WhatsApp pessoal de quem tem a relação com o parceiro, e isso é parte do valor do convite.
+
+## 8. Regras de comunicação (valem para qualquer texto do sistema)
+
+Estas regras vêm de correções e decisões do Raí e do Igor. Não altere sem aprovação.
+
+**Sobre o convite**
+- O convite é para o **workshop**, e a comunicação é a do workshop. O parceiro é um **convidado**: ganha uma vaga de cortesia, escolhida pessoalmente. Ninguém pede indicação a ele nessa etapa.
+- A parceria aparece só no fim, de forma sutil e informal: "Mais pra frente quero conversar com você sobre uma possível parceria, mas antes faço questão que você conheça nosso trabalho de perto."
+- Proibido no convite: "saiba para quem indicar", qualquer pedido de indicação e detalhes de contrapartida. A frase "saiba para quem indicar" já foi vetada pelo Igor, porque tira o valor do convite.
+- O valor do convite vem de três coisas: um ingresso de R$ 797 de cortesia, o convite pessoal e o grupo restrito.
+- O convite é dividido em duas mensagens. A primeira valida o interesse e vai com a imagem. A segunda manda os detalhes. Uma mensagem só ficava longa demais.
+- O link de inscrição é o da landing page normal (weevoedu.com).
+
+**Sobre a Weevo**
+- Nunca dizer que a Weevo "instala IA" na empresa do cliente. A Weevo **ensina**, e quem aplica no negócio é o aluno.
+- Nunca prometer resultado financeiro.
+- Não exibir preço riscado ("de R$ X por R$ Y") sem que esse preço de referência seja real. O Código de Defesa do Consumidor (art. 37) proíbe preço de referência fictício.
+- Chamar o topo de funil de "evento" ou "workshop", sem a palavra "gratuito".
+
+**Estilo de texto (padrão do Raí)**
+- Português do Brasil, direto, sem enrolação.
+- Sem travessão em nenhum texto.
+- Sem a estrutura "não é X, é Y".
+- Sem palavras infladas (crucial, fundamental, essencial, robusto, alavancar, potencializar, jornada, ecossistema, sinergia, transformador etc.).
+- Sem emoji em texto profissional.
+- Formatação de WhatsApp: `*negrito*` só nos rótulos e no cupom.
+
+## 9. O que vem depois (contexto para evolução, ainda fora do sistema)
+
+A **etapa 2 (ativação do parceiro)** já tem decisões do Raí e começa depois que o parceiro conhecer o workshop:
+
+- Cada parceiro ativo recebe **3 cortesias** e um **link com 50% de desconto** para convidar os clientes dele. Ainda não está definido sobre qual preço o desconto incide.
+- O parceiro ganha **nome na mesa e no palco** do evento.
+- **Prioridade na Weevo Partners**: quem trouxer mais convidados *presentes* (conta presença, e não inscrição) ganha prioridade de recomendação na futura aba Weevo Partners. Nessa aba, membros da comunidade Weevo vão poder contratar serviços B2B dos parceiros, o que vira um canal de aquisição para eles.
+- As contrapartidas variam por perfil: comissão (quem é autônomo ou tem caixa apertado), cortesia na Imersão (para o próprio parceiro ou um gerente), troca de indicações e menção como parceiro / post em parceria.
+
+Pendente antes de oferecer isso: alinhar a Weevo Partners com o Carbone Partners (o marketplace da Carbone, que fica com 20 a 30% das vendas) junto a Pedro e Igor.
+
+Quando a etapa 2 entrar no sistema, os próximos recursos naturais são:
+- registrar a presença do parceiro no workshop;
+- marcar o contato como "parceiro ativo";
+- gerar o link de 50% e as 3 cortesias de cada parceiro;
+- contar os convidados presentes por parceiro, que viram o ranking da prioridade.
+
+## 10. Métricas que importam
+
+| Métrica | Como ler |
+|---|---|
+| Convites enviados por ponto de contato | Quem está executando. |
+| Taxa de resposta (responderam ÷ contatados) | Força da relação e da mensagem. |
+| Topou ÷ contatados | Conversão do convite. |
+| Presentes no workshop ÷ toparam | Comparecimento. Convite gratuito tende a ter mais falta, então vale cobrar a confirmação por escrito. |
+| Sem potencial ÷ total | Qualidade da base da planilha. |
+
+O histórico de alterações do sistema (quem mudou o quê e quando) existe para responder essas perguntas sem depender da memória do time.
+
+## 11. Pendências conhecidas
+
+1. "Cleiner" (27 contatos) e "Clebson Werner" podem ser a mesma pessoa. É preciso confirmar e unificar.
+2. Há 21 parceiros sem ponto de contato definido (11 em "Verificar" e 10 em branco).
+3. A aba "Listas" da planilha não tem o status "Sem potencial de parceria".
+4. O preço sobre o qual incide o link de 50% da etapa 2 ainda não foi decidido.
+5. Falta o alinhamento entre a Weevo Partners e o Carbone Partners.
+
+## 12. Glossário rápido
+
+| Termo | Significado |
+|---|---|
+| Ponto de contato | Pessoa do time responsável por convidar o contato. |
+| Cortesia | Vaga gratuita no evento, liberada pelo cupom. |
+| Mensagem 1 / 2 | Convite (valida o interesse) / detalhes (data, local, link e cupom). |
+| Sem potencial | Contato que o ponto de contato descartou como parceiro. |
+| Nova indicação | Contato cadastrado direto no sistema, fora da planilha. |
+| Weevo Partners | Futura área onde membros contratam serviços dos parceiros. |
+| Carbone Partners | Marketplace da Carbone, que fica com 20 a 30% das vendas. |
+| ICP | Perfil de cliente ideal. |
+| LGPD | Lei Geral de Proteção de Dados. A base tem nome e telefone de pessoas reais. |
+
+---
+
+## 13. O que mudou depois deste documento (estado do sistema em 02/10/2026)
+
+Decisões do Raí tomadas durante a construção. Onde contradizem as seções acima, **vale esta seção**.
+
+| Assunto | Antes (seções acima / PRD) | Agora |
+|---|---|---|
+| Quem aparece na lista (item 4) | Só Parceiros, novas indicações e quem tem andamento | **Todos os contatos.** Cada um tem um **Perfil** editável no card: Parceiro, Potencial cliente (tipo `Cliente`) ou Nenhum perfil. Os 613 sem tipo viraram Potencial cliente. Filtro de perfil na barra. |
+| Etapas (item 7) | 8 status (Mensagem enviada, Respondeu, Topou...) | **10 etapas em funil:** A contatar · Primeira mensagem enviada · Demonstrou interesse · Se inscreveu no workshop · Veio no workshop · Fez a primeira indicação · Continuou indicando · Teve indicação fechada na imersão · Não tem interesse · Não tem perfil para parceria nem para cliente. Copiar convite/WhatsApp leva à 2ª; copiar detalhes leva à 3ª; o resto é manual. |
+| Sem potencial | Status "Sem potencial de parceria" | Botão **"Sem perfil"** leva a "Não tem perfil para parceria nem para cliente". |
+| Login | Link mágico por e-mail | **Só o e-mail**, sem verificação (escolha do Raí, avisado do risco LGPD). Lista de autorizados continua valendo. |
+| Pendência 2 (item 11) | 11 em "Verificar" | Todos os "Verificar" (308) foram para **"Sem ponto de contato"**. |
+| Cupom de nova indicação | Raí cria à mão | O sistema cria sozinho no Stripe pela rota do weevoedu.com (100%, 1 uso). Sem a senha configurada (`CUPONS_ADMIN_SENHA`), mostra a mensagem para pedir ao Raí no WhatsApp. A Administração lista as indicações e marca "Cupom criado". |
+| Administração | Opcional | Tem: lista de cupons das novas indicações, tabela de convidados por etapa e ponto de contato, e-mails autorizados e responsáveis (tudo recolhido por padrão). |
+| Busca | Campo entre os filtros | Barra própria em destaque; procura em toda a base, sem acento, por nome, empresa, cupom ou telefone. |
+| Convite (mensagem 1) | Texto do PRD | Apresenta a Weevo como "a escola de IA para negócios do Grupo SB". |
+| Time | Lista do item 5 | Entraram **Artur Pinheiro** (ponto de contato) e os e-mails de Tuanne, Igor, Thais, Gabriel e Artur. |
+
+### Material de referência
+- `docs/playbook/Playbook-Anfitrioes-Weevo-v4.html`: Manual Anfitriões Weevo v4 (decisões de Pedro Galvão, 25/09/2026). Descreve a **etapa 2** do canal (parceiro anfitrião que presenteia clientes: 5 convites nominais por mês, código `Convidados_[Empresa]_[n]/5`, 17 pontos de contato, Workshop Collab de 50, retribuição de 20% / repasse / reconhecimento).
+- **Atenção:** o item 9 deste arquivo (3 cortesias + link de 50%) e o Playbook (5 convites por mês + menu de retribuição) descrevem a etapa 2 de formas diferentes. Confirmar com o Raí qual vale antes de construir qualquer recurso da etapa 2.

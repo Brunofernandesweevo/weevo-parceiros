@@ -76,7 +76,7 @@ export const TODOS = "__all";
 
 export const DEFAULT_TPL1 = `Oi, {primeiro_nome}! Tudo bem?
 
-Separei uma vaga de cortesia para você no próximo workshop da *Weevo*, a escola de IA para negócios do Grupo SB.
+Separei uma vaga de cortesia para você no próximo workshop da Weevo, a escola de IA para negócios do Grupo SB.
 
 O tema é *Gestão com IA: sua empresa menos dependente de você*. Mostramos, na prática, como donos de empresa estão usando IA para automatizar processos e delegar tarefas com qualidade.
 

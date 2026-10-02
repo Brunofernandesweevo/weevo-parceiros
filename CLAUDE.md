@@ -2,7 +2,15 @@
 
 # CLAUDE.md · Convites de Parceiros Weevo
 
-Especificação completa em `PRD.md`. Projeto separado do CRM da JV (não misturar).
+Projeto separado do CRM da JV (não misturar). Leia antes de mudar qualquer coisa:
+- `docs/CONTEXTO.md`: por que o sistema existe, regras de negócio e de comunicação. **A seção 13 traz o estado atual** e vence o que vier antes dela.
+- `docs/PRD.md`: especificação original da v1 (parte dela foi superada; ver CONTEXTO seção 13).
+- `docs/playbook/Playbook-Anfitrioes-Weevo-v4.html`: manual da etapa 2 do canal (anfitriões), para evoluções futuras.
+
+## Regras de comunicação (CONTEXTO, item 8)
+- Todo texto do sistema: sem travessão, sem "não é X, é Y", sem palavras infladas, sem emoji, sem a palavra "gratuito".
+- WhatsApp: `*negrito*` só nos rótulos e no cupom. A Weevo **ensina** IA (nunca "instala"); nunca prometer resultado financeiro.
+- Convite da etapa 1: sem pedir indicação; parceria só no fim, de forma sutil.
 
 ## Como falar com o Raí
 - Ele entende de processos comerciais, não de programação. Explique tudo em português simples, sem jargão.

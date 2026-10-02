@@ -28,7 +28,7 @@ describe("mensagens", () => {
   it("critério 3: convite do Arnaud sai igual ao modelo, sem linha em branco duplicada", () => {
     const m = renderMsg(arnaud, 1, cfg);
     expect(m.startsWith("Oi, Arnaud! Tudo bem?\n\nSeparei")).toBe(true);
-    expect(m).toContain("*Weevo*, a escola de IA para negócios do Grupo SB.");
+    expect(m).toContain("da Weevo, a escola de IA para negócios do Grupo SB.");
     expect(m).toBe(DEFAULT_TPL1.replace("{primeiro_nome}", "Arnaud"));
     expect(m).not.toMatch(/\n\s*\n\s*\n/);
   });
