@@ -123,6 +123,22 @@ describe("lista", () => {
     expect(filtrar(base, { ...f, busca: "CARL" }).map((c) => c.id)).toEqual(["c"]);
   });
 
+  it("busca: sem acento, por empresa e telefone, ignorando os outros filtros", () => {
+    const l = [
+      contato({ id: "1", nome: "Érika Santos", empresa: "Luza Joias", telefone: "(84) 99108-8525", ponto_contato: "Ana", veio_workshop: true }),
+      contato({ id: "2", nome: "Erik Lima", empresa: "Clínica Sorriso", status: SEMP }),
+      contato({ id: "3", nome: "Hugo", removido_em: "2026-10-02" }),
+    ];
+    const g = { ...f, ponto: "Bia", status: "Topou", ocultarVeio: true, soComTelefone: true, nota: 5 };
+    expect(filtrar(l, { ...g, busca: "erika" }).map((c) => c.id)).toEqual(["1"]);
+    expect(filtrar(l, { ...g, busca: "ERIK" }).map((c) => c.id)).toEqual(["1", "2"]);
+    expect(filtrar(l, { ...g, busca: "clinica" }).map((c) => c.id)).toEqual(["2"]);
+    expect(filtrar(l, { ...g, busca: "99108-8525" }).map((c) => c.id)).toEqual(["1"]);
+    expect(filtrar(l, { ...g, busca: "8525" }).map((c) => c.id)).toEqual(["1"]);
+    expect(filtrar(l, { ...g, busca: "hugo" })).toEqual([]);
+    expect(filtrar(l, { ...g, busca: "123" })).toEqual([]);
+  });
+
   it("filtro de perfil", () => {
     expect(filtrar(base, { ...f, perfil: "Cliente" }).map((c) => c.id)).toEqual(["d", "e"]);
     expect(filtrar(base, { ...f, perfil: SEM_PERFIL }).map((c) => c.id)).toEqual(["g"]);

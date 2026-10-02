@@ -94,7 +94,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
   // editor
   const [rascunho, setRascunho] = useState<Rascunho>({ tpl1: DEFAULT_TPL1, tpl2: DEFAULT_TPL2, data_evento: "", local: "", link: "" });
   const [savedTxt, setSavedTxt] = useState("");
-  const [editorAberto, setEditorAberto] = useState(true);
+  const [editorAberto, setEditorAberto] = useState(false);
   const [enviandoImg, setEnviandoImg] = useState(false);
   const focoEditor = useRef(false);
   const cfgPendente = useRef<ConfigMensagem | null>(null);
@@ -702,7 +702,21 @@ export default function Convites({ email, admin }: { email: string; admin: boole
       </details>
 
       <div className="bar">
-        <div className="filters">
+        <div className="busca">
+          <svg className="lupa" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2.2" />
+            <path d="M16.5 16.5 21 21" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+          <input type="search" placeholder="Buscar pelo nome da pessoa ou da empresa" aria-label="Buscar pelo nome da pessoa ou da empresa"
+            value={busca} onChange={(e) => mudarFiltro(setBusca)(e.target.value)} />
+          {busca && <button type="button" onClick={() => mudarFiltro(setBusca)("")}>Limpar busca</button>}
+        </div>
+        {busca.trim() && (
+          <div className="busca-aviso" role="status">
+            Buscando em toda a base, sem os filtros abaixo. Eles voltam a valer quando você limpar a busca.
+          </div>
+        )}
+        <div className={`filters ${busca.trim() ? "pausado" : ""}`}>
           <select aria-label="Ponto de contato" value={ponto} onChange={(e) => { mudarFiltro(setPonto)(e.target.value); gravarFiltro(e.target.value); }}>
             <option value={TODOS}>Todos os pontos de contato ({pontos.total})</option>
             {pontos.opcoes.map(([n, q]) => <option key={n} value={n}>{n} ({q})</option>)}
@@ -723,7 +737,6 @@ export default function Convites({ email, admin }: { email: string; admin: boole
             <option value={4}>Nota 4 ou mais</option>
             <option value={5}>Só nota 5</option>
           </select>
-          <input type="search" placeholder="Buscar nome, empresa ou cupom" aria-label="Buscar" value={busca} onChange={(e) => mudarFiltro(setBusca)(e.target.value)} />
         </div>
         <div className="toggles">
           <label htmlFor="tVeio">

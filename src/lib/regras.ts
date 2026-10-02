@@ -199,18 +199,31 @@ export function ordenar(a: Contato, b: Contato) {
   );
 }
 
+// Texto sem acento e em minúsculas, para a busca achar "Érika" digitando "erika".
+export const semAcento = (t: string) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+// Busca por nome da pessoa, empresa, cupom ou telefone (a partir de 4 dígitos).
+export function bateBusca(c: Contato, busca: string) {
+  const q = semAcento(busca.trim());
+  if (!q) return true;
+  if (semAcento(c.nome + " " + c.empresa + " " + (c.cupom || "")).includes(q)) return true;
+  const dig = q.replace(/\D/g, "");
+  return dig.length >= 4 && dig.length === q.replace(/[\s()+-]/g, "").length && c.telefone.replace(/\D/g, "").includes(dig);
+}
+
+// Com texto na busca, procura em toda a base e deixa os outros filtros de lado.
 export function filtrar(lista: Contato[], f: Filtros) {
-  const q = f.busca.trim().toLowerCase();
+  const buscando = !!f.busca.trim();
   return lista
     .filter((c) => {
       if (!noSistema(c)) return false;
+      if (buscando) return bateBusca(c, f.busca);
       if (f.ponto !== TODOS && (pontoOf(c) || SEM_PONTO) !== f.ponto) return false;
       if (f.perfil && (c.tipo || "") !== (f.perfil === SEM_PERFIL ? "" : f.perfil)) return false;
       if (f.status && c.status !== f.status) return false;
       if (f.nota && !((c.nota || 0) >= f.nota)) return false;
       if (f.ocultarVeio && c.veio_workshop) return false;
       if (f.soComTelefone && !c.telefone) return false;
-      if (q && !(c.nome + " " + c.empresa + " " + (c.cupom || "")).toLowerCase().includes(q)) return false;
       return true;
     })
     .sort(ordenar);
