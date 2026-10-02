@@ -29,8 +29,24 @@ describe("mensagens", () => {
     const m = renderMsg(arnaud, 1, cfg);
     expect(m.startsWith("Oi, Arnaud! Tudo bem?\n\nSeparei")).toBe(true);
     expect(m).toContain("da Weevo, a escola de IA para negócios do Grupo SB.");
-    expect(m).toBe(DEFAULT_TPL1.replace("{primeiro_nome}", "Arnaud"));
+    expect(m).toContain("algumas pessoas. Mais pra frente quero conversar com você sobre uma possível parceria, mas antes faço questão que você conheça nosso trabalho de perto.\n\nTopa vir?");
+    expect(m).not.toContain("[[");
     expect(m).not.toMatch(/\n\s*\n\s*\n/);
+  });
+
+  it("quem não é Parceiro recebe o convite sem a frase da parceria", () => {
+    for (const tipo of ["Cliente", ""]) {
+      const m = renderMsg({ ...arnaud, tipo }, 1, cfg);
+      expect(m).not.toContain("parceria");
+      expect(m).not.toContain("[[");
+      expect(m).toContain("estou convidando pessoalmente algumas pessoas.\n\nTopa vir?");
+    }
+  });
+
+  it("[[parceiro:]] funciona com ou sem espaço e ignora maiúsculas", () => {
+    const t = { ...cfg, tpl1: "Oi.[[parceiro:Parceria.]]\n[[PARCEIRO: Linha]]\nFim" };
+    expect(renderMsg(arnaud, 1, t)).toBe("Oi. Parceria.\n Linha\nFim");
+    expect(renderMsg({ ...arnaud, tipo: "Cliente" }, 1, t)).toBe("Oi.\n\nFim");
   });
 
   it("critério 4: detalhes sem cupom escondem a frase de inscrição", () => {

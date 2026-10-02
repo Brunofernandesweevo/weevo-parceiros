@@ -682,6 +682,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
               ))}
             </div>
             <div className="vars">Trecho entre <code>[[ ]]</code> some quando a variável dentro dele estiver vazia.</div>
+            <div className="vars">Trecho entre <code>[[parceiro: ]]</code> só aparece para quem tem perfil Parceiro.</div>
             <div className="ed-actions">
               <button className="primary" type="button" onClick={salvarMensagem}>Salvar mensagem</button>
               <button type="button" onClick={voltarOriginal}>Voltar ao texto original</button>

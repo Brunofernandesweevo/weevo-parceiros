@@ -80,7 +80,7 @@ Separei uma vaga de cortesia para você no próximo workshop da Weevo, a escola 
 
 O tema é *Gestão com IA: sua empresa menos dependente de você*. Mostramos, na prática, como donos de empresa estão usando IA para automatizar processos e delegar tarefas com qualidade.
 
-O ingresso custa R$ 797 e estou convidando pessoalmente algumas pessoas. Mais pra frente quero conversar com você sobre uma possível parceria, mas antes faço questão que você conheça nosso trabalho de perto.
+O ingresso custa R$ 797 e estou convidando pessoalmente algumas pessoas.[[parceiro: Mais pra frente quero conversar com você sobre uma possível parceria, mas antes faço questão que você conheça nosso trabalho de perto.]]
 
 Topa vir?`;
 
@@ -129,13 +129,18 @@ export function renderMsg(c: Contato, which: 1 | 2, cfg: Pick<ConfigMensagem, "t
     local: cfg.local.trim(),
     link: cfg.link.trim(),
   };
-  let t = (which === 2 ? cfg.tpl2 : cfg.tpl1).replace(/\[\[([\s\S]*?)\]\]/g, (_m, inner: string) => {
+  // [[parceiro: ...]] só aparece para quem tem perfil Parceiro (o espaço depois dos dois pontos é opcional).
+  let t = (which === 2 ? cfg.tpl2 : cfg.tpl1).replace(/\[\[parceiro:([\s\S]*?)\]\]/gi, (_m, inner: string) =>
+    c.tipo === "Parceiro" ? (/^\s/.test(inner) ? inner : " " + inner) : "",
+  );
+  t = t.replace(/\[\[([\s\S]*?)\]\]/g, (_m, inner: string) => {
     const keys = [...inner.matchAll(/\{(\w+)\}/g)].map((x) => x[1]);
     return keys.some((k) => !vars[k]) ? "" : inner;
   });
   t = t.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
   return t
     .split("\n")
+    .map((l) => l.replace(/[ \t]+$/, ""))
     .filter((l, i, a) => !(l.trim() === "" && i > 0 && a[i - 1].trim() === ""))
     .join("\n")
     .trim();
