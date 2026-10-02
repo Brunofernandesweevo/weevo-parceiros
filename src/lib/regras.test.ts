@@ -109,7 +109,7 @@ describe("lista", () => {
     contato({ id: "g", nome: "Gil", tipo: "", origem: "indicacao" }),
     contato({ id: "h", nome: "Hugo", removido_em: "2026-10-01T10:00:00Z" }),
   ];
-  const f = { ponto: TODOS, status: "", nota: 0, busca: "", ocultarVeio: false, soComTelefone: false };
+  const f = { ponto: TODOS, status: "", nota: 0, busca: "", workshop: "", soComTelefone: false };
 
   it("quem aparece (noSistema) e ordenação", () => {
     expect(base.filter(noSistema).map((c) => c.id)).toEqual(["a", "b", "c", "d", "e", "f", "g"]);
@@ -117,7 +117,8 @@ describe("lista", () => {
   });
 
   it("ocultar quem veio, só com telefone, nota e busca", () => {
-    expect(filtrar(base, { ...f, ocultarVeio: true }).map((c) => c.id)).not.toContain("f");
+    expect(filtrar(base, { ...f, workshop: "nao" }).map((c) => c.id)).not.toContain("f");
+    expect(filtrar(base, { ...f, workshop: "sim" }).map((c) => c.id)).toEqual(["f"]);
     expect(filtrar(base, { ...f, soComTelefone: true }).map((c) => c.id)).toEqual(["f", "a", "d", "c"]);
     expect(filtrar(base, { ...f, nota: 5 }).map((c) => c.id)).toEqual(["f", "b", "d", "c"]);
     expect(filtrar(base, { ...f, busca: "CARL" }).map((c) => c.id)).toEqual(["c"]);
@@ -129,7 +130,7 @@ describe("lista", () => {
       contato({ id: "2", nome: "Erik Lima", empresa: "Clínica Sorriso", status: SEMP }),
       contato({ id: "3", nome: "Hugo", removido_em: "2026-10-02" }),
     ];
-    const g = { ...f, ponto: "Bia", status: "Topou", ocultarVeio: true, soComTelefone: true, nota: 5 };
+    const g = { ...f, ponto: "Bia", status: "Topou", workshop: "nao", soComTelefone: true, nota: 5 };
     expect(filtrar(l, { ...g, busca: "erika" }).map((c) => c.id)).toEqual(["1"]);
     expect(filtrar(l, { ...g, busca: "ERIK" }).map((c) => c.id)).toEqual(["1", "2"]);
     expect(filtrar(l, { ...g, busca: "clinica" }).map((c) => c.id)).toEqual(["2"]);
@@ -258,7 +259,7 @@ describe.runIf(existsSync(SEED))("seed", () => {
     expect(dados.filter((c) => !c.cupom).length).toBe(8);
   });
   it("critério 2: Pedro Galvão sem quem veio ao workshop", () => {
-    const rows = filtrar(dados, { ponto: "Pedro Galvão", status: "", nota: 0, busca: "", ocultarVeio: true, soComTelefone: false });
+    const rows = filtrar(dados, { ponto: "Pedro Galvão", status: "", nota: 0, busca: "", workshop: "nao", soComTelefone: false });
     console.log("Pedro Galvão:", contadores(rows), rows.slice(0, 3).map((c) => c.nome));
     expect(rows.length).toBeGreaterThan(0);
   });

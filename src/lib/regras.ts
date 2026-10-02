@@ -185,7 +185,7 @@ export type Filtros = {
   status: string; // "" = todos
   nota: number; // 0 = qualquer
   busca: string;
-  ocultarVeio: boolean;
+  workshop: string; // "" = todos, "nao" = ainda não vieram, "sim" = só quem já veio
   soComTelefone: boolean;
 };
 
@@ -222,7 +222,8 @@ export function filtrar(lista: Contato[], f: Filtros) {
       if (f.perfil && (c.tipo || "") !== (f.perfil === SEM_PERFIL ? "" : f.perfil)) return false;
       if (f.status && c.status !== f.status) return false;
       if (f.nota && !((c.nota || 0) >= f.nota)) return false;
-      if (f.ocultarVeio && c.veio_workshop) return false;
+      if (f.workshop === "nao" && c.veio_workshop) return false;
+      if (f.workshop === "sim" && !c.veio_workshop) return false;
       if (f.soComTelefone && !c.telefone) return false;
       return true;
     })

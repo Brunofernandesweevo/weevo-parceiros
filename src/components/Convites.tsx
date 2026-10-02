@@ -115,7 +115,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
   const [status, setStatus] = useState("");
   const [nota, setNota] = useState(0);
   const [busca, setBusca] = useState("");
-  const [ocultarVeio, setOcultarVeio] = useState(true);
+  const [workshop, setWorkshop] = useState("nao");
   const [soComTelefone, setSoComTelefone] = useState(false);
   const [shown, setShown] = useState(PAGINA);
 
@@ -261,8 +261,8 @@ export default function Convites({ email, admin }: { email: string; admin: boole
 
   // ---------- derivados ----------
   const rows = useMemo(
-    () => filtrar(contatos, { ponto, perfil, status, nota, busca, ocultarVeio, soComTelefone }),
-    [contatos, ponto, perfil, status, nota, busca, ocultarVeio, soComTelefone],
+    () => filtrar(contatos, { ponto, perfil, status, nota, busca, workshop, soComTelefone }),
+    [contatos, ponto, perfil, status, nota, busca, workshop, soComTelefone],
   );
   const cont = contadores(rows);
   const pontos = useMemo(() => contagemPontos(contatos), [contatos]);
@@ -755,7 +755,12 @@ export default function Convites({ email, admin }: { email: string; admin: boole
         </div>
         <div className="toggles">
           <label htmlFor="tVeio">
-            <input type="checkbox" id="tVeio" checked={ocultarVeio} onChange={(e) => mudarFiltro(setOcultarVeio)(e.target.checked)} /> Ocultar quem já veio ao workshop
+            Workshop
+            <select id="tVeio" value={workshop} onChange={(e) => mudarFiltro(setWorkshop)(e.target.value)} style={{ width: "auto" }}>
+              <option value="nao">Ainda não vieram</option>
+              <option value="sim">Só quem já veio</option>
+              <option value="">Todos</option>
+            </select>
           </label>
           <label htmlFor="tFone">
             <input type="checkbox" id="tFone" checked={soComTelefone} onChange={(e) => mudarFiltro(setSoComTelefone)(e.target.checked)} /> Só quem tem telefone
@@ -835,7 +840,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
         ) : rows.length ? (
           rows.slice(0, shown).map(card)
         ) : (
-          <div className="empty">Nenhum contato com esses filtros. Desmarque &quot;Ocultar quem já veio ao workshop&quot; ou troque o ponto de contato.</div>
+          <div className="empty">Nenhum contato com esses filtros. Troque o filtro &quot;Workshop&quot; para &quot;Todos&quot; ou troque o ponto de contato.</div>
         )}
       </div>
       {rows.length > shown && (
