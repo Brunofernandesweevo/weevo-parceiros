@@ -45,7 +45,9 @@ export const TODOS = "__all";
 
 export const DEFAULT_TPL1 = `Oi, {primeiro_nome}! Tudo bem?
 
-Separei uma vaga de cortesia para você no próximo workshop da Weevo *Gestão com IA: sua empresa menos dependente de você*. Nele mostramos, na prática, como donos de empresa estão usando IA para automatizar e delegar tarefas com qualidade.
+Separei uma vaga de cortesia para você no próximo workshop da *Weevo*, a escola de IA para negócios do Grupo SB.
+
+O tema é *Gestão com IA: sua empresa menos dependente de você*. Mostramos, na prática, como donos de empresa estão usando IA para automatizar processos e delegar tarefas com qualidade.
 
 O ingresso custa R$ 797 e estou convidando pessoalmente algumas pessoas. Mais pra frente quero conversar com você sobre uma possível parceria, mas antes faço questão que você conheça nosso trabalho de perto.
 
