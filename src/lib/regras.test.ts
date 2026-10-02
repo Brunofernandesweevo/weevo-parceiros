@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
   genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
-  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom, tabelaEtapas,
 } from "./regras";
 
 const cfg = {
@@ -149,6 +149,27 @@ describe("lista", () => {
     const r = listaResponsaveis(["Rai Firmo", "Álvaro"], l);
     expect(r).toEqual(["Álvaro", "Rai Firmo", "Zé"]);
     expect(opcoesPonto("Verificar", r)[0]).toBe("Verificar");
+  });
+});
+
+describe("tabela de etapas por ponto de contato", () => {
+  const l = [
+    contato({ id: "1", ponto_contato: "Ana", status: "A contatar" }),
+    contato({ id: "2", ponto_contato: "Ana", status: "Veio no workshop" }),
+    contato({ id: "3", ponto_contato: "Bia", status: "Veio no workshop", tipo: "Cliente" }),
+    contato({ id: "4", ponto_contato: "", status: "A contatar" }),
+    contato({ id: "5", ponto_contato: "", status: "A contatar" }),
+    contato({ id: "6", ponto_contato: "", status: "A contatar" }),
+    contato({ id: "7", ponto_contato: "Ana", status: "Topou", removido_em: "2026-10-02" }),
+  ];
+  it("conta por ponto e etapa, com total geral e sem ponto por último", () => {
+    const { linhas, geral } = tabelaEtapas(l);
+    expect(linhas.map((x) => [x.ponto, x.total])).toEqual([["Ana", 2], ["Bia", 1], ["Sem ponto de contato", 3]]);
+    expect(linhas[0].porEtapa).toEqual({ "A contatar": 1, "Veio no workshop": 1 });
+    expect(geral).toEqual({ ponto: "Total", total: 6, porEtapa: { "A contatar": 4, "Veio no workshop": 2 } });
+  });
+  it("filtra por perfil", () => {
+    expect(tabelaEtapas(l, "Cliente").linhas.map((x) => x.ponto)).toEqual(["Bia"]);
   });
 });
 

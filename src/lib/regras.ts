@@ -347,3 +347,42 @@ export function msgPedidoCupom(c: Contato) {
     ...linhas.filter(([, v]) => v).map(([k, v]) => `*${k}:* ${v}`),
   ].join("\n");
 }
+
+// ---------- painel por ponto de contato ----------
+
+// Nome curto de cada etapa para o cabeçalho da tabela (o nome completo vai na dica do mouse).
+export const ETAPA_CURTA: Record<string, string> = {
+  "A contatar": "A contatar",
+  "Primeira mensagem enviada": "1ª mensagem",
+  "Demonstrou interesse": "Interesse",
+  "Se inscreveu no workshop": "Inscrito",
+  "Veio no workshop": "Veio",
+  "Fez a primeira indicação": "1ª indicação",
+  "Continuou indicando": "Indicando",
+  "Teve indicação fechada na imersão": "Fechou imersão",
+  "Não tem interesse": "Sem interesse",
+  [SEMP]: "Sem perfil",
+};
+
+export type LinhaEtapas = { ponto: string; porEtapa: Record<string, number>; total: number };
+
+// Conta quantos contatos cada ponto de contato tem em cada etapa.
+// Ordem: maior total primeiro; "Sem ponto de contato" sempre por último.
+export function tabelaEtapas(lista: Contato[], perfil = "") {
+  const mapa = new Map<string, LinhaEtapas>();
+  const geral: LinhaEtapas = { ponto: "Total", porEtapa: {}, total: 0 };
+  for (const c of lista) {
+    if (!noSistema(c)) continue;
+    if (perfil && (c.tipo || "") !== (perfil === SEM_PERFIL ? "" : perfil)) continue;
+    const p = pontoOf(c) || SEM_PONTO;
+    if (!mapa.has(p)) mapa.set(p, { ponto: p, porEtapa: {}, total: 0 });
+    for (const l of [mapa.get(p)!, geral]) {
+      l.porEtapa[c.status] = (l.porEtapa[c.status] || 0) + 1;
+      l.total++;
+    }
+  }
+  const linhas = [...mapa.values()].sort(
+    (a, b) => Number(a.ponto === SEM_PONTO) - Number(b.ponto === SEM_PONTO) || b.total - a.total || a.ponto.localeCompare(b.ponto, "pt"),
+  );
+  return { linhas, geral };
+}

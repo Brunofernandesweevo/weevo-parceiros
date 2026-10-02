@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
-import { cleanEmpresa, fmtWhen, msgPedidoCupom, type Contato } from "@/lib/regras";
+import { ETAPA_CURTA, SEM_PERFIL, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
 
 type Usuario = { email: string; nome: string | null; admin: boolean };
 type Responsavel = { nome: string; ativo: boolean };
@@ -19,6 +19,8 @@ export default function Admin({ email }: { email: string }) {
   const [rNome, setRNome] = useState("");
   const [indicacoes, setIndicacoes] = useState<Indicacao[]>([]);
   const [quemCadastrou, setQuemCadastrou] = useState<Record<string, string>>({});
+  const [todos, setTodos] = useState<Contato[]>([]);
+  const [perfilTabela, setPerfilTabela] = useState("");
 
   const carregar = useCallback(async () => {
     const [u, r] = await Promise.all([
@@ -38,20 +40,41 @@ export default function Admin({ email }: { email: string }) {
     setQuemCadastrou(Object.fromEntries((ev.data || []).map((e) => [e.contato_id, e.usuario_email])));
   }, [sb]);
 
+  const carregarTodos = useCallback(async () => {
+    const lista: Contato[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await sb.from("contatos").select("id, ponto_contato, status, tipo, removido_em").order("id").range(de, de + 999);
+      if (error || !data) break;
+      lista.push(...(data as Contato[]));
+      if (data.length < 1000) break;
+    }
+    setTodos(lista);
+  }, [sb]);
+
   useEffect(() => {
     carregar();
     carregarIndicacoes();
+    carregarTodos();
     // novas indicações aparecem sozinhas, sem recarregar a página
     const canal = sb
       .channel("admin-indicacoes")
       .on("postgres_changes", { event: "*", schema: "public", table: "contatos" }, (p) => {
-        if ((p.new as Contato)?.origem === "indicacao") carregarIndicacoes();
+        const novo = p.new as Contato;
+        if (novo?.origem === "indicacao") carregarIndicacoes();
+        if (novo?.id)
+          setTodos((l) => {
+            const i = l.findIndex((c) => c.id === novo.id);
+            if (i < 0) return [...l, novo];
+            const n = l.slice();
+            n[i] = novo;
+            return n;
+          });
       })
       .subscribe();
     return () => {
       sb.removeChannel(canal);
     };
-  }, [sb, carregar, carregarIndicacoes]);
+  }, [sb, carregar, carregarIndicacoes, carregarTodos]);
 
   async function marcarCupom(c: Indicacao, criado: boolean) {
     const { error } = await sb.rpc("marcar_cupom_criado", { p_id: c.id, p_criado: criado });
@@ -71,6 +94,8 @@ export default function Admin({ email }: { email: string }) {
   const nomeDe = (email?: string) => (email ? usuarios.find((u) => u.email === email)?.nome || email : "");
   const pendentes = indicacoes.filter((c) => !c.cupom_criado_em);
   const ordenadas = [...pendentes, ...indicacoes.filter((c) => c.cupom_criado_em)];
+  const tabela = useMemo(() => tabelaEtapas(todos, perfilTabela), [todos, perfilTabela]);
+  const celula = (n?: number) => (n ? <b>{n}</b> : <span className="sub">0</span>);
 
   async function feito(p: PromiseLike<{ error: unknown }>, ok: string) {
     const { error } = await p;
@@ -143,6 +168,46 @@ export default function Admin({ email }: { email: string }) {
             </table>
           </div>
         )}
+      </section>
+
+      <section className="admin-sec" aria-labelledby="tEtapas">
+        <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+          <h2 id="tEtapas">Convidados por etapa e ponto de contato</h2>
+          <select aria-label="Perfil da tabela" value={perfilTabela} onChange={(e) => setPerfilTabela(e.target.value)} style={{ width: "auto" }}>
+            <option value="">Todos os perfis</option>
+            <option value="Parceiro">Parceiro</option>
+            <option value="Cliente">Potencial cliente</option>
+            <option value={SEM_PERFIL}>Nenhum perfil</option>
+          </select>
+        </div>
+        <div className="tbl-wrap">
+          <table className="admin-table etapas">
+            <thead>
+              <tr>
+                <th>Ponto de contato</th>
+                {STATUSES.map((st) => <th key={st} title={st}>{ETAPA_CURTA[st] || st}</th>)}
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tabela.linhas.map((l) => (
+                <tr key={l.ponto}>
+                  <td>{l.ponto}</td>
+                  {STATUSES.map((st) => <td key={st}>{celula(l.porEtapa[st])}</td>)}
+                  <td><b>{l.total}</b></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Total</th>
+                {STATUSES.map((st) => <th key={st}>{tabela.geral.porEtapa[st] || 0}</th>)}
+                <th>{tabela.geral.total}</th>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <p className="sub">Atualiza sozinha quando alguém do time muda um contato. Passe o mouse no nome da coluna para ver a etapa completa.</p>
       </section>
 
       <section className="admin-sec" aria-labelledby="tUs">

@@ -164,3 +164,7 @@ button.when{background:none;border:none;padding:0;min-height:0;font-weight:400;c
 @media (max-width:700px){.admin-add{grid-template-columns:minmax(0,1fr)}}
 .mini select{max-width:min(100%,280px)}
 .chip.cli{background:var(--sunk);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+.admin-table.etapas th,.admin-table.etapas td{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.admin-table.etapas th:first-child,.admin-table.etapas td:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}
+.admin-table.etapas tfoot th{border-top:2px solid var(--line);color:var(--fg);font-size:14px;text-transform:none;letter-spacing:normal}
+.admin-table.etapas th{font-size:11px}
