@@ -182,3 +182,5 @@ details.admin-sec>summary h2::before{content:"\25B8";display:inline-block;margin
 details.admin-sec[open]>summary h2::before{transform:rotate(90deg)}
 details.admin-sec>summary .resumo{font-size:13.5px;color:var(--muted)}
 .admin-corpo{display:grid;gap:12px;margin-top:12px}
+.l1 .co{font-size:14px;font-weight:600;color:var(--accent)}
+.l1 .co.vazia{font-weight:400;color:var(--muted);font-style:italic;font-size:13px}

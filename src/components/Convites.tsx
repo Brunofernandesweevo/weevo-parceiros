@@ -555,7 +555,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
         <div className="info">
           <div className="l1">
             <span className="name">{c.nome}</span>
-            {emp && <span className="co">{emp}</span>}
+            <span className={`co ${emp ? "" : "vazia"}`}>{emp || "Empresa não informada"}</span>
             <span className="chips">
               {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
               {c.nota != null && <span className={`chip n${c.nota}`}>Nota {c.nota}</span>}
