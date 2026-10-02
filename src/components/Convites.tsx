@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import {
   ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil, msgPedidoCupom,
-  contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport, linkWhatsApp,
+  contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport,
   listaResponsaveis, opcoesPonto, paraCSV, paraTSV, pontoAlterado, pontoOf, renderMsg, segmentos, telefoneRepetido, waHtml,
 } from "@/lib/regras";
 
@@ -548,7 +548,6 @@ export default function Convites({ email, admin }: { email: string; admin: boole
     const dead = st === SEMP;
     const sent = st !== "A contatar" && !dead;
     const emp = cleanEmpresa(c.empresa);
-    const wa = linkWhatsApp(c, renderMsg(c, 1, rascunho));
     const pAtual = pontoOf(c);
     return (
       <div key={c.id} className={`row ${sent ? "sent" : ""} ${dead ? "dead" : ""}`}>
@@ -603,13 +602,8 @@ export default function Convites({ email, admin }: { email: string; admin: boole
             <button className={`primary ${sent ? "done" : ""}`} type="button" onClick={() => copiarConvite(c)}>
               {sent ? "Copiar de novo" : "Copiar convite"}
             </button>
-            <button type="button" onClick={() => copiarImagem(c)} title="Copiar a arte do convite">Imagem</button>
-            <button type="button" onClick={() => copiarDetalhes(c)} title="Copiar a mensagem 2, com data, local e cupom">Detalhes</button>
-            {wa && (
-              <a className="btn" href={wa} target="_blank" rel="noopener" onClick={() => registrar(c, "abrir_whatsapp")} title="Abrir a conversa com o convite">
-                WhatsApp
-              </a>
-            )}
+            <button type="button" onClick={() => copiarImagem(c)} title="Copiar a arte do convite">Copiar imagem</button>
+            <button type="button" onClick={() => copiarDetalhes(c)} title="Copiar a mensagem 2, com data, local e cupom">Copiar detalhes</button>
             <button type="button" className="semp" onClick={() => alternarPotencial(c)}>{dead ? "Tem perfil" : "Sem perfil"}</button>
             {c.origem === "indicacao" && (
               <button type="button" onClick={() => remover(c)}>{armado === c.id ? "Confirmar remoção" : "Remover"}</button>
