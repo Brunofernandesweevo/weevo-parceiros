@@ -212,6 +212,8 @@ Decisões do Raí tomadas durante a construção. Onde contradizem as seções a
 | Convite (mensagem 1) | Texto do PRD | Apresenta a Weevo como "a escola de IA para negócios do Grupo SB". |
 | Time | Lista do item 5 | Entraram **Artur Pinheiro** (ponto de contato) e os e-mails de Tuanne, Igor, Thais, Gabriel e Artur. |
 
+| Etapa 2 (item 9) | Fora do sistema | **CRM de Parceiros** em `/parceiros` (Admin e Operação). Parceiro: 5 cortesias de 100% por mês, código `Convidados_Empresa_NN` com numeração contínua. Cliente que indica: 3 presentes de 50% para amigos ou parceiros, uma vez, código `Amigos_Nome_NN`. Venda da imersão registrada no CRM Weevo Conversas e trazida por um agente de auditoria diário (rota `/api/integracao/venda`). Bruno (estagiário) entra como Operação/apoio; Raí é o gestor geral e o único que aprova comissão. |
+
 ### Material de referência
 - `docs/playbook/Playbook-Anfitrioes-Weevo-v4.html`: Manual Anfitriões Weevo v4 (decisões de Pedro Galvão, 25/09/2026). Descreve a **etapa 2** do canal (parceiro anfitrião que presenteia clientes: 5 convites nominais por mês, código `Convidados_[Empresa]_[n]/5`, 17 pontos de contato, Workshop Collab de 50, retribuição de 20% / repasse / reconhecimento).
-- **Atenção:** o item 9 deste arquivo (3 cortesias + link de 50%) e o Playbook (5 convites por mês + menu de retribuição) descrevem a etapa 2 de formas diferentes. Confirmar com o Raí qual vale antes de construir qualquer recurso da etapa 2.
+- Decisão do Raí (02/10/2026) sobre a diferença entre o item 9 e o Playbook: **parceiro** segue o Playbook (5 cortesias por mês, menu de retribuição 20% / repasse / reconhecimento); **cliente que indica** recebe 3 presentes de 50%.

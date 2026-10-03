@@ -17,7 +17,9 @@ export async function proxy(request: NextRequest) {
 
   const { data } = await supabase.auth.getClaims();
   const logado = !!data?.claims;
-  const publica = request.nextUrl.pathname.startsWith("/login") || request.nextUrl.pathname.startsWith("/auth");
+  // Integrações entre sistemas não fazem login: cada rota confere a própria senha (Bearer token).
+  const p = request.nextUrl.pathname;
+  const publica = p.startsWith("/login") || p.startsWith("/auth") || p.startsWith("/api/integracao/") || p.startsWith("/api/cron/");
 
   if (!logado && !publica) {
     const url = request.nextUrl.clone();

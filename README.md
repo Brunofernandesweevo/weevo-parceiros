@@ -41,6 +41,34 @@ pela rota do weevoedu.com (`lp-weevo: app/api/cupom/admin`, ação `criar`, 100%
 "Cupom criado". Precisa de `CUPONS_ADMIN_SENHA` na Vercel. Sem ela, ou se a chamada falhar, o time recebe a
 mensagem para pedir o cupom ao Raí, e na Administração há o botão "Criar no Stripe" para tentar de novo.
 
+## CRM de Parceiros (etapa 2)
+
+Página `/parceiros`, só para Admin e Operação (marcado na Administração). Pontos de contato não veem.
+
+- **Anfitriões**: contato promovido a anfitrião. Programa *parceiro* recebe 5 cortesias de 100% por mês
+  (`Convidados_[Base]_NN`, numeração contínua: a landing page nunca reaproveita código). Programa *cliente* recebe
+  3 presentes de 50% uma vez só (`Amigos_[Base]_NN`). ICP de 5 critérios obrigatório para ativar parceiro.
+- **Convidados**: funil Convite enviado → Inscrito → Confirmado → Presente/Ausente → Comprou a imersão/Não comprou
+  (ou Desistiu, que devolve o código). Régua D-5, D-3, D-2, D-1, D0 e closer com textos prontos.
+- **Edições**: ocupação, lista D-2 e relatório D+1 por anfitrião, check-in.
+- **Comissões**: nascem sozinhas (20% da imersão, compra em até 30 dias da edição, opção 1 de retribuição);
+  só o admin aprova e marca como paga. Parâmetros editáveis na Administração.
+- **Painel**: 8 metas do Manual com farol, gatilho de comparecimento, pendências do dia (ROPs) e ranking por presentes.
+- Tudo o que muda nas tabelas do CRM entra no histórico (tabela `eventos`, tipos `crm_*`).
+
+### Integrações
+
+| Rota | Quem chama | Senha |
+|---|---|---|
+| `POST /api/integracao/lp` | lp-weevo, ao confirmar inscrição com código | `LP_WEBHOOK_TOKEN` |
+| `POST /api/integracao/venda` | agente de auditoria (CRM Weevo Conversas) | `AUDITORIA_TOKEN` |
+| `GET /api/integracao/convidados` | agente de auditoria | `AUDITORIA_TOKEN` |
+| `GET /api/cron/diario` | Vercel Cron, todo dia 7h (Brasília) | `CRON_SECRET` |
+
+Exemplo de venda: `curl -X POST https://SITE/api/integracao/venda -H "Authorization: Bearer $AUDITORIA_TOKEN"
+-H "Content-Type: application/json" -d '{"whatsapp":"84999999999","valor":3997,"data":"2026-10-20"}'`.
+Procura o convidado por código, WhatsApp (8 últimos dígitos) ou e-mail; responde 404 se não achar.
+
 ## Segurança
 
 - Sem login, nenhuma tela nem consulta devolve dados (RLS em todas as tabelas).

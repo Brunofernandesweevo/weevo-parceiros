@@ -77,11 +77,17 @@ function descreverEvento(e: Evento) {
     case "copia_detalhes": return "Copiou os detalhes";
     case "copia_imagem": return "Copiou a imagem";
     case "abrir_whatsapp": return "Abriu o WhatsApp";
-    default: return `${e.tipo}: ${e.de ?? ""} → ${e.para ?? ""}`;
+    default:
+      if (e.tipo.startsWith("crm_")) {
+        const [, tabela, acao] = e.tipo.match(/^crm_(.+)_(insert|update|delete)$/) || [];
+        const nomes: Record<string, string> = { anfitrioes: "ficha de anfitrião", codigos: "código", convidados: "convidado", comissoes: "comissão", edicao_anfitriao: "edição", edicoes: "edição" };
+        return `CRM de Parceiros: ${nomes[tabela] || tabela} ${acao === "insert" ? "criado(a)" : acao === "delete" ? "apagado(a)" : "alterado(a)"}`;
+      }
+      return `${e.tipo}: ${e.de ?? ""} → ${e.para ?? ""}`;
   }
 }
 
-export default function Convites({ email, admin }: { email: string; admin: boolean }) {
+export default function Convites({ email, admin, operacao = false }: { email: string; admin: boolean; operacao?: boolean }) {
   const sb = useMemo(() => criarClienteNavegador(), []);
 
   // dados
@@ -630,6 +636,7 @@ export default function Convites({ email, admin }: { email: string; admin: boole
           </div>
           <div className="user">
             <span>{nomes[email] || email}</span>
+            {operacao && <a className="linkbtn" href="/parceiros">CRM de Parceiros</a>}
             {admin && <a className="linkbtn" href="/admin">Administração</a>}
             <form action="/auth/sair" method="post">
               <button type="submit" className="linkbtn">Sair</button>

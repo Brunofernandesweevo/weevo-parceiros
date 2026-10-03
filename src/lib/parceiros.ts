@@ -1,0 +1,429 @@
+// Regras do CRM de Parceiros (etapa 2): indicadores, pendências do dia e textos prontos.
+// Base: Manual Anfitriões Weevo v4 (docs/playbook) e decisões do Raí de 02/10/2026 (docs/CONTEXTO.md, seção 13).
+// Funções puras, testadas em parceiros.test.ts.
+
+import { clean, firstName } from "./regras";
+
+export type Programa = "parceiro" | "cliente";
+export type Situacao = "candidato" | "treinado" | "ativo" | "pausado" | "inativo";
+
+export type Anfitriao = {
+  contato_id: string;
+  programa: Programa;
+  situacao: Situacao;
+  base_codigo: string;
+  motivacao: string | null;
+  retribuicao: "comissao" | "repasse" | "reconhecimento" | null;
+  onda: string;
+  icp_relacao: boolean;
+  icp_carteira: boolean;
+  icp_ganha_ia: boolean;
+  icp_nao_vende_ia: boolean;
+  icp_viu_workshop: boolean;
+  treino_em: string | null;
+  nomes_treino: string;
+  responsavel: string;
+  acordos: string;
+  notas: string;
+  criado_em?: string;
+};
+
+export type Edicao = { id: number; data: string; horario: string; local: string; capacidade: number; observacoes: string };
+
+export type Codigo = {
+  codigo: string;
+  anfitriao_id: string;
+  numero: number;
+  mes: string | null;
+  desconto: number;
+  situacao: "livre" | "enviado" | "usado" | "expirado";
+  stripe_criado_em: string | null;
+  stripe_desativado_em: string | null;
+  stripe_erro: string | null;
+};
+
+export type Convidado = {
+  id: string;
+  anfitriao_id: string;
+  codigo: string | null;
+  edicao_id: number | null;
+  nome: string;
+  whatsapp: string;
+  email: string;
+  empresa: string;
+  cargo: string;
+  funcionarios: string;
+  dono: boolean | null;
+  etapa: EtapaConvidado;
+  inscrito_em: string | null;
+  confirmado_em: string | null;
+  toque_d5_em: string | null;
+  toque_d3_em: string | null;
+  toque_d2_em: string | null;
+  ligacao_d1_em: string | null;
+  toque_d0_em: string | null;
+  closer_em: string | null;
+  nps: number | null;
+  comprou_em: string | null;
+  valor_imersao: number | null;
+  observacoes: string;
+  criado_em?: string;
+};
+
+export type Comissao = {
+  id: number;
+  convidado_id: string;
+  anfitriao_id: string;
+  base: number;
+  percentual: number;
+  valor: number;
+  competencia: string;
+  status: "prevista" | "aprovada" | "paga" | "cancelada";
+  aprovada_em: string | null;
+  paga_em: string | null;
+  observacao: string;
+};
+
+export type EdicaoAnfitriao = { edicao_id: number; anfitriao_id: string; lista_d2_em: string | null; relatorio_d1_em: string | null };
+
+export const ETAPAS_CONVIDADO = [
+  "Convite enviado", "Inscrito", "Confirmado", "Presente", "Ausente", "Comprou a imersão", "Não comprou", "Desistiu",
+] as const;
+export type EtapaConvidado = (typeof ETAPAS_CONVIDADO)[number];
+
+export const SITUACOES: { valor: Situacao; rotulo: string }[] = [
+  { valor: "candidato", rotulo: "Candidato" },
+  { valor: "treinado", rotulo: "Treinado" },
+  { valor: "ativo", rotulo: "Ativo" },
+  { valor: "pausado", rotulo: "Pausado" },
+  { valor: "inativo", rotulo: "Inativo" },
+];
+export const RETRIBUICOES = [
+  { valor: "comissao", rotulo: "1 · 20% da imersão" },
+  { valor: "repasse", rotulo: "2 · Repasse ao cliente" },
+  { valor: "reconhecimento", rotulo: "3 · Reconhecimento" },
+];
+export const PROGRAMAS = [
+  { valor: "parceiro", rotulo: "Parceiro (5 cortesias por mês)" },
+  { valor: "cliente", rotulo: "Cliente que indica (3 presentes de 50%)" },
+];
+export const ICP = [
+  { campo: "icp_relacao", rotulo: "Relação recorrente: fala com o dono todo mês" },
+  { campo: "icp_carteira", rotulo: "Carteira ativa: 20+ donos de PME" },
+  { campo: "icp_ganha_ia", rotulo: "Ganha quando o cliente usa IA" },
+  { campo: "icp_nao_vende_ia", rotulo: "Não vende IA nem curso de IA" },
+  { campo: "icp_viu_workshop", rotulo: "Já viu o workshop" },
+] as const;
+
+export const icpPontos = (a: Anfitriao) => ICP.filter((i) => a[i.campo]).length;
+
+const PRESENTE: EtapaConvidado[] = ["Presente", "Comprou a imersão", "Não comprou"];
+const INSCRITO: EtapaConvidado[] = ["Inscrito", "Confirmado", "Presente", "Ausente", "Comprou a imersão", "Não comprou"];
+export const foiPresente = (c: Convidado) => PRESENTE.includes(c.etapa);
+export const estaInscrito = (c: Convidado) => INSCRITO.includes(c.etapa);
+
+// ---------- datas (sempre no fuso de São Paulo) ----------
+
+export function hojeSP(agora = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora); // AAAA-MM-DD
+}
+export function diasEntre(de: string, ate: string) {
+  return Math.round((Date.parse(ate + "T12:00:00Z") - Date.parse(de + "T12:00:00Z")) / 86400000);
+}
+export function somarDias(data: string, dias: number) {
+  return new Date(Date.parse(data + "T12:00:00Z") + dias * 86400000).toISOString().slice(0, 10);
+}
+export const mesDe = (data: string) => data.slice(0, 7) + "-01";
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+export const nomeMes = (data: string) => MESES[Number(data.slice(5, 7)) - 1];
+export const dataBR = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
+export const reais = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+
+// ---------- código base ----------
+
+// Sugere a parte do código que identifica o anfitrião (ex.: "Scopo" em Convidados_Scopo_01).
+export function sugerirBase(nome: string, empresa: string, usadas: Set<string>) {
+  const palavra = (t: string) =>
+    t.split(/\s+/).map(clean).find((w) => w.length >= 3 && !/^(grupo|ltda|me|eireli|sa|cia|empresa|escritorio|de|da|do)$/i.test(w)) || "";
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  let base = cap(palavra(empresa || "")) || cap(clean(firstName(nome))) + cap(clean(nome.trim().split(/\s+/).slice(-1)[0] || "")).slice(0, 1);
+  base = base.slice(0, 20) || "Parceiro";
+  let b = base;
+  let i = 2;
+  while (usadas.has(b.toLowerCase())) b = base + i++;
+  return b;
+}
+
+// ---------- indicadores (painel de metas, Playbook seção 08) ----------
+
+export type Indicador = { chave: string; nome: string; meta: string; valor: number | null; ok: boolean | null; detalhe: string };
+
+const pct = (a: number, b: number) => (b ? a / b : null);
+
+export function indicadores(an: Anfitriao[], cv: Convidado[], ed: Edicao[], hoje = hojeSP()): Indicador[] {
+  const dataEd = new Map(ed.map((e) => [e.id, e.data]));
+  const realizada = (c: Convidado) => {
+    const d = c.edicao_id ? dataEd.get(c.edicao_id) : undefined;
+    return !!d && d < hoje;
+  };
+  const treinados = an.filter((a) => a.programa === "parceiro" && a.treino_em);
+  const desde = somarDias(hoje, -90);
+  const comPresente = new Set(
+    cv.filter((c) => foiPresente(c) && c.edicao_id && (dataEd.get(c.edicao_id) || "") >= desde).map((c) => c.anfitriao_id),
+  );
+  const ativacao = pct(treinados.filter((a) => comPresente.has(a.contato_id)).length, treinados.length);
+
+  const inscritos = cv.filter((c) => c.inscrito_em && c.etapa !== "Desistiu");
+  const confirmados = inscritos.filter((c) => c.confirmado_em);
+  const passados = cv.filter((c) => realizada(c) && estaInscrito(c));
+  const presentes = passados.filter(foiPresente);
+  const compras = presentes.filter((c) => c.etapa === "Comprou a imersão");
+  const comNps = presentes.filter((c) => c.nps != null);
+  const nps = comNps.length
+    ? Math.round(((comNps.filter((c) => (c.nps as number) >= 9).length - comNps.filter((c) => (c.nps as number) <= 6).length) / comNps.length) * 100)
+    : null;
+  const donoConhecido = presentes.filter((c) => c.dono != null);
+
+  const r = (chave: string, nome: string, meta: string, valor: number | null, ok: (v: number) => boolean, detalhe: string): Indicador => ({
+    chave, nome, meta, valor, ok: valor == null ? null : ok(valor), detalhe,
+  });
+  return [
+    r("ativacao", "Ativação", "≥ 40%", ativacao, (v) => v >= 0.4, `${comPresente.size} de ${treinados.length} treinados com presente em 90 dias`),
+    r("formulario", "Conclusão do formulário", "≥ 70%", null, () => true, "Vem da landing page (ainda sem dados)"),
+    r("confirmado", "Resposta CONFIRMADO", "≥ 80%", pct(confirmados.length, inscritos.length), (v) => v >= 0.8, `${confirmados.length} de ${inscritos.length} inscritos`),
+    r("comparecimento", "Comparecimento", "≥ 80%", pct(presentes.length, passados.length), (v) => v >= 0.8, `${presentes.length} de ${passados.length} inscritos em edições realizadas`),
+    r("fechamento", "Fechamento quente", "≥ 20%", pct(compras.length, presentes.length), (v) => v >= 0.2, `${compras.length} imersões de ${presentes.length} presentes`),
+    r("nps", "NPS dos convidados", "≥ 90", nps, (v) => v >= 90, `${comNps.length} notas`),
+    r("dono", "Dono na sala", "≥ 90%", pct(donoConhecido.filter((c) => c.dono).length, donoConhecido.length), (v) => v >= 0.9, `${donoConhecido.length} presentes com cargo conferido`),
+    r("garantia", "Garantia acionada", "< 2%", null, () => true, "Só para quem pagou (ainda sem dados)"),
+  ];
+}
+
+// Gatilho de revisão (D3): comparecimento abaixo de 70% em 2 edições realizadas seguidas.
+export function gatilhoComparecimento(cv: Convidado[], ed: Edicao[], hoje = hojeSP()) {
+  const realizadas = ed.filter((e) => e.data < hoje).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 2);
+  if (realizadas.length < 2) return false;
+  return realizadas.every((e) => {
+    const insc = cv.filter((c) => c.edicao_id === e.id && estaInscrito(c));
+    return insc.length > 0 && insc.filter(foiPresente).length / insc.length < 0.7;
+  });
+}
+
+// ---------- ranking e farol ----------
+
+export function ranking(an: Anfitriao[], cv: Convidado[]) {
+  return an
+    .map((a) => {
+      const meus = cv.filter((c) => c.anfitriao_id === a.contato_id);
+      return {
+        anfitriao: a,
+        presentes: meus.filter(foiPresente).length,
+        compras: meus.filter((c) => c.etapa === "Comprou a imersão").length,
+        inscritos: meus.filter(estaInscrito).length,
+      };
+    })
+    .filter((x) => x.inscritos > 0)
+    .sort((x, y) => y.presentes - x.presentes || y.compras - x.compras || y.inscritos - x.inscritos);
+}
+
+// Vaga do sócio: 1 cortesia pessoal a cada 3 convidados donos presentes.
+export const vagasSocio = (a: Anfitriao, cv: Convidado[]) =>
+  Math.floor(cv.filter((c) => c.anfitriao_id === a.contato_id && foiPresente(c) && c.dono === true).length / 3);
+
+export type Farol = "verde" | "ambar" | "vermelho" | "cinza";
+export function farol(a: Anfitriao, cv: Convidado[], cods: Codigo[], ed: Edicao[], hoje = hojeSP()): Farol {
+  if (a.situacao !== "ativo") return "cinza";
+  const dataEd = new Map(ed.map((e) => [e.id, e.data]));
+  const desde = somarDias(hoje, -90);
+  if (cv.some((c) => c.anfitriao_id === a.contato_id && foiPresente(c) && (dataEd.get(c.edicao_id || 0) || "") >= desde)) return "verde";
+  const mes = mesDe(hoje);
+  const usou = cods.some((c) => c.anfitriao_id === a.contato_id && (c.mes === mes || c.mes == null) && (c.situacao === "enviado" || c.situacao === "usado"));
+  return usou ? "ambar" : "vermelho";
+}
+
+// ---------- pendências do dia (ROPs) ----------
+
+export type Pendencia = { tipo: string; texto: string; quando: "hoje" | "atrasada"; anfitriao_id?: string; convidado_id?: string; edicao_id?: number };
+
+export function pendencias(
+  an: Anfitriao[], cv: Convidado[], ed: Edicao[], cods: Codigo[], ea: EdicaoAnfitriao[], com: Comissao[],
+  nomeDe: (contatoId: string) => string, hoje = hojeSP(),
+): Pendencia[] {
+  const p: Pendencia[] = [];
+  const dia = Number(hoje.slice(8, 10));
+  const mes = mesDe(hoje);
+  const ativos = an.filter((a) => a.situacao === "ativo");
+
+  // Códigos do mês e lembrete único do dia 3.
+  for (const a of ativos.filter((x) => x.programa === "parceiro")) {
+    const doMes = cods.filter((c) => c.anfitriao_id === a.contato_id && c.mes === mes);
+    if (!doMes.length) p.push({ tipo: "Códigos", texto: `Gerar os códigos de ${nomeMes(hoje)} de ${nomeDe(a.contato_id)}`, quando: "hoje", anfitriao_id: a.contato_id });
+    else if (dia >= 3 && !doMes.some((c) => c.situacao !== "livre"))
+      p.push({ tipo: "Lembrete", texto: `${nomeDe(a.contato_id)} ainda não usou nenhum convite do mês: mandar o lembrete único`, quando: dia > 3 ? "atrasada" : "hoje", anfitriao_id: a.contato_id });
+  }
+  const semStripe = cods.filter((c) => !c.stripe_criado_em && (c.situacao === "livre" || c.situacao === "enviado"));
+  if (semStripe.length) p.push({ tipo: "Stripe", texto: `${semStripe.length} código(s) ainda não criados na landing page`, quando: "hoje" });
+
+  // Cargo: confirmar se é dono (se não for, ligar em 24h).
+  for (const c of cv.filter((x) => estaInscrito(x) && x.dono == null))
+    p.push({ tipo: "Cargo", texto: `Conferir se ${c.nome} é dono ou sócio (cargo: ${c.cargo || "não informado"})`, quando: "hoje", convidado_id: c.id });
+  for (const c of cv.filter((x) => estaInscrito(x) && x.dono === false && !["Presente", "Ausente", "Comprou a imersão", "Não comprou"].includes(x.etapa)))
+    p.push({ tipo: "Cargo", texto: `${c.nome} não é dono: ligar e pedir ao anfitrião para trocar o nome ou trazer o dono junto`, quando: "hoje", convidado_id: c.id });
+
+  // Inscrito sem edição definida.
+  for (const c of cv.filter((x) => estaInscrito(x) && !x.edicao_id))
+    p.push({ tipo: "Edição", texto: `Definir a edição de ${c.nome}`, quando: "hoje", convidado_id: c.id });
+
+  // Régua por edição.
+  for (const e of ed) {
+    const falta = diasEntre(hoje, e.data);
+    const daEdicao = cv.filter((c) => c.edicao_id === e.id);
+    const vao = daEdicao.filter((c) => ["Inscrito", "Confirmado"].includes(c.etapa));
+    if (falta >= 0) {
+      const toques: [number, keyof Convidado, string][] = [
+        [5, "toque_d5_em", "Toque D-5 (aquecimento)"],
+        [3, "toque_d3_em", "Toque D-3 (lugares confirmados)"],
+        [2, "toque_d2_em", "Toque D-2 (logística)"],
+        [1, "ligacao_d1_em", "Ligação D-1"],
+        [0, "toque_d0_em", "Toque D0 (mesa pronta)"],
+      ];
+      for (const [d, campo, nome] of toques)
+        for (const c of vao.filter((x) => falta <= d && !x[campo]))
+          p.push({ tipo: "Régua", texto: `${nome}: ${c.nome} (${dataBR(e.data)})`, quando: falta < d ? "atrasada" : "hoje", convidado_id: c.id, edicao_id: e.id });
+      for (const c of vao.filter((x) => !x.confirmado_em))
+        p.push({ tipo: "Confirmação", texto: `Pedir CONFIRMADO a ${c.nome} (${dataBR(e.data)})`, quando: "hoje", convidado_id: c.id, edicao_id: e.id });
+      if (falta <= 2) {
+        for (const aid of new Set(vao.map((c) => c.anfitriao_id))) {
+          const reg = ea.find((x) => x.edicao_id === e.id && x.anfitriao_id === aid);
+          if (!reg?.lista_d2_em)
+            p.push({ tipo: "Anfitrião", texto: `Mandar a lista D-2 para ${nomeDe(aid)} (${dataBR(e.data)}, até 12h)`, quando: falta < 2 ? "atrasada" : "hoje", anfitriao_id: aid, edicao_id: e.id });
+        }
+      }
+    } else {
+      const passou = -falta;
+      for (const c of daEdicao.filter((x) => ["Inscrito", "Confirmado"].includes(x.etapa)))
+        p.push({ tipo: "Check-in", texto: `Marcar presença de ${c.nome} (${dataBR(e.data)})`, quando: "atrasada", convidado_id: c.id, edicao_id: e.id });
+      if (passou <= 14)
+        for (const aid of new Set(daEdicao.filter(estaInscrito).map((c) => c.anfitriao_id))) {
+          const reg = ea.find((x) => x.edicao_id === e.id && x.anfitriao_id === aid);
+          if (!reg?.relatorio_d1_em)
+            p.push({ tipo: "Anfitrião", texto: `Mandar o relatório D+1 para ${nomeDe(aid)} (${dataBR(e.data)})`, quando: passou > 1 ? "atrasada" : "hoje", anfitriao_id: aid, edicao_id: e.id });
+        }
+      for (const c of daEdicao.filter((x) => x.etapa === "Presente" && !x.closer_em))
+        p.push({ tipo: "Closer", texto: `Closer: ligar para ${c.nome} (presente em ${dataBR(e.data)})`, quando: passou > 2 ? "atrasada" : "hoje", convidado_id: c.id });
+    }
+  }
+
+  // Comissões.
+  const previstas = com.filter((c) => c.status === "prevista");
+  if (previstas.length) p.push({ tipo: "Comissão", texto: `${previstas.length} comissão(ões) para aprovar`, quando: "hoje" });
+  const aPagar = com.filter((c) => c.status === "aprovada" && c.competencia < mes);
+  if (aPagar.length) p.push({ tipo: "Comissão", texto: `${aPagar.length} comissão(ões) aprovadas para pagar no dia 10`, quando: dia > 10 ? "atrasada" : "hoje" });
+
+  return p.sort((a, b) => Number(b.quando === "atrasada") - Number(a.quando === "atrasada"));
+}
+
+// ---------- textos prontos (regras do CONTEXTO: sem travessão, sem emoji, negrito só em rótulos e códigos) ----------
+
+const NOME_EVENTO = "Gestão com IA: sua empresa menos dependente de você";
+
+export function kitDoMes(nome: string, a: Anfitriao, cods: Codigo[], ed: Edicao | null, hoje = hojeSP()) {
+  const quando = ed ? `dia ${dataBR(ed.data)}, às ${ed.horario}, em Natal` : "na próxima turma, em Natal";
+  const lista = cods.map((c, i) => `${i + 1}. *${c.codigo}*`).join("\n");
+  if (a.programa === "cliente") {
+    return [
+      `Oi, ${firstName(nome)}! Obrigado pela indicação.`,
+      "",
+      `Como agradecimento, você ganhou ${cods.length} presentes para dar a amigos ou parceiros: 50% de desconto no workshop da Weevo "${NOME_EVENTO}", ${quando}.`,
+      "",
+      `*Códigos (cada um vale para uma pessoa):*`,
+      lista,
+      "",
+      "A pessoa se inscreve em weevoedu.com e usa o código no pagamento.",
+    ].join("\n");
+  }
+  return [
+    `Oi, ${firstName(nome)}! Seus convites de ${nomeMes(hoje)} chegaram.`,
+    "",
+    `São ${cods.length} presentes para você dar aos seus melhores clientes donos de empresa: o workshop da Weevo "${NOME_EVENTO}", ${quando}. O ingresso é R$ 797 e é presente seu.`,
+    "",
+    `*Códigos (um por cliente):*`,
+    lista,
+    "",
+    "Mande a mensagem abaixo para cada cliente, trocando só o motivo. A gente cuida do resto: confirmação, lembretes e o relatório depois do workshop.",
+    "",
+    mensagemAoCliente(ed, "[código]"),
+  ].join("\n");
+}
+
+// Toque 1: mensagem que o anfitrião manda ao cliente dele.
+export function mensagemAoCliente(ed: Edicao | null, codigo: string) {
+  const dia = ed ? `dia ${dataBR(ed.data)}` : "[data]";
+  return [
+    "[Nome], separei pra você um dos 5 convites que eu tenho este mês.",
+    "",
+    `É o workshop "${NOME_EVENTO}", da Weevo. São 4 horas, ${dia}, aqui em Natal, só com donos de empresa. O ingresso é R$ 797 e é presente meu.`,
+    "",
+    "Lembrei de você porque [motivo].",
+    "",
+    "É importante você ir: são só 5 convites e eu escolhi você. Se não puder, me avisa até [dia e hora] que eu passo para outro cliente.",
+    "",
+    `Sua inscrição: weevoedu.com, com o código *${codigo}*.`,
+  ].join("\n");
+}
+
+export function listaD2(nome: string, ed: Edicao, confirmados: Convidado[]) {
+  return [
+    `Oi, ${firstName(nome)}! Seus convidados para o workshop de ${dataBR(ed.data)}, às ${ed.horario}:`,
+    "",
+    ...confirmados.map((c, i) => `${i + 1}. ${c.nome}${c.empresa ? ` (${c.empresa})` : ""}`),
+    "",
+    'Se puder, manda um "vi que você confirmou, te vejo lá" para cada um. Ajuda muito na presença.',
+  ].join("\n");
+}
+
+export function relatorioD1(nome: string, ed: Edicao, meus: Convidado[], livres: number) {
+  const foram = meus.filter(foiPresente);
+  const faltaram = meus.filter((c) => c.etapa === "Ausente");
+  const linhas = [`Oi, ${firstName(nome)}! Como foi o workshop de ${dataBR(ed.data)} com os seus convidados:`, ""];
+  if (foram.length) {
+    linhas.push("*Presentes:*");
+    foram.forEach((c) => linhas.push(`${c.nome}${c.nps != null ? `, nota ${c.nps}` : ""}`));
+  }
+  if (faltaram.length) {
+    linhas.push("", "*Não puderam ir:*");
+    faltaram.forEach((c) => linhas.push(c.nome));
+  }
+  linhas.push("", "Obrigado por presentear seus clientes.");
+  if (livres > 0) linhas.push(`Você ainda tem ${livres} convite(s) este mês.`);
+  return linhas.join("\n");
+}
+
+export function demonstrativo(nome: string, competencia: string, itens: { convidado: string; valor: number; data: string | null }[]) {
+  const total = itens.reduce((t, i) => t + i.valor, 0);
+  return [
+    `Oi, ${firstName(nome)}! Demonstrativo das suas indicações de ${nomeMes(competencia)}:`,
+    "",
+    ...itens.map((i) => `${i.convidado}: ${reais(i.valor)}${i.data ? ` (imersão em ${dataBR(i.data)})` : ""}`),
+    "",
+    `*Total:* ${reais(total)}`,
+    "*Pagamento:* dia 10.",
+  ].join("\n");
+}
+
+// Régua da Weevo para o convidado (toques 8 a 12 e ausência).
+export function toqueConvidado(tipo: "d5" | "d3" | "d2" | "d0" | "ausente", c: Convidado, ed: Edicao, empresaAnfitriao: string, confirmados: number) {
+  const n = firstName(c.nome);
+  switch (tipo) {
+    case "d5":
+      return `${n}, estamos montando o seu mapa com base no que você respondeu. Traga seu notebook no dia ${dataBR(ed.data)}.\n\nE me conta: qual tarefa você mais quer tirar da sua mão?`;
+    case "d3":
+      return `${n}, ${confirmados} dos ${ed.capacidade} lugares de ${dataBR(ed.data)} já estão confirmados.${empresaAnfitriao ? ` A mesa da ${empresaAnfitriao} está montada com o seu nome.` : ""}\n\nLembrete: remarcação só até ${dataBR(somarDias(ed.data, -2))}.`;
+    case "d2":
+      return `${n}, tudo pronto para ${dataBR(ed.data)}:\n\n*Endereço:* ${ed.local || "[endereço]"}\n*Horário:* começamos às ${ed.horario} em ponto. A recepção abre 1 hora antes.\n\nA partir de agora a data está fechada. Te esperamos!`;
+    case "d0":
+      return `${n}, sua mesa está pronta! A recepção já está aberta. Até daqui a pouco.`;
+    case "ausente":
+      return `${n}, sentimos sua falta hoje. Quer que eu te encaixe na próxima turma?`;
+  }
+}

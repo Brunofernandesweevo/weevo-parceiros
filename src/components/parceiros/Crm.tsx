@@ -1,0 +1,174 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { criarClienteNavegador } from "@/lib/supabase/client";
+import type { Anfitriao, Codigo, Comissao, Convidado, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
+import Painel from "./Painel";
+import Anfitrioes from "./Anfitrioes";
+import Convidados from "./Convidados";
+import Edicoes from "./Edicoes";
+import Comissoes from "./Comissoes";
+
+export type ContatoMin = { id: string; nome: string; empresa: string; telefone: string; tipo: string; status: string; ponto_contato: string; segmento: string };
+export type Config = {
+  valor_imersao: number; percentual_comissao: number; prazo_compra_dias: number; cortesias_parceiro: number;
+  desconto_parceiro: number; presentes_cliente: number; desconto_cliente: number; capacidade_padrao: number;
+};
+export type Dados = {
+  anfitrioes: Anfitriao[];
+  contatos: ContatoMin[];
+  porId: Map<string, ContatoMin>;
+  edicoes: Edicao[];
+  codigos: Codigo[];
+  convidados: Convidado[];
+  ea: EdicaoAnfitriao[];
+  comissoes: Comissao[];
+  config: Config | null;
+  responsaveis: string[];
+};
+export type Ctx = {
+  d: Dados;
+  sb: SupabaseClient;
+  admin: boolean;
+  recarregar: () => Promise<void>;
+  toast: (m: string) => void;
+  nomeDe: (contatoId: string) => string;
+  irPara: (aba: Aba, filtro?: string) => void;
+  filtroInicial: string;
+};
+
+const ABAS = [
+  { id: "painel", rotulo: "Painel" },
+  { id: "anfitrioes", rotulo: "Anfitriões" },
+  { id: "convidados", rotulo: "Convidados" },
+  { id: "edicoes", rotulo: "Edições" },
+  { id: "comissoes", rotulo: "Comissões" },
+] as const;
+export type Aba = (typeof ABAS)[number]["id"];
+
+async function todos<T>(sb: SupabaseClient, tabela: string, colunas = "*", ordem = "criado_em"): Promise<T[]> {
+  const out: T[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from(tabela).select(colunas).order(ordem).range(de, de + 999);
+    if (error) throw error;
+    out.push(...((data as T[]) || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+export default function Crm({ email, admin }: { email: string; admin: boolean }) {
+  const sb = useMemo(() => criarClienteNavegador(), []);
+  const [d, setD] = useState<Dados | null>(null);
+  const [erro, setErro] = useState("");
+  const [aba, setAba] = useState<Aba>("painel");
+  const [filtroInicial, setFiltroInicial] = useState("");
+  const [msg, setMsg] = useState("");
+  const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const toast = useCallback((m: string) => {
+    setMsg(m);
+    clearTimeout(t.current);
+    t.current = setTimeout(() => setMsg(""), 2600);
+  }, []);
+
+  const recarregar = useCallback(async () => {
+    try {
+      const [anfitrioes, contatos, edicoes, codigos, convidados, comissoes, ea, cfg, resp] = await Promise.all([
+        todos<Anfitriao>(sb, "anfitrioes"),
+        todos<ContatoMin>(sb, "contatos", "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento", "id"),
+        todos<Edicao>(sb, "edicoes", "*", "data"),
+        todos<Codigo>(sb, "codigos", "*", "numero"),
+        todos<Convidado>(sb, "convidados"),
+        todos<Comissao>(sb, "comissoes"),
+        todos<EdicaoAnfitriao>(sb, "edicao_anfitriao", "*", "edicao_id"),
+        sb.from("config_programa").select("*").eq("id", 1).maybeSingle(),
+        sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
+      ]);
+      setD({
+        anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea,
+        config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
+      });
+      setErro("");
+    } catch {
+      setErro("Não consegui carregar os dados. Recarregue a página.");
+    }
+  }, [sb]);
+
+  useEffect(() => {
+    recarregar();
+    const h = window.location.hash.slice(1) as Aba;
+    if (ABAS.some((a) => a.id === h)) setAba(h);
+  }, [recarregar]);
+
+  const irPara = useCallback((a: Aba, filtro = "") => {
+    setFiltroInicial(filtro);
+    setAba(a);
+    window.history.replaceState(null, "", `#${a}`);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const nomeDe = useCallback((id: string) => {
+    const c = d?.porId.get(id);
+    return c ? c.nome + (c.empresa ? ` (${c.empresa})` : "") : id;
+  }, [d]);
+
+  return (
+    <div className="wrap">
+      <header className="top">
+        <div>
+          <h1>CRM de Parceiros</h1>
+          <p className="sub">Anfitriões, convites do mês, convidados, edições e comissões. Visível só para Admin e Operação.</p>
+        </div>
+        <div className="top-right">
+          <div className="user">
+            <span>{email}</span>
+            <a className="linkbtn" href="/">Convites</a>
+            {admin && <a className="linkbtn" href="/admin">Administração</a>}
+          </div>
+        </div>
+      </header>
+
+      <nav className="abas" aria-label="Seções do CRM de Parceiros">
+        {ABAS.map((a) => (
+          <button key={a.id} type="button" className={aba === a.id ? "ativa" : ""} aria-current={aba === a.id ? "page" : undefined} onClick={() => irPara(a.id)}>
+            {a.rotulo}
+          </button>
+        ))}
+        <span className="spacer" />
+        <button type="button" onClick={() => recarregar().then(() => toast("Dados atualizados"))}>Atualizar</button>
+      </nav>
+
+      {erro && <div className="alert" role="alert">{erro}</div>}
+      {!d ? (
+        <div className="carregando">Carregando…</div>
+      ) : (
+        (() => {
+          const ctx: Ctx = { d, sb, admin, recarregar, toast, nomeDe, irPara, filtroInicial };
+          if (aba === "anfitrioes") return <Anfitrioes {...ctx} />;
+          if (aba === "convidados") return <Convidados {...ctx} />;
+          if (aba === "edicoes") return <Edicoes {...ctx} />;
+          if (aba === "comissoes") return <Comissoes {...ctx} />;
+          return <Painel {...ctx} />;
+        })()
+      )}
+
+      {msg && <div className="toast" role="status">{msg}</div>}
+    </div>
+  );
+}
+
+// Mensagem amigável para erros do banco.
+export function erroAmigavel(e: unknown) {
+  const m = String((e as { message?: string })?.message || e || "");
+  if (/duplicate key.*base_codigo/i.test(m)) return "Já existe um anfitrião com esse código base. Escolha outro.";
+  if (/duplicate key.*anfitrioes_pkey/i.test(m)) return "Esse contato já é anfitrião.";
+  if (/duplicate key.*edicoes_data/i.test(m)) return "Já existe uma edição nessa data.";
+  if (/duplicate key.*convidados_codigo/i.test(m)) return "Esse código já está com outro convidado.";
+  if (/anfitriao_nao_ativo/.test(m)) return "Só anfitrião com situação Ativo recebe códigos do mês.";
+  if (/base_codigo_check/.test(m)) return "O código base aceita só letras e números, de 2 a 24 caracteres.";
+  if (/so_admin/.test(m)) return "Só o admin pode fazer isso.";
+  if (/comissao_precisa_ser_aprovada/.test(m)) return "Aprove a comissão antes de marcar como paga.";
+  if (/so_operacao|row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso.";
+  return "Não consegui salvar. Tente de novo.";
+}

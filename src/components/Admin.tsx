@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { ETAPAS_INTERESSE, ETAPA_CURTA, SEMP, SEM_PERFIL, rotuloPerfil, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
 
-type Usuario = { email: string; nome: string | null; admin: boolean };
+type Usuario = { email: string; nome: string | null; admin: boolean; operacao: boolean };
+type Config = Record<string, number>;
 type Responsavel = { nome: string; ativo: boolean };
 type Indicacao = Contato & { cupom_criado_em: string | null };
 
@@ -17,6 +18,7 @@ export default function Admin({ email }: { email: string }) {
   const [uNome, setUNome] = useState("");
   const [uAdmin, setUAdmin] = useState(false);
   const [rNome, setRNome] = useState("");
+  const [config, setConfig] = useState<Config | null>(null);
   const [indicacoes, setIndicacoes] = useState<Indicacao[]>([]);
   const [quemCadastrou, setQuemCadastrou] = useState<Record<string, string>>({});
   const [todos, setTodos] = useState<Contato[]>([]);
@@ -70,6 +72,7 @@ export default function Admin({ email }: { email: string }) {
   }, [sb]);
 
   useEffect(() => {
+    sb.from("config_programa").select("*").eq("id", 1).maybeSingle().then(({ data }) => setConfig(data as Config));
     carregar();
     carregarIndicacoes();
     carregarTodos();
@@ -316,7 +319,7 @@ export default function Admin({ email }: { email: string }) {
         </form>
         <div className="tbl-wrap">
           <table className="admin-table">
-            <thead><tr><th>E-mail</th><th>Nome</th><th>Admin</th><th></th></tr></thead>
+            <thead><tr><th>E-mail</th><th>Nome</th><th>Admin</th><th title="Acessa o CRM de Parceiros">Operação</th><th></th></tr></thead>
             <tbody>
               {usuarios.map((u) => (
                 <tr key={u.email}>
@@ -325,6 +328,10 @@ export default function Admin({ email }: { email: string }) {
                   <td>
                     <input type="checkbox" aria-label={`Admin: ${u.email}`} checked={u.admin} disabled={u.email === email}
                       onChange={(e) => feito(sb.from("usuarios_autorizados").update({ admin: e.target.checked }).eq("email", u.email), "Permissão alterada.")} />
+                  </td>
+                  <td>
+                    <input type="checkbox" aria-label={`Operação: ${u.email}`} checked={u.operacao || u.admin} disabled={u.admin}
+                      onChange={(e) => feito(sb.from("usuarios_autorizados").update({ operacao: e.target.checked }).eq("email", u.email), "Permissão alterada.")} />
                   </td>
                   <td>
                     {u.email !== email && (
@@ -338,6 +345,32 @@ export default function Admin({ email }: { email: string }) {
             </tbody>
           </table>
         </div>
+        </div>
+      </details>
+
+      <details className="admin-sec">
+        <summary>
+          <h2 id="tParam">Parâmetros do programa de parceiros</h2>
+          <span className="resumo">{config ? `${config.cortesias_parceiro} cortesias/mês · ${config.percentual_comissao}% de comissão` : ""}</span>
+        </summary>
+        <div className="admin-corpo">
+          {config && (
+            <div className="ficha-grid">
+              {([
+                ["valor_imersao", "Valor da imersão (R$)"], ["percentual_comissao", "Comissão do parceiro (%)"], ["prazo_compra_dias", "Prazo para a compra contar (dias)"],
+                ["cortesias_parceiro", "Cortesias do parceiro por mês"], ["desconto_parceiro", "Desconto das cortesias (%)"], ["presentes_cliente", "Presentes do cliente que indica"],
+                ["desconto_cliente", "Desconto dos presentes (%)"], ["capacidade_padrao", "Lugares por edição"],
+              ] as const).map(([k, r]) => (
+                <label key={k} className="f">{r}
+                  <input type="number" defaultValue={config[k]} onBlur={(e) => {
+                    const v = Number(e.target.value);
+                    if (v !== config[k] && v >= 0) feito(sb.from("config_programa").update({ [k]: v }).eq("id", 1), "Parâmetro salvo. Vale para os próximos códigos e comissões.").then((ok) => ok && setConfig({ ...config, [k]: v }));
+                  }} />
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="sub">Mudanças valem dali em diante: códigos e comissões já criados não mudam.</p>
         </div>
       </details>
 
