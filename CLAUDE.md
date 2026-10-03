@@ -5,7 +5,9 @@
 Projeto separado do CRM da JV (não misturar). Leia antes de mudar qualquer coisa:
 - `docs/CONTEXTO.md`: por que o sistema existe, regras de negócio e de comunicação. **A seção 13 traz o estado atual** e vence o que vier antes dela.
 - `docs/PRD.md`: especificação original da v1 (parte dela foi superada; ver CONTEXTO seção 13).
-- `docs/playbook/Playbook-Anfitrioes-Weevo-v4.html`: manual da etapa 2 do canal (anfitriões), para evoluções futuras.
+- `docs/playbook/Playbook-Anfitrioes-Weevo-v4.html`: manual da etapa 2 do canal (anfitriões).
+- `docs/guia-operacao-crm-parceiros.md` e `docs/integracao-auditoria.md`: operação do CRM de Parceiros (`/parceiros`) e contrato do agente de auditoria.
+- O lp-weevo é de outro dono (Vinicius). Mudanças lá vão em ramificação separada para ele revisar, nunca direto na principal.
 
 ## Regras de comunicação (CONTEXTO, item 8)
 - Todo texto do sistema: sem travessão, sem "não é X, é Y", sem palavras infladas, sem emoji, sem a palavra "gratuito".
