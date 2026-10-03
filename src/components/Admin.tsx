@@ -106,8 +106,9 @@ export default function Admin({ email }: { email: string }) {
     const d = r ? await r.json().catch(() => ({})) : {};
     setGerando(null);
     const motivos: Record<string, string> = {
-      nao_configurado: "A ligação com o weevoedu.com ainda não foi configurada (falta CUPONS_ADMIN_SENHA na Vercel).",
-      senha_invalida: "O weevoedu.com recusou a senha. Confira CUPONS_ADMIN_SENHA na Vercel.",
+      nao_configurado: "A ligação com o weevoedu.com ainda não foi configurada (falta CUPONS_API_TOKEN na Vercel).",
+      lp_sem_senha: "O weevoedu.com ainda não tem a senha de integração (COUPON_CREATE_API_TOKEN no Railway).",
+      senha_invalida: "O weevoedu.com recusou a senha de integração. Confira se é a mesma na Vercel e no Railway.",
     };
     setMsg(d.ok ? `Cupom ${c.cupom} criado no Stripe.` : motivos[d.motivo] || "Não consegui criar o cupom no weevoedu.com. Tente de novo ou crie à mão.");
     if (d.ok) carregarIndicacoes();

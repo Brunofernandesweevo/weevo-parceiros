@@ -1,15 +1,15 @@
 // Cria no weevoedu.com (Stripe) os cupons que ainda não foram marcados como criados, em ordem de prioridade.
-// Mesma rota da página weevoedu.com/cupom: 100% de desconto, 1 uso, parceiro = nome do contato.
+// Usa a rota de integração da landing page (só cria): 100% de desconto, 1 uso, parceiro = nome do contato.
+// Se o Godoy já criou o código à mão, a landing page responde "já existe" e o roteiro só marca como criado.
 //
-// Uso (precisa de CUPONS_ADMIN_SENHA, NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no .env.local):
+// Uso (precisa de CUPONS_API_TOKEN, NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no .env.local):
 //   npm run cupons                      só mostra o que faria (não cria nada)
 //   npm run cupons -- --urgentes --executar   cria só quem já recebeu o cupom (etapa "Demonstrou interesse" em diante)
 //   npm run cupons -- --executar        cria todos os pendentes
 import { createClient } from "@supabase/supabase-js";
 import { ETAPAS_INTERESSE } from "../src/lib/regras";
+import { criarNaLP, lpConfigurada } from "../src/lib/cupons-lp";
 
-const URL_CUPONS = process.env.CUPONS_API_URL || "https://weevoedu.com/api/cupom/admin";
-const senha = process.env.CUPONS_ADMIN_SENHA || "";
 const executar = process.argv.includes("--executar");
 const soUrgentes = process.argv.includes("--urgentes");
 const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
@@ -33,17 +33,11 @@ async function pendentes() {
 }
 
 async function criar(c: C): Promise<"criado" | "ja_existia" | string> {
-  const r = await fetch(URL_CUPONS, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: senha, acao: "criar", codigo: c.cupom, parceiro: c.nome, tipo: "percent", valor: 100, maxUsos: 1 }),
-    signal: AbortSignal.timeout(30000),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (r.status === 401) throw new Error("O weevoedu.com recusou a senha (CUPONS_ADMIN_SENHA). Nada mais foi tentado.");
-  if (r.ok && d?.cupom) return "criado";
-  if (/já existe/i.test(String(d?.error || ""))) return "ja_existia";
-  return String(d?.error || `erro ${r.status}`);
+  const r = await criarNaLP({ codigo: c.cupom, parceiro: c.nome, desconto: 100 });
+  if (r.motivo === "senha_invalida") throw new Error("A landing page recusou a senha (CUPONS_API_TOKEN). Nada mais foi tentado.");
+  if (r.motivo === "lp_sem_senha") throw new Error("A landing page ainda não tem a senha de integração configurada (COUPON_CREATE_API_TOKEN no Railway).");
+  if (r.ok) return r.jaExistia ? "ja_existia" : "criado";
+  return r.erro || "erro";
 }
 
 async function main() {
@@ -55,7 +49,7 @@ async function main() {
     lista.slice(0, 10).forEach((c) => console.log(`  ${c.cupom}  (${c.nome}, ${c.status})`));
     return;
   }
-  if (!senha) throw new Error("Falta CUPONS_ADMIN_SENHA no .env.local.");
+  if (!lpConfigurada()) throw new Error("Falta CUPONS_API_TOKEN no .env.local.");
 
   let ok = 0, existia = 0;
   const falhas: string[] = [];

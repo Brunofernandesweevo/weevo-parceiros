@@ -37,8 +37,9 @@ Importar o repositório e configurar `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SU
 ## Cupom automático
 
 Ao cadastrar uma indicação, o sistema chama `POST /api/cupons/gerar`, que cria o código promocional no Stripe
-pela rota do weevoedu.com (`lp-weevo: app/api/cupom/admin`, ação `criar`, 100% de desconto, 1 uso) e marca
-"Cupom criado". Precisa de `CUPONS_ADMIN_SENHA` na Vercel. Sem ela, ou se a chamada falhar, o time recebe a
+pela rota de integração do weevoedu.com (`lp-weevo: app/api/integracoes/cupons`, 100% de desconto, 1 uso) e marca
+"Cupom criado". Precisa de `CUPONS_API_TOKEN` na Vercel, igual ao `COUPON_CREATE_API_TOKEN` do Railway.
+Os códigos mensais dos parceiros nascem com validade até o último dia do mês (a rota não desativa códigos). Sem ela, ou se a chamada falhar, o time recebe a
 mensagem para pedir o cupom ao Raí, e na Administração há o botão "Criar no Stripe" para tentar de novo.
 
 ## CRM de Parceiros (etapa 2)

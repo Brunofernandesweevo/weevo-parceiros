@@ -54,9 +54,13 @@ export default function Anfitrioes(ctx: Ctx) {
     const res = r ? await r.json().catch(() => ({})) : {};
     setOcupado(false);
     await recarregar();
-    if (res.motivo === "nao_configurado") return toast("Ligação com a landing page não configurada: crie os códigos à mão e marque como criados.");
-    if (!res.ok && res.motivo) return toast("Não consegui falar com a landing page. Tente de novo.");
-    toast(`Landing page: ${res.criados ?? 0} criados, ${res.ja_existiam ?? 0} já existiam, ${res.desativados ?? 0} desativados, ${res.falhas ?? 0} falhas`);
+    const motivos: Record<string, string> = {
+      nao_configurado: "Ligação com a landing page não configurada aqui (CUPONS_API_TOKEN). Crie os códigos à mão e marque como criados.",
+      lp_sem_senha: "A landing page ainda não tem a senha de integração (COUPON_CREATE_API_TOKEN no Railway).",
+      senha_invalida: "A landing page recusou a senha de integração. Confira se é a mesma nos dois sistemas.",
+    };
+    if (!res.ok) return toast(motivos[res.motivo] || "Não consegui falar com a landing page. Tente de novo.");
+    toast(`Landing page: ${res.criados ?? 0} criados, ${res.ja_existiam ?? 0} já existiam, ${res.falhas ?? 0} falhas`);
   }
 
   function exportar() {

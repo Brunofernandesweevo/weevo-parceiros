@@ -1,75 +1,68 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-// Conversa com a página de cupons do weevoedu.com (lp-weevo: app/api/cupom/admin), que cria e desativa
-// os códigos no Stripe. Só roda no servidor. Precisa de CUPONS_ADMIN_SENHA.
-const url = () => process.env.CUPONS_API_URL || "https://weevoedu.com/api/cupom/admin";
-export const lpConfigurada = () => !!process.env.CUPONS_ADMIN_SENHA;
+// Cria cupons na landing page (lp-weevo) pela rota de integração só de criação, feita pelo Vinicius:
+// POST https://weevoedu.com/api/integracoes/cupons, com Authorization: Bearer COUPON_CREATE_API_TOKEN
+// (aqui chamada CUPONS_API_TOKEN). Contrato em lp-weevo/docs/integracao-cupons-e-calendario.md:
+// 201 criado · 409 já existe (não recicla códigos) · 401 senha errada · 503 integração sem senha do lado da LP.
+// A rota não desativa códigos: os do mês já nascem com validade até o último dia do mês.
+const url = () => process.env.CUPONS_API_URL || "https://weevoedu.com/api/integracoes/cupons";
+export const lpConfigurada = () => !!process.env.CUPONS_API_TOKEN;
 
-type Resp = { ok: boolean; jaExistia?: boolean; stripeId?: string; erro?: string; senhaInvalida?: boolean };
+export type RespLP = { ok: boolean; jaExistia?: boolean; stripeId?: string; erro?: string; motivo?: "senha_invalida" | "lp_sem_senha" };
 
-async function chamar(corpo: Record<string, unknown>) {
-  const r = await fetch(url(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: process.env.CUPONS_ADMIN_SENHA, ...corpo }),
-    signal: AbortSignal.timeout(20000),
-  });
-  return { status: r.status, d: (await r.json().catch(() => ({}))) as { cupom?: { promotionCodeId?: string }; error?: string; ok?: boolean } };
+// Último segundo do mês no horário de Brasília (ex.: 2026-10-01 -> 2026-10-31T23:59:59-03:00).
+export function fimDoMes(mes: string) {
+  const [a, m] = mes.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  return `${a}-${String(m).padStart(2, "0")}-${String(ultimo).padStart(2, "0")}T23:59:59-03:00`;
 }
 
-export async function criarNaLP(codigo: string, parceiro: string, desconto: number, maxUsos = 1): Promise<Resp> {
+export async function criarNaLP(c: { codigo: string; parceiro: string; desconto: number; maxUsos?: number; expiraEm?: string | null }): Promise<RespLP> {
   try {
-    const { status, d } = await chamar({ acao: "criar", codigo, parceiro, tipo: "percent", valor: desconto, maxUsos });
-    if (status === 401) return { ok: false, senhaInvalida: true, erro: "senha recusada" };
-    if (d?.cupom) return { ok: true, stripeId: d.cupom.promotionCodeId };
-    if (/já existe/i.test(String(d?.error || ""))) return { ok: true, jaExistia: true };
-    return { ok: false, erro: String(d?.error || `erro ${status}`) };
+    const r = await fetch(url(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CUPONS_API_TOKEN}` },
+      body: JSON.stringify({
+        codigo: c.codigo, parceiro: c.parceiro.slice(0, 500), tipo: "percent", valor: c.desconto,
+        maxUsos: c.maxUsos ?? 1, expiraEm: c.expiraEm ?? null,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const d = (await r.json().catch(() => ({}))) as { cupom?: { promotionCodeId?: string }; error?: { code?: string; message?: string } };
+    if (r.status === 201 && d.cupom) return { ok: true, stripeId: d.cupom.promotionCodeId };
+    if (r.status === 409) return { ok: true, jaExistia: true };
+    if (r.status === 401) return { ok: false, motivo: "senha_invalida", erro: "senha recusada" };
+    if (d.error?.code === "INTEGRATION_UNAVAILABLE") return { ok: false, motivo: "lp_sem_senha", erro: "a landing page ainda não tem a senha configurada" };
+    return { ok: false, erro: d.error?.message || `erro ${r.status}` };
   } catch (e) {
     return { ok: false, erro: String((e as Error)?.message || e) };
   }
 }
 
-export async function desativarNaLP(stripeId: string): Promise<Resp> {
-  try {
-    const { status, d } = await chamar({ acao: "alternar", promotionCodeId: stripeId, ativo: false });
-    if (status === 401) return { ok: false, senhaInvalida: true, erro: "senha recusada" };
-    return d?.ok ? { ok: true } : { ok: false, erro: String(d?.error || `erro ${status}`) };
-  } catch (e) {
-    return { ok: false, erro: String((e as Error)?.message || e) };
-  }
-}
-
-// Cria na landing page os códigos ainda pendentes e desativa os expirados.
+// Cria na landing page os códigos do CRM de Parceiros ainda pendentes.
 // Recebe um cliente com a chave secreta (as mudanças entram no histórico como "sistema").
 export async function sincronizarCodigos(admin: SupabaseClient) {
-  const res = { ok: true, criados: 0, ja_existiam: 0, desativados: 0, falhas: 0, motivo: "" };
+  const res = { ok: true, criados: 0, ja_existiam: 0, falhas: 0, motivo: "" };
   if (!lpConfigurada()) return { ...res, ok: false, motivo: "nao_configurado" };
 
-  const { data: pend } = await admin.from("codigos").select("codigo, desconto, anfitriao_id, situacao")
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const { data: pend } = await admin.from("codigos").select("codigo, desconto, anfitriao_id, situacao, mes")
     .is("stripe_criado_em", null).in("situacao", ["livre", "enviado", "usado"]).order("codigo");
   const ids = [...new Set((pend || []).map((c) => c.anfitriao_id))];
   const { data: contatos } = ids.length ? await admin.from("contatos").select("id, nome, empresa").in("id", ids) : { data: [] };
   const nome = new Map((contatos || []).map((c) => [c.id, c.empresa ? `${c.nome} (${c.empresa})` : c.nome]));
 
   for (const c of pend || []) {
-    const r = await criarNaLP(c.codigo, nome.get(c.anfitriao_id) || c.anfitriao_id, c.desconto);
-    if (r.senhaInvalida) return { ...res, ok: false, motivo: "senha_invalida" };
+    // Código de mês que já acabou não vale mais a pena criar.
+    if (c.mes && fimDoMes(c.mes).slice(0, 10) < hoje) continue;
+    const r = await criarNaLP({ codigo: c.codigo, parceiro: nome.get(c.anfitriao_id) || c.anfitriao_id, desconto: c.desconto, expiraEm: c.mes ? fimDoMes(c.mes) : null });
+    if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
     if (r.ok) {
       r.jaExistia ? res.ja_existiam++ : res.criados++;
       await admin.from("codigos").update({ stripe_criado_em: new Date().toISOString(), stripe_id: r.stripeId ?? null, stripe_erro: null }).eq("codigo", c.codigo);
     } else {
       res.falhas++;
       await admin.from("codigos").update({ stripe_erro: r.erro?.slice(0, 200) ?? "erro" }).eq("codigo", c.codigo);
-    }
-  }
-
-  const { data: expirados } = await admin.from("codigos").select("codigo, stripe_id")
-    .eq("situacao", "expirado").not("stripe_id", "is", null).is("stripe_desativado_em", null);
-  for (const c of expirados || []) {
-    const r = await desativarNaLP(c.stripe_id as string);
-    if (r.ok) {
-      res.desativados++;
-      await admin.from("codigos").update({ stripe_desativado_em: new Date().toISOString() }).eq("codigo", c.codigo);
     }
   }
   return res;
