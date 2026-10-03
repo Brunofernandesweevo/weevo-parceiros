@@ -9,8 +9,12 @@ import Anfitrioes from "./Anfitrioes";
 import Convidados from "./Convidados";
 import Edicoes from "./Edicoes";
 import Comissoes from "./Comissoes";
+import Funil from "./Funil";
 
-export type ContatoMin = { id: string; nome: string; empresa: string; telefone: string; tipo: string; status: string; ponto_contato: string; segmento: string };
+export type ContatoMin = {
+  id: string; nome: string; empresa: string; telefone: string; tipo: string; status: string; ponto_contato: string; segmento: string;
+  nota: number | null; cupom: string | null; status_atualizado_em: string | null; veio_workshop: boolean; removido_em: string | null;
+};
 export type Config = {
   valor_imersao: number; percentual_comissao: number; prazo_compra_dias: number; cortesias_parceiro: number;
   desconto_parceiro: number; presentes_cliente: number; desconto_cliente: number; capacidade_padrao: number;
@@ -40,6 +44,7 @@ export type Ctx = {
 
 const ABAS = [
   { id: "painel", rotulo: "Painel" },
+  { id: "funil", rotulo: "Funil" },
   { id: "anfitrioes", rotulo: "Anfitriões" },
   { id: "convidados", rotulo: "Convidados" },
   { id: "edicoes", rotulo: "Edições" },
@@ -76,7 +81,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
     try {
       const [anfitrioes, contatos, edicoes, codigos, convidados, comissoes, ea, cfg, resp] = await Promise.all([
         todos<Anfitriao>(sb, "anfitrioes"),
-        todos<ContatoMin>(sb, "contatos", "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento", "id"),
+        todos<ContatoMin>(sb, "contatos", "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento, nota, cupom, status_atualizado_em, veio_workshop, removido_em", "id"),
         todos<Edicao>(sb, "edicoes", "*", "data"),
         todos<Codigo>(sb, "codigos", "*", "numero"),
         todos<Convidado>(sb, "convidados"),
@@ -149,6 +154,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
           if (aba === "convidados") return <Convidados {...ctx} />;
           if (aba === "edicoes") return <Edicoes {...ctx} />;
           if (aba === "comissoes") return <Comissoes {...ctx} />;
+          if (aba === "funil") return <Funil {...ctx} />;
           return <Painel {...ctx} />;
         })()
       )}

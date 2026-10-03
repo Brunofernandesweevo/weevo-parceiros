@@ -135,7 +135,7 @@ function NovoAnfitriao({ d, sb, recarregar, toast, fechar, abrir }: Ctx & { fech
   const ja = new Set(d.anfitrioes.map((a) => a.contato_id));
   const usadas = new Set(d.anfitrioes.map((a) => a.base_codigo.toLowerCase()));
   const achados = q.trim().length < 2 ? [] : d.contatos
-    .filter((c) => !ja.has(c.id) && (c.nome + " " + c.empresa).toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((c) => !c.removido_em && !ja.has(c.id) && (c.nome + " " + c.empresa).toLowerCase().includes(q.trim().toLowerCase()))
     .slice(0, 12);
 
   function escolher(id: string) {
