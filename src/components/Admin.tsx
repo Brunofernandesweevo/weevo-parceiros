@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { ETAPAS_INTERESSE, ETAPA_CURTA, SEMP, SEM_PERFIL, rotuloPerfil, STATUSES, cleanEmpresa, fmtWhen, msgPedidoCupom, tabelaEtapas, type Contato } from "@/lib/regras";
 
-type Usuario = { email: string; nome: string | null; admin: boolean; operacao: boolean };
+type Usuario = { email: string; nome: string | null; admin: boolean; operacao: boolean; responsavel: string | null };
 type Config = Record<string, number>;
 type Responsavel = { nome: string; ativo: boolean };
 type Indicacao = Contato & { cupom_criado_em: string | null };
@@ -17,6 +17,7 @@ export default function Admin({ email }: { email: string }) {
   const [uEmail, setUEmail] = useState("");
   const [uNome, setUNome] = useState("");
   const [uAdmin, setUAdmin] = useState(false);
+  const [uResp, setUResp] = useState("");
   const [rNome, setRNome] = useState("");
   const [config, setConfig] = useState<Config | null>(null);
   const [indicacoes, setIndicacoes] = useState<Indicacao[]>([]);
@@ -151,8 +152,8 @@ export default function Admin({ email }: { email: string }) {
     e.preventDefault();
     const em = uEmail.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(em)) return setMsg("Digite um e-mail válido.");
-    if (await feito(sb.from("usuarios_autorizados").upsert({ email: em, nome: uNome.trim() || null, admin: uAdmin }), `${em} liberado.`)) {
-      setUEmail(""); setUNome(""); setUAdmin(false);
+    if (await feito(sb.from("usuarios_autorizados").upsert({ email: em, nome: uNome.trim() || null, admin: uAdmin, responsavel: uResp || null }), `${em} liberado.`)) {
+      setUEmail(""); setUNome(""); setUAdmin(false); setUResp("");
     }
   }
 
@@ -168,7 +169,7 @@ export default function Admin({ email }: { email: string }) {
       <header className="top">
         <div>
           <h1>Administração</h1>
-          <p className="sub">Quem pode entrar no sistema e quem aparece como ponto de contato.</p>
+          <p className="sub">Quem pode entrar no sistema e quem aparece como ponto de contato. Cada pessoa vê só os contatos da carteira dela; admin e Operação veem todos.</p>
         </div>
         <a className="btn" href="/">Voltar aos convites</a>
       </header>
@@ -315,17 +316,30 @@ export default function Admin({ email }: { email: string }) {
         <form className="admin-add" onSubmit={addUsuario}>
           <input type="email" placeholder="email@empresa.com" aria-label="E-mail" value={uEmail} onChange={(e) => setUEmail(e.target.value)} />
           <input placeholder="Nome" aria-label="Nome" value={uNome} onChange={(e) => setUNome(e.target.value)} />
+          <select aria-label="Carteira" value={uResp} onChange={(e) => setUResp(e.target.value)}>
+            <option value="">Carteira (ponto de contato)</option>
+            {resps.map((r) => <option key={r.nome} value={r.nome}>{r.nome}</option>)}
+          </select>
           <label><input type="checkbox" checked={uAdmin} onChange={(e) => setUAdmin(e.target.checked)} /> Admin</label>
           <button className="primary" type="submit">Liberar acesso</button>
         </form>
         <div className="tbl-wrap">
           <table className="admin-table">
-            <thead><tr><th>E-mail</th><th>Nome</th><th>Admin</th><th title="Acessa o CRM de Parceiros">Operação</th><th></th></tr></thead>
+            <thead><tr><th>E-mail</th><th>Nome</th><th title="Contatos que essa pessoa vê">Carteira</th><th>Admin</th><th title="Acessa o CRM de Parceiros">Operação</th><th></th></tr></thead>
             <tbody>
               {usuarios.map((u) => (
                 <tr key={u.email}>
                   <td>{u.email}</td>
                   <td>{u.nome}</td>
+                  <td>
+                    {u.admin || u.operacao ? <span className="sub">vê todos</span> : (
+                      <select aria-label={`Carteira de ${u.email}`} value={u.responsavel || ""}
+                        onChange={(e) => feito(sb.from("usuarios_autorizados").update({ responsavel: e.target.value || null }).eq("email", u.email), "Carteira alterada.")}>
+                        <option value="">Nenhuma (não vê contatos)</option>
+                        {resps.map((r) => <option key={r.nome} value={r.nome}>{r.nome}</option>)}
+                      </select>
+                    )}
+                  </td>
                   <td>
                     <input type="checkbox" aria-label={`Admin: ${u.email}`} checked={u.admin} disabled={u.email === email}
                       onChange={(e) => feito(sb.from("usuarios_autorizados").update({ admin: e.target.checked }).eq("email", u.email), "Permissão alterada.")} />

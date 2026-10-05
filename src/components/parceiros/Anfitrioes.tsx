@@ -70,7 +70,7 @@ export default function Anfitrioes(ctx: Ctx) {
       </div>
       <div className="crm-barra">
         <button type="button" onClick={gerarTodos} disabled={ocupado}>Gerar códigos de {nomeMes(hoje)} (todos os ativos)</button>
-        <button type="button" onClick={() => ctx.irPara("cupons")}>Ver todos os cupons</button>
+        <a className="btn" href="/#cupons">Ver todos os cupons</a>
         <button type="button" onClick={exportar}>Baixar CSV</button>
       </div>
 

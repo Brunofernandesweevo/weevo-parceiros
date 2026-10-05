@@ -22,6 +22,8 @@ export default async function Home() {
       </main>
     );
   }
-  const [{ data: admin }, { data: operacao }] = await Promise.all([supabase.rpc("eh_admin"), supabase.rpc("eh_operacao")]);
-  return <Convites email={email} admin={!!admin} operacao={!!operacao} />;
+  const [{ data: admin }, { data: operacao }, { data: veTudo }, { data: responsavel }] = await Promise.all([
+    supabase.rpc("eh_admin"), supabase.rpc("eh_operacao"), supabase.rpc("ve_tudo"), supabase.rpc("meu_responsavel"),
+  ]);
+  return <Convites email={email} admin={!!admin} operacao={!!operacao} veTudo={!!veTudo} responsavel={(responsavel as string | null) || ""} />;
 }

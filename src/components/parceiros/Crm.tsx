@@ -10,7 +10,6 @@ import Convidados from "./Convidados";
 import Edicoes from "./Edicoes";
 import Comissoes from "./Comissoes";
 import Funil from "./Funil";
-import Cupons from "./Cupons";
 
 export type ContatoMin = {
   id: string; nome: string; empresa: string; telefone: string; tipo: string; status: string; ponto_contato: string; segmento: string;
@@ -48,7 +47,6 @@ const ABAS = [
   { id: "painel", rotulo: "Painel" },
   { id: "funil", rotulo: "Funil" },
   { id: "anfitrioes", rotulo: "Parceiros" },
-  { id: "cupons", rotulo: "Cupons" },
   { id: "convidados", rotulo: "Convidados" },
   { id: "edicoes", rotulo: "Edições" },
   { id: "comissoes", rotulo: "Comissões" },
@@ -159,7 +157,6 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
           if (aba === "edicoes") return <Edicoes {...ctx} />;
           if (aba === "comissoes") return <Comissoes {...ctx} />;
           if (aba === "funil") return <Funil {...ctx} />;
-          if (aba === "cupons") return <Cupons {...ctx} />;
           return <Painel {...ctx} />;
         })()
       )}

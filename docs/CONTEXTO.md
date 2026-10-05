@@ -220,6 +220,10 @@ Decisões do Raí tomadas durante a construção. Onde contradizem as seções a
 | Cadastro de parceiro | Só a partir da base | Cadastro nosso em 3 passos: quem é (da base ou novo) → por que é parceiro (motivo, ICP, motivação) → regra da parceria. |
 | Retribuição | 20% / repasse / reconhecimento | **Comissão (20%)**, **matrícula da equipe na imersão** ou só reconhecimento. |
 
+| Visibilidade (05/10/2026) | Todos viam todos os contatos | **Cada pessoa vê só a própria carteira** (contatos em que é o ponto de contato), ligada ao e-mail na Administração (coluna "Carteira"). **Admin e Operação veem todos.** Vale também para histórico e cupons; o banco recusa mudança em contato de outra carteira. |
+| Cupons na página de convites (05/10/2026) | Aba Cupons no CRM de Parceiros | Botão **"Cupons"** na página de convites: cada pessoa cria Convite ao parceiro (contatos da carteira) e Cortesia Weevo; pacote do anfitrião só Admin e Operação. |
+| Base Academy (05/10/2026) | | Os 76 membros Academy da planilha membros-carbone-24-07-2026 foram para **Emerson Matheus** (8 novos), exceto quem já tinha aceitado o convite com outro ponto de contato. |
+
 ### Material de referência
 - `docs/playbook/Playbook-Anfitrioes-Weevo-v4.html`: Manual Anfitriões Weevo v4 (decisões de Pedro Galvão, 25/09/2026). Descreve a **etapa 2** do canal (parceiro anfitrião que presenteia clientes: 5 convites nominais por mês, código `Convidados_[Empresa]_[n]/5`, 17 pontos de contato, Workshop Collab de 50, retribuição de 20% / repasse / reconhecimento).
 - Decisão do Raí (02/10/2026) sobre a diferença entre o item 9 e o Playbook: **parceiro** segue o Playbook (5 cortesias por mês, menu de retribuição 20% / repasse / reconhecimento); **cliente que indica** recebe 3 presentes de 50%.

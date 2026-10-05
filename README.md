@@ -73,6 +73,11 @@ Exemplo de venda: `curl -X POST https://SITE/api/integracao/venda -H "Authorizat
 -H "Content-Type: application/json" -d '{"whatsapp":"84999999999","valor":3997,"data":"2026-10-20"}'`.
 Procura o convidado por código, WhatsApp (8 últimos dígitos) ou e-mail; responde 404 se não achar.
 
+## Carteira por usuário
+
+Cada e-mail é ligado a um ponto de contato (`usuarios_autorizados.responsavel`, coluna "Carteira" na Administração).
+Quem não é admin nem Operação vê e altera só os contatos da própria carteira (regra no banco: `pode_ver_contato`).
+
 ## Segurança
 
 - Sem login, nenhuma tela nem consulta devolve dados (RLS em todas as tabelas).

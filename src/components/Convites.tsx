@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
+import CuponsPainel from "./CuponsPainel";
 import {
   ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil, msgPedidoCupom,
   contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport,
@@ -87,7 +88,9 @@ function descreverEvento(e: Evento) {
   }
 }
 
-export default function Convites({ email, admin, operacao = false }: { email: string; admin: boolean; operacao?: boolean }) {
+export default function Convites({ email, admin, operacao = false, veTudo = true, responsavel = "" }: {
+  email: string; admin: boolean; operacao?: boolean; veTudo?: boolean; responsavel?: string;
+}) {
   const sb = useMemo(() => criarClienteNavegador(), []);
 
   // dados
@@ -157,8 +160,18 @@ export default function Convites({ email, admin, operacao = false }: { email: st
     toastT.current = setTimeout(() => setToastMsg(""), 2200);
   }, []);
 
+  const [cuponsAberto, setCuponsAberto] = useState(false);
+  useEffect(() => {
+    if (window.location.hash === "#cupons") setCuponsAberto(true);
+  }, []);
+  // Quem não é admin só vê a própria carteira: se o contato passou para outra pessoa, sai da lista.
+  const naCarteira = useCallback((row: Contato) => veTudo || (!!responsavel && row.ponto_contato === responsavel), [veTudo, responsavel]);
   const aplicar = useCallback((row: Contato | null) => {
     if (!row || !row.id) return;
+    if (!naCarteira(row)) {
+      setContatos((l) => l.filter((c) => c.id !== row.id));
+      return;
+    }
     setContatos((l) => {
       const i = l.findIndex((c) => c.id === row.id);
       if (i < 0) return [...l, row];
@@ -166,7 +179,7 @@ export default function Convites({ email, admin, operacao = false }: { email: st
       n[i] = row;
       return n;
     });
-  }, []);
+  }, [naCarteira]);
 
   const receberCfg = useCallback((c: ConfigMensagem) => {
     const antes = cfgAtual.current;
@@ -500,7 +513,7 @@ export default function Convites({ email, admin, operacao = false }: { email: st
   function abrirNovo() {
     setNNome(""); setNEmpresa(""); setNTel(""); setNSeg(""); setNCupom("");
     setNTipo("Parceiro"); setNNota("");
-    setNPonto(ponto !== TODOS && ponto !== SEM_PONTO ? ponto : "");
+    setNPonto(ponto !== TODOS && ponto !== SEM_PONTO ? ponto : !veTudo ? responsavel : "");
     setCupomManual(false); setNErr("");
     setNovoAberto(true);
     requestAnimationFrame(() => {
@@ -651,6 +664,10 @@ export default function Convites({ email, admin, operacao = false }: { email: st
         </div>
       )}
       {erroCarga && <div className="alert" role="alert">{erroCarga}</div>}
+      {!veTudo && !responsavel && (
+        <div className="alert" role="alert">Seu usuário ainda não está ligado a um ponto de contato, então a lista fica vazia. Peça ao Raí para ligar seu e-mail na Administração.</div>
+      )}
+      {!veTudo && responsavel && <p className="sub">Você vê os contatos da sua carteira: <b>{responsavel}</b>.</p>}
 
       <details className="editor" open={editorAberto} onToggle={(e) => setEditorAberto((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>
@@ -772,6 +789,7 @@ export default function Convites({ email, admin, operacao = false }: { email: st
           <span className="spacer" />
           <button type="button" onClick={copiarAcompanhamento}>Copiar acompanhamento</button>
           <button type="button" onClick={baixarCSV}>Baixar CSV</button>
+          <button type="button" onClick={() => setCuponsAberto(true)}>Cupons</button>
           <button type="button" className="primary" onClick={abrirNovo}>+ Nova indicação</button>
         </div>
         <div className="stats">
@@ -928,6 +946,10 @@ export default function Convites({ email, admin, operacao = false }: { email: st
             )}
           </div>
         </div>
+      )}
+
+      {cuponsAberto && (
+        <CuponsPainel sb={sb} admin={admin} veTudo={veTudo} contatos={contatos} toast={toast} fechar={() => setCuponsAberto(false)} aoMudarContatos={async () => { await carregar(); }} />
       )}
 
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
