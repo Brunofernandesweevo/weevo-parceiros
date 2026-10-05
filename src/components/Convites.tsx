@@ -777,9 +777,9 @@ export default function Convites({ email, admin, operacao = false }: { email: st
         <div className="stats">
           <div className="stat"><b>{cont.contatos}</b> contatos</div>
           <div className="stat"><b>{cont.contatados}</b> já contatados</div>
-          <div className="stat"><b>{cont.interessados}</b> demonstraram interesse</div>
+          <div className="stat"><b>{cont.interessados}</b> aceitaram o convite</div>
           <div className="stat"><b>{cont.inscritos}</b> se inscreveram</div>
-          <div className="stat"><b>{cont.vieram}</b> vieram no workshop</div>
+          <div className="stat"><b>{cont.vieram}</b> foram ao workshop</div>
           <div className="stat"><b>{cont.indicaram}</b> indicaram</div>
           <div className="stat"><b>{cont.semPerfil}</b> sem perfil</div>
         </div>

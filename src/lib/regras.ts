@@ -30,36 +30,47 @@ export type ConfigMensagem = {
   imagem_path: string;
 };
 
-// Etapas do contato, na ordem do funil.
+// Etapas do contato, na ordem do funil (funil v2, 04/10/2026). As 3 últimas são saídas.
 export const SEMP = "Não tem perfil para parceria nem para cliente";
+export const FALTOU = "Faltou ao workshop";
 export const STATUSES = [
   "A contatar",
   "Primeira mensagem enviada",
-  "Demonstrou interesse",
+  "Aceitou o convite",
   "Se inscreveu no workshop",
-  "Veio no workshop",
-  "Fez a primeira indicação",
-  "Continuou indicando",
-  "Teve indicação fechada na imersão",
+  "Foi ao workshop",
+  "Interessado em parceria",
+  "Anfitrião ativo",
+  "Já indicou pessoas",
+  "Indicado comprou a imersão",
+  FALTOU,
   "Não tem interesse",
   SEMP,
 ];
-// A partir de cada uma destas etapas (inclusive), até "Teve indicação fechada na imersão".
-const funilDesde = (etapa: string) => STATUSES.slice(STATUSES.indexOf(etapa), STATUSES.indexOf("Não tem interesse"));
-export const ETAPAS_INTERESSE = funilDesde("Demonstrou interesse");
+export const SAIDAS = [FALTOU, "Não tem interesse", SEMP];
+// A partir de cada uma destas etapas (inclusive), até "Indicado comprou a imersão".
+const funilDesde = (etapa: string) => STATUSES.slice(STATUSES.indexOf(etapa), STATUSES.indexOf(FALTOU));
+export const ETAPAS_INTERESSE = funilDesde("Aceitou o convite");
 export const ETAPAS_INSCRITO = funilDesde("Se inscreveu no workshop");
-export const ETAPAS_VEIO = funilDesde("Veio no workshop");
-export const ETAPAS_INDICOU = funilDesde("Fez a primeira indicação");
+export const ETAPAS_VEIO = funilDesde("Foi ao workshop");
+export const ETAPAS_PARCERIA = funilDesde("Interessado em parceria");
+export const ETAPAS_ATIVO = funilDesde("Anfitrião ativo");
+export const ETAPAS_INDICOU = funilDesde("Já indicou pessoas");
 
-// Conversão das etapas antigas (artefato e seed de 01/10/2026) para as atuais.
+// Conversão das etapas antigas (artefato, seed de 01/10/2026 e funil v1) para as atuais.
 export const STATUS_ANTIGO: Record<string, string> = {
   "Mensagem enviada": "Primeira mensagem enviada",
-  "Respondeu": "Demonstrou interesse",
-  "Reunião marcada": "Demonstrou interesse",
-  "Topou": "Demonstrou interesse",
+  "Respondeu": "Aceitou o convite",
+  "Reunião marcada": "Aceitou o convite",
+  "Topou": "Aceitou o convite",
   "Não topou": "Não tem interesse",
   "Sem resposta (3 tentativas)": "Primeira mensagem enviada",
   "Sem potencial de parceria": SEMP,
+  "Demonstrou interesse": "Aceitou o convite",
+  "Veio no workshop": "Foi ao workshop",
+  "Fez a primeira indicação": "Já indicou pessoas",
+  "Continuou indicando": "Já indicou pessoas",
+  "Teve indicação fechada na imersão": "Indicado comprou a imersão",
 };
 export const converterStatus = (st: string) => STATUS_ANTIGO[st] || st || "A contatar";
 // Perfil do contato (coluna "tipo" no banco). "Cliente" aparece na tela como "Potencial cliente".
@@ -373,12 +384,14 @@ export function msgPedidoCupom(c: Contato) {
 export const ETAPA_CURTA: Record<string, string> = {
   "A contatar": "A contatar",
   "Primeira mensagem enviada": "1ª mensagem",
-  "Demonstrou interesse": "Interesse",
+  "Aceitou o convite": "Aceitou",
   "Se inscreveu no workshop": "Inscrito",
-  "Veio no workshop": "Veio",
-  "Fez a primeira indicação": "1ª indicação",
-  "Continuou indicando": "Indicando",
-  "Teve indicação fechada na imersão": "Fechou imersão",
+  "Foi ao workshop": "Foi",
+  "Interessado em parceria": "Quer parceria",
+  "Anfitrião ativo": "Anfitrião",
+  "Já indicou pessoas": "Indicou",
+  "Indicado comprou a imersão": "Indicado comprou",
+  [FALTOU]: "Faltou",
   "Não tem interesse": "Sem interesse",
   [SEMP]: "Sem perfil",
 };

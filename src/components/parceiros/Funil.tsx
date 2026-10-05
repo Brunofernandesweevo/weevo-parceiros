@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, rotuloPerfil, type Contato } from "@/lib/regras";
+import { PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 const COLUNAS = STATUSES.filter((s) => s !== "A contatar");
-const ENCERRADAS = ["Não tem interesse", SEMP];
+const ENCERRADAS = SAIDAS;
 const curto = (s: string) => (s === SEMP ? "Sem perfil" : s);
 
 export default function Funil({ d, sb, toast, recarregar }: Ctx) {
@@ -78,7 +78,7 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
       </div>
       <div className="crm-barra">
         <label className="mini" style={{ fontSize: 14, color: "var(--fg)" }}>
-          <input type="checkbox" style={{ width: "auto" }} checked={verEncerradas} onChange={(e) => setVerEncerradas(e.target.checked)} /> Mostrar encerrados (sem interesse e sem perfil)
+          <input type="checkbox" style={{ width: "auto" }} checked={verEncerradas} onChange={(e) => setVerEncerradas(e.target.checked)} /> Mostrar saídas (faltou, sem interesse e sem perfil)
         </label>
         <button type="button" onClick={exportar}>Baixar CSV</button>
         <span className="sub">{filtrados.length} de {base.length} contatos já abordados. Arraste o card para mudar a etapa.</span>

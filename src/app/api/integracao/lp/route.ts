@@ -7,7 +7,7 @@ import { ehDono, tokenValido } from "@/lib/integracao";
 // Corpo: { evento, codigo, nome, whatsapp, email, empresa, cargo, funcionarios, data_evento (AAAA-MM-DD) }
 //  - Código de anfitrião (Convidados_... ou Amigos_...): cria ou avança o convidado para "Inscrito".
 //  - Cupom pessoal da etapa 1 (Convidado_Nome_Sobrenome): o contato vai para "Se inscreveu no workshop".
-const ORDEM = ["A contatar", "Primeira mensagem enviada", "Demonstrou interesse", "Se inscreveu no workshop"];
+const ORDEM = ["A contatar", "Primeira mensagem enviada", "Aceitou o convite", "Faltou ao workshop", "Se inscreveu no workshop"];
 const escaparLike = (s: string) => s.replace(/[\\%_]/g, (m) => "\\" + m);
 
 export async function POST(req: NextRequest) {

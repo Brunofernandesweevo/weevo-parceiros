@@ -108,7 +108,7 @@ async function main() {
     ["A contatar", st["A contatar"] || 0, 1019],
     [SEMP, st[SEMP] || 0, 24],
     ["Primeira mensagem enviada", st["Primeira mensagem enviada"] || 0, 3],
-    ["Demonstrou interesse (antes Respondeu, Topou, Reunião marcada)", st["Demonstrou interesse"] || 0, 5],
+    ["Aceitou o convite (antes Respondeu, Topou, Reunião marcada)", st["Aceitou o convite"] || 0, 5],
   ];
   let falhou = false;
   console.log("\nConferência da carga:");

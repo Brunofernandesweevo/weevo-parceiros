@@ -13,7 +13,7 @@ export type Anfitriao = {
   situacao: Situacao;
   base_codigo: string;
   motivacao: string | null;
-  retribuicao: "comissao" | "repasse" | "reconhecimento" | null;
+  retribuicao: "comissao" | "matricula" | "reconhecimento" | null;
   onda: string;
   icp_relacao: boolean;
   icp_carteira: boolean;
@@ -99,9 +99,9 @@ export const SITUACOES: { valor: Situacao; rotulo: string }[] = [
   { valor: "inativo", rotulo: "Inativo" },
 ];
 export const RETRIBUICOES = [
-  { valor: "comissao", rotulo: "1 · 20% da imersão" },
-  { valor: "repasse", rotulo: "2 · Repasse ao cliente" },
-  { valor: "reconhecimento", rotulo: "3 · Reconhecimento" },
+  { valor: "comissao", rotulo: "Comissão: 20% da imersão" },
+  { valor: "matricula", rotulo: "Matrícula da equipe na imersão" },
+  { valor: "reconhecimento", rotulo: "Só reconhecimento" },
 ];
 export const PROGRAMAS = [
   { valor: "parceiro", rotulo: "Parceiro (5 cortesias por mês)" },

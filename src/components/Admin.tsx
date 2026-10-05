@@ -228,7 +228,7 @@ export default function Admin({ email }: { email: string }) {
       <details className="admin-sec">
         <summary>
           <h2 id="tEtapas">Convidados por etapa e ponto de contato</h2>
-          <span className="resumo">{resumoEtapas.total} contatos · {resumoEtapas.contatados} já contatados · {resumoEtapas.interesse} com interesse</span>
+          <span className="resumo">{resumoEtapas.total} contatos · {resumoEtapas.contatados} já contatados · {resumoEtapas.interesse} aceitaram o convite</span>
         </summary>
         <div className="admin-corpo">
         <div>

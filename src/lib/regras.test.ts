@@ -120,7 +120,7 @@ describe("lista", () => {
     contato({ id: "b", nome: "Ana", nota: 5 }),
     contato({ id: "c", nome: "Carla", nota: 5, telefone: "1", status: SEMP, status_atualizado_em: "2026-10-01T10:00:00Z" }),
     contato({ id: "d", nome: "Davi", tipo: "Cliente", nota: 5, telefone: "1" }),
-    contato({ id: "e", nome: "Edu", tipo: "Cliente", status: "Veio no workshop", status_atualizado_em: "2026-10-01T10:00:00Z" }),
+    contato({ id: "e", nome: "Edu", tipo: "Cliente", status: "Foi ao workshop", status_atualizado_em: "2026-10-01T10:00:00Z" }),
     contato({ id: "f", nome: "Fabi", nota: 5, telefone: "1", veio_workshop: true }),
     contato({ id: "g", nome: "Gil", tipo: "", origem: "indicacao" }),
     contato({ id: "h", nome: "Hugo", removido_em: "2026-10-01T10:00:00Z" }),
@@ -188,8 +188,8 @@ describe("lista", () => {
 describe("tabela de etapas por ponto de contato", () => {
   const l = [
     contato({ id: "1", ponto_contato: "Ana", status: "A contatar" }),
-    contato({ id: "2", ponto_contato: "Ana", status: "Veio no workshop" }),
-    contato({ id: "3", ponto_contato: "Bia", status: "Veio no workshop", tipo: "Cliente" }),
+    contato({ id: "2", ponto_contato: "Ana", status: "Foi ao workshop" }),
+    contato({ id: "3", ponto_contato: "Bia", status: "Foi ao workshop", tipo: "Cliente" }),
     contato({ id: "4", ponto_contato: "", status: "A contatar" }),
     contato({ id: "5", ponto_contato: "", status: "A contatar" }),
     contato({ id: "6", ponto_contato: "", status: "A contatar" }),
@@ -198,8 +198,8 @@ describe("tabela de etapas por ponto de contato", () => {
   it("conta por ponto e etapa, com total geral e sem ponto por último", () => {
     const { linhas, geral } = tabelaEtapas(l);
     expect(linhas.map((x) => [x.ponto, x.total])).toEqual([["Ana", 2], ["Bia", 1], ["Sem ponto de contato", 3]]);
-    expect(linhas[0].porEtapa).toEqual({ "A contatar": 1, "Veio no workshop": 1 });
-    expect(geral).toEqual({ ponto: "Total", total: 6, porEtapa: { "A contatar": 4, "Veio no workshop": 2 } });
+    expect(linhas[0].porEtapa).toEqual({ "A contatar": 1, "Foi ao workshop": 1 });
+    expect(geral).toEqual({ ponto: "Total", total: 6, porEtapa: { "A contatar": 4, "Foi ao workshop": 2 } });
   });
   it("filtra por perfil", () => {
     expect(tabelaEtapas(l, "Cliente").linhas.map((x) => x.ponto)).toEqual(["Bia"]);
@@ -223,20 +223,22 @@ describe("pedido de cupom", () => {
 });
 
 describe("etapas", () => {
-  it("lista de etapas na ordem pedida", () => {
+  it("lista de etapas na ordem pedida (funil v2)", () => {
     expect(STATUSES).toEqual([
-      "A contatar", "Primeira mensagem enviada", "Demonstrou interesse", "Se inscreveu no workshop", "Veio no workshop",
-      "Fez a primeira indicação", "Continuou indicando", "Teve indicação fechada na imersão", "Não tem interesse",
-      "Não tem perfil para parceria nem para cliente",
+      "A contatar", "Primeira mensagem enviada", "Aceitou o convite", "Se inscreveu no workshop", "Foi ao workshop",
+      "Interessado em parceria", "Anfitrião ativo", "Já indicou pessoas", "Indicado comprou a imersão",
+      "Faltou ao workshop", "Não tem interesse", "Não tem perfil para parceria nem para cliente",
     ]);
   });
-  it("funil: cada contador inclui as etapas seguintes, mas não os sem interesse", () => {
+  it("funil: cada contador inclui as etapas seguintes, mas não as saídas", () => {
     const l = STATUSES.map((st, i) => contato({ id: String(i), status: st }));
-    expect(contadores(l)).toEqual({ contatos: 10, contatados: 8, interessados: 6, inscritos: 5, vieram: 4, indicaram: 3, semPerfil: 1 });
+    expect(contadores(l)).toEqual({ contatos: 12, contatados: 10, interessados: 7, inscritos: 6, vieram: 5, indicaram: 2, semPerfil: 1 });
   });
   it("converte as etapas antigas", () => {
     expect(converterStatus("Mensagem enviada")).toBe("Primeira mensagem enviada");
-    expect(converterStatus("Topou")).toBe("Demonstrou interesse");
+    expect(converterStatus("Topou")).toBe("Aceitou o convite");
+    expect(converterStatus("Demonstrou interesse")).toBe("Aceitou o convite");
+    expect(converterStatus("Continuou indicando")).toBe("Já indicou pessoas");
     expect(converterStatus("Não topou")).toBe("Não tem interesse");
     expect(converterStatus("Sem potencial de parceria")).toBe(SEMP);
     expect(converterStatus("A contatar")).toBe("A contatar");
