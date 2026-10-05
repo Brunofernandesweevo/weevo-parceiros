@@ -14,7 +14,8 @@ export default function Comissoes({ d, sb, admin, recarregar, toast, nomeDe }: C
   const conv = useMemo(() => new Map(d.convidados.map((c) => [c.id, c])), [d.convidados]);
   const linhas = d.comissoes.filter((c) => (!mes || c.competencia === mes) && (!fStatus || c.status === fStatus));
   const porAnf = [...new Set(linhas.map((c) => c.anfitriao_id))];
-  const soma = (st: Comissao["status"][]) => linhas.filter((c) => st.includes(c.status)).reduce((t, c) => t + Number(c.valor), 0);
+  const soma = (st: Comissao["status"][]) => linhas.filter((c) => st.includes(c.status) && c.tipo !== "matricula").reduce((t, c) => t + Number(c.valor), 0);
+  const matriculas = linhas.filter((c) => c.tipo === "matricula" && c.status !== "cancelada" && c.status !== "paga").length;
 
   async function mudar(c: Comissao, status: Comissao["status"]) {
     const { error } = await sb.from("comissoes").update({ status }).eq("id", c.id);
@@ -51,12 +52,13 @@ export default function Comissoes({ d, sb, admin, recarregar, toast, nomeDe }: C
         <div className="stat"><b>{reais(soma(["prevista"]))}</b> previstas</div>
         <div className="stat"><b>{reais(soma(["aprovada"]))}</b> aprovadas (pagar dia 10)</div>
         <div className="stat"><b>{reais(soma(["paga"]))}</b> pagas</div>
+        <div className="stat"><b>{matriculas}</b> matrícula(s) da equipe a entregar</div>
       </div>
 
       {!admin && <p className="sub">Só o admin aprova e marca comissões como pagas.</p>}
 
       {linhas.length === 0 ? (
-        <div className="empty">Nenhuma comissão. Ela nasce sozinha quando um convidado de parceiro (opção 20%) compra a imersão em até {d.config?.prazo_compra_dias ?? 30} dias.</div>
+        <div className="empty">Nenhuma retribuição. Ela nasce sozinha quando um convidado de parceiro (comissão ou matrícula da equipe) compra a imersão em até {d.config?.prazo_compra_dias ?? 30} dias.</div>
       ) : (
         porAnf.map((aid) => (
           <section key={aid} className="admin-sec">
@@ -74,11 +76,11 @@ export default function Comissoes({ d, sb, admin, recarregar, toast, nomeDe }: C
                       <tr key={c.id}>
                         <td>{cv?.nome}{c.observacao && <div className="sub">{c.observacao}</div>}</td>
                         <td>{cv?.comprou_em ? dataBR(cv.comprou_em) : ""}</td>
-                        <td>{reais(Number(c.valor))} <span className="sub">({c.percentual}% de {reais(Number(c.base))})</span></td>
-                        <td>{STATUS[c.status]}{c.paga_em ? ` em ${dataBR(c.paga_em)}` : ""}</td>
+                        <td>{c.tipo === "matricula" ? <b>1 matrícula da equipe</b> : <>{reais(Number(c.valor))} <span className="sub">({c.percentual}% de {reais(Number(c.base))})</span></>}</td>
+                        <td>{c.tipo === "matricula" && c.status === "paga" ? "Entregue" : STATUS[c.status]}{c.paga_em ? ` em ${dataBR(c.paga_em)}` : ""}</td>
                         <td>
                           {admin && c.status === "prevista" && <button type="button" className="linkbtn" onClick={() => mudar(c, "aprovada")}>Aprovar</button>}{" "}
-                          {admin && c.status === "aprovada" && <button type="button" className="linkbtn" onClick={() => mudar(c, "paga")}>Marcar paga</button>}{" "}
+                          {admin && c.status === "aprovada" && <button type="button" className="linkbtn" onClick={() => mudar(c, "paga")}>{c.tipo === "matricula" ? "Marcar entregue" : "Marcar paga"}</button>}{" "}
                           {admin && (c.status === "prevista" || c.status === "aprovada") && <button type="button" className="linkbtn" onClick={() => mudar(c, "cancelada")}>Cancelar</button>}
                         </td>
                       </tr>
@@ -91,7 +93,7 @@ export default function Comissoes({ d, sb, admin, recarregar, toast, nomeDe }: C
         ))
       )}
       <p className="sub">
-        Regras: 20% de R$ {d.config?.valor_imersao ?? 3997} por imersão paga por convidado do parceiro, em até {d.config?.prazo_compra_dias ?? 30} dias da edição. Pagamento no dia 10 do mês seguinte, com demonstrativo.
+        Regras: comissão de 20% de R$ {d.config?.valor_imersao ?? 3997}, ou 1 matrícula da equipe do parceiro, por imersão comprada por convidado dele em até {d.config?.prazo_compra_dias ?? 30} dias da edição. Comissão paga no dia 10 do mês seguinte, com demonstrativo.
         Nunca se paga por recrutar parceiro. A origem da venda é fixada pelo código e não se sobrescreve.
       </p>
     </>

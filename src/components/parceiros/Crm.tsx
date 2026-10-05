@@ -3,21 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { criarClienteNavegador } from "@/lib/supabase/client";
-import type { Anfitriao, Codigo, Comissao, Convidado, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
+import type { Anfitriao, Codigo, Comissao, Convidado, CupomAvulso, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
 import Painel from "./Painel";
 import Anfitrioes from "./Anfitrioes";
 import Convidados from "./Convidados";
 import Edicoes from "./Edicoes";
 import Comissoes from "./Comissoes";
 import Funil from "./Funil";
+import Cupons from "./Cupons";
 
 export type ContatoMin = {
   id: string; nome: string; empresa: string; telefone: string; tipo: string; status: string; ponto_contato: string; segmento: string;
-  nota: number | null; cupom: string | null; status_atualizado_em: string | null; veio_workshop: boolean; removido_em: string | null;
+  nota: number | null; cupom: string | null; cupom_criado_em: string | null; status_atualizado_em: string | null; veio_workshop: boolean; removido_em: string | null;
 };
 export type Config = {
   valor_imersao: number; percentual_comissao: number; prazo_compra_dias: number; cortesias_parceiro: number;
-  desconto_parceiro: number; presentes_cliente: number; desconto_cliente: number; capacidade_padrao: number;
+  desconto_parceiro: number; presentes_cliente: number; desconto_cliente: number; capacidade_padrao: number; desconto_extra_parceiro: number;
 };
 export type Dados = {
   anfitrioes: Anfitriao[];
@@ -28,6 +29,7 @@ export type Dados = {
   convidados: Convidado[];
   ea: EdicaoAnfitriao[];
   comissoes: Comissao[];
+  avulsos: CupomAvulso[];
   config: Config | null;
   responsaveis: string[];
 };
@@ -45,7 +47,8 @@ export type Ctx = {
 const ABAS = [
   { id: "painel", rotulo: "Painel" },
   { id: "funil", rotulo: "Funil" },
-  { id: "anfitrioes", rotulo: "Anfitriões" },
+  { id: "anfitrioes", rotulo: "Parceiros" },
+  { id: "cupons", rotulo: "Cupons" },
   { id: "convidados", rotulo: "Convidados" },
   { id: "edicoes", rotulo: "Edições" },
   { id: "comissoes", rotulo: "Comissões" },
@@ -79,19 +82,20 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
 
   const recarregar = useCallback(async () => {
     try {
-      const [anfitrioes, contatos, edicoes, codigos, convidados, comissoes, ea, cfg, resp] = await Promise.all([
+      const [anfitrioes, contatos, edicoes, codigos, convidados, comissoes, ea, avulsos, cfg, resp] = await Promise.all([
         todos<Anfitriao>(sb, "anfitrioes"),
-        todos<ContatoMin>(sb, "contatos", "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento, nota, cupom, status_atualizado_em, veio_workshop, removido_em", "id"),
+        todos<ContatoMin>(sb, "contatos", "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento, nota, cupom, cupom_criado_em, status_atualizado_em, veio_workshop, removido_em", "id"),
         todos<Edicao>(sb, "edicoes", "*", "data"),
         todos<Codigo>(sb, "codigos", "*", "numero"),
         todos<Convidado>(sb, "convidados"),
         todos<Comissao>(sb, "comissoes"),
         todos<EdicaoAnfitriao>(sb, "edicao_anfitriao", "*", "edicao_id"),
+        todos<CupomAvulso>(sb, "cupons_avulsos"),
         sb.from("config_programa").select("*").eq("id", 1).maybeSingle(),
         sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
       ]);
       setD({
-        anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea,
+        anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
       });
       setErro("");
@@ -123,7 +127,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
       <header className="top">
         <div>
           <h1>CRM de Parceiros</h1>
-          <p className="sub">Anfitriões, convites do mês, convidados, edições e comissões. Visível só para Admin e Operação.</p>
+          <p className="sub">Parceiros, cupons, convidados, edições e retribuições. Visível só para Admin e Operação.</p>
         </div>
         <div className="top-right">
           <div className="user">
@@ -155,6 +159,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
           if (aba === "edicoes") return <Edicoes {...ctx} />;
           if (aba === "comissoes") return <Comissoes {...ctx} />;
           if (aba === "funil") return <Funil {...ctx} />;
+          if (aba === "cupons") return <Cupons {...ctx} />;
           return <Painel {...ctx} />;
         })()
       )}
@@ -171,7 +176,12 @@ export function erroAmigavel(e: unknown) {
   if (/duplicate key.*anfitrioes_pkey/i.test(m)) return "Esse contato já é anfitrião.";
   if (/duplicate key.*edicoes_data/i.test(m)) return "Já existe uma edição nessa data.";
   if (/duplicate key.*convidados_codigo/i.test(m)) return "Esse código já está com outro convidado.";
-  if (/anfitriao_nao_ativo/.test(m)) return "Só anfitrião com situação Ativo recebe códigos do mês.";
+  if (/anfitriao_nao_ativo/.test(m)) return "Só parceiro com situação Ativo recebe códigos.";
+  const ja = /telefone_ja_na_base:(\S+)/.exec(m);
+  if (ja) return "Esse telefone já está na base. Use a opção \"Já está na base\" e busque pelo nome.";
+  if (/nome_vazio/.test(m)) return "Preencha o nome.";
+  if (/cupons_avulsos_pkey|codigo_em_uso/.test(m)) return "Esse código já existe. Escolha outro.";
+  if (/cupons_avulsos.*check|codigo_livre/.test(m)) return "Confira desconto e motivo (código livre exige motivo e é só para o admin).";
   if (/base_codigo_check/.test(m)) return "O código base aceita só letras e números, de 2 a 24 caracteres.";
   if (/so_admin/.test(m)) return "Só o admin pode fazer isso.";
   if (/comissao_precisa_ser_aprovada/.test(m)) return "Aprove a comissão antes de marcar como paga.";

@@ -5,7 +5,7 @@ import { ehDono, tokenValido } from "@/lib/integracao";
 // Chamado pela landing page (lp-weevo) quando uma inscrição é confirmada com um código.
 // Authorization: Bearer LP_WEBHOOK_TOKEN
 // Corpo: { evento, codigo, nome, whatsapp, email, empresa, cargo, funcionarios, data_evento (AAAA-MM-DD) }
-//  - Código de anfitrião (Convidados_... ou Amigos_...): cria ou avança o convidado para "Inscrito".
+//  - Código de anfitrião (Convidados_Empresa_NN): cria ou avança o convidado para "Inscrito".
 //  - Cupom pessoal da etapa 1 (Convidado_Nome_Sobrenome): o contato vai para "Se inscreveu no workshop".
 const ORDEM = ["A contatar", "Primeira mensagem enviada", "Aceitou o convite", "Faltou ao workshop", "Se inscreveu no workshop"];
 const escaparLike = (s: string) => s.replace(/[\\%_]/g, (m) => "\\" + m);

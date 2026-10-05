@@ -46,14 +46,17 @@ mensagem para pedir o cupom ao Raí, e na Administração há o botão "Criar no
 
 Página `/parceiros`, só para Admin e Operação (marcado na Administração). Pontos de contato não veem.
 
-- **Anfitriões**: contato promovido a anfitrião. Programa *parceiro* recebe 5 cortesias de 100% por mês
-  (`Convidados_[Base]_NN`, numeração contínua: a landing page nunca reaproveita código). Programa *cliente* recebe
-  3 presentes de 50% uma vez só (`Amigos_[Base]_NN`). ICP de 5 critérios obrigatório para ativar parceiro.
+- **Parceiros**: cadastro em 3 passos (quem é, por que é parceiro, regra da parceria). Regra por parceiro:
+  frequência, quantidade, desconto, desconto extra (padrão: parceiro 5 por mês a 100%, extra a 50%; cliente que
+  indica 3 a 50%, uma vez). Códigos `Convidados_[Base]_NN`, numeração contínua (a landing page nunca reaproveita).
+  ICP de 5 critérios obrigatório para ativar parceiro.
+- **Cupons**: catálogo único com 3 tipos (Convite ao parceiro `Convidado_Nome_Sobrenome`, Pacote do anfitrião,
+  Cortesia Weevo `Cortesia_Nome_Sobrenome` com desconto em % ou R$). Código no padrão; livre só admin, com motivo.
 - **Convidados**: funil Convite enviado → Inscrito → Confirmado → Presente/Ausente → Comprou a imersão/Não comprou
   (ou Desistiu, que devolve o código). Régua D-5, D-3, D-2, D-1, D0 e closer com textos prontos.
 - **Edições**: ocupação, lista D-2 e relatório D+1 por anfitrião, check-in.
-- **Comissões**: nascem sozinhas (20% da imersão, compra em até 30 dias da edição, opção 1 de retribuição);
-  só o admin aprova e marca como paga. Parâmetros editáveis na Administração.
+- **Retribuições**: nascem sozinhas quando o indicado compra em até 30 dias da edição: comissão de 20% ou
+  1 matrícula da equipe do parceiro. Só o admin aprova e marca como paga/entregue.
 - **Painel**: 8 metas do Manual com farol, gatilho de comparecimento, pendências do dia (ROPs) e ranking por presentes.
 - Tudo o que muda nas tabelas do CRM entra no histórico (tabela `eventos`, tipos `crm_*`).
 

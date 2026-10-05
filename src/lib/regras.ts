@@ -300,7 +300,8 @@ export function clean(s: string) {
 
 const SUF = new Set(["Filho", "Neto", "Junior", "Jr", "Sobrinho", "Segundo", "Terceiro"]);
 
-export function genCupom(nome: string, usados: Set<string>) {
+// Código pessoal no padrão Prefixo_Primeiro_Sobrenome (ex.: Convidado_Maria_Souza, Cortesia_Joao_Lima).
+export function genCupom(nome: string, usados: Set<string>, prefixo = "Convidado") {
   const toks = (nome || "")
     .trim()
     .split(/\s+/)
@@ -310,7 +311,7 @@ export function genCupom(nome: string, usados: Set<string>) {
   if (!toks.length) return "";
   let last = toks[toks.length - 1];
   if (SUF.has(last) && toks.length > 2) last = toks[toks.length - 2];
-  const base = "Convidado_" + toks[0] + (toks.length > 1 ? "_" + last : "");
+  const base = (prefixo + "_" + toks[0] + (toks.length > 1 ? "_" + last : "")).slice(0, 36);
   let c = base;
   let i = 2;
   while (usados.has(c)) c = base + "_" + i++;

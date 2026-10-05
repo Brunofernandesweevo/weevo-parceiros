@@ -109,6 +109,10 @@ describe("cupom e indicação", () => {
     expect(telefoneRepetido("", [arnaud])).toBe(false);
     expect(telefoneRepetido("99108-8525", [{ ...arnaud, removido_em: "2026-10-01" }])).toBe(false);
   });
+  it("prefixo do código pessoal (Cortesia Weevo)", () => {
+    expect(genCupom("João da Silva Lima", new Set(), "Cortesia")).toBe("Cortesia_Joao_Lima");
+    expect(genCupom("Maria Souza", new Set(["Cortesia_Maria_Souza"]), "Cortesia")).toBe("Cortesia_Maria_Souza_2");
+  });
   it("id de indicação", () => {
     expect(idIndicacao("Maria Teste Souza", 36)).toBe("novo-mariatestesouza-10");
   });

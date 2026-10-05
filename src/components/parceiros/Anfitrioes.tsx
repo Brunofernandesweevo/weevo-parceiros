@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import {
-  Anfitriao, Codigo, ICP, PROGRAMAS, RETRIBUICOES, SITUACOES, farol, foiPresente, hojeSP, icpPontos, kitDoMes, mesDe, nomeMes,
-  reais, sugerirBase, vagasSocio,
+  Anfitriao, Codigo, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
+  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio,
 } from "@/lib/parceiros";
 import { waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
@@ -12,7 +12,7 @@ import { erroAmigavel, type Ctx } from "./Crm";
 const rotulo = (lista: { valor: string; rotulo: string }[], v: string | null) => lista.find((x) => x.valor === v)?.rotulo || "";
 
 export default function Anfitrioes(ctx: Ctx) {
-  const { d, sb, admin, recarregar, toast, nomeDe } = ctx;
+  const { d, sb, recarregar, toast, nomeDe } = ctx;
   const hoje = hojeSP();
   const mes = mesDe(hoje);
   const [busca, setBusca] = useState("");
@@ -28,7 +28,7 @@ export default function Anfitrioes(ctx: Ctx) {
       .filter((a) => (!fPrograma || a.programa === fPrograma) && (!fSituacao || a.situacao === fSituacao))
       .filter((a) => !q || (nomeDe(a.contato_id) + " " + a.base_codigo).toLowerCase().includes(q))
       .map((a) => {
-        const cods = d.codigos.filter((c) => c.anfitriao_id === a.contato_id && (a.programa === "cliente" || c.mes === mes));
+        const cods = d.codigos.filter((c) => c.anfitriao_id === a.contato_id && (a.periodicidade === "unica" || c.mes === mes));
         const meus = d.convidados.filter((c) => c.anfitriao_id === a.contato_id);
         return {
           a, cods, usados: cods.filter((c) => c.situacao === "enviado" || c.situacao === "usado").length,
@@ -48,32 +48,15 @@ export default function Anfitrioes(ctx: Ctx) {
     toast(`Códigos de ${nomeMes(hoje)} conferidos para ${data} parceiro(s) ativo(s)`);
   }
 
-  async function sincronizar() {
-    setOcupado(true);
-    const r = await fetch("/api/parceiros/stripe", { method: "POST" }).catch(() => null);
-    const res = r ? await r.json().catch(() => ({})) : {};
-    setOcupado(false);
-    await recarregar();
-    const motivos: Record<string, string> = {
-      nao_configurado: "Ligação com a landing page não configurada aqui (CUPONS_API_TOKEN). Crie os códigos à mão e marque como criados.",
-      lp_sem_senha: "A landing page ainda não tem a senha de integração (COUPON_CREATE_API_TOKEN no Railway).",
-      senha_invalida: "A landing page recusou a senha de integração. Confira se é a mesma nos dois sistemas.",
-    };
-    if (!res.ok) return toast(motivos[res.motivo] || "Não consegui falar com a landing page. Tente de novo.");
-    toast(`Landing page: ${res.criados ?? 0} criados, ${res.ja_existiam ?? 0} já existiam, ${res.falhas ?? 0} falhas`);
-  }
-
   function exportar() {
-    baixarCSV(`anfitrioes-${hoje}.csv`, ["Anfitrião", "Programa", "Situação", "Código base", "ICP (de 5)", "Retribuição", "Onda", "Treino", "Convites do mês usados", "Presentes", "Imersões"],
-      linhas.map((l) => [nomeDe(l.a.contato_id), l.a.programa, l.a.situacao, l.a.base_codigo, icpPontos(l.a), l.a.retribuicao || "", l.a.onda, l.a.treino_em || "", `${l.usados}/${l.cods.length}`, l.presentes, l.compras]));
+    baixarCSV(`parceiros-${hoje}.csv`, ["Parceiro", "Programa", "Situação", "Código base", "Regra", "ICP (de 5)", "Retribuição", "Por que é parceiro", "Convites usados", "Presentes", "Imersões"],
+      linhas.map((l) => [nomeDe(l.a.contato_id), l.a.programa, l.a.situacao, l.a.base_codigo, descRegra(l.a), icpPontos(l.a), rotulo(RETRIBUICOES, l.a.retribuicao), l.a.motivo_parceria, `${l.usados}/${l.cods.length}`, l.presentes, l.compras]));
   }
-
-  const semStripe = d.codigos.filter((c) => !c.stripe_criado_em && (c.situacao === "livre" || c.situacao === "enviado")).length;
 
   return (
     <>
       <div className="crm-barra">
-        <input type="search" placeholder="Buscar anfitrião ou código" aria-label="Buscar anfitrião" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <input type="search" placeholder="Buscar parceiro ou código" aria-label="Buscar parceiro" value={busca} onChange={(e) => setBusca(e.target.value)} />
         <select aria-label="Programa" value={fPrograma} onChange={(e) => setFPrograma(e.target.value)}>
           <option value="">Todos os programas</option>
           <option value="parceiro">Parceiro</option>
@@ -83,34 +66,35 @@ export default function Anfitrioes(ctx: Ctx) {
           <option value="">Todas as situações</option>
           {SITUACOES.map((s) => <option key={s.valor} value={s.valor}>{s.rotulo}</option>)}
         </select>
-        <button type="button" className="primary" onClick={() => setNovo(true)}>+ Novo anfitrião</button>
+        <button type="button" className="primary" onClick={() => setNovo(true)}>+ Novo parceiro</button>
       </div>
       <div className="crm-barra">
         <button type="button" onClick={gerarTodos} disabled={ocupado}>Gerar códigos de {nomeMes(hoje)} (todos os ativos)</button>
-        <button type="button" onClick={sincronizar} disabled={ocupado}>Enviar códigos para a landing page{semStripe ? ` (${semStripe} pendentes)` : ""}</button>
+        <button type="button" onClick={() => ctx.irPara("cupons")}>Ver todos os cupons</button>
         <button type="button" onClick={exportar}>Baixar CSV</button>
       </div>
 
       {linhas.length === 0 ? (
-        <div className="empty">Nenhum anfitrião ainda. Clique em &quot;+ Novo anfitrião&quot; para promover um contato.</div>
+        <div className="empty">Nenhum parceiro ainda. Clique em &quot;+ Novo parceiro&quot;.</div>
       ) : (
         <div className="tbl-wrap">
           <table className="admin-table">
             <thead>
-              <tr><th></th><th>Anfitrião</th><th>Programa</th><th>Situação</th><th>ICP</th><th>Convites {d.anfitrioes.some((a) => a.programa === "parceiro") ? `(${nomeMes(hoje)})` : ""}</th><th>Presentes</th><th>Imersões</th><th>Retribuição</th></tr>
+              <tr><th></th><th>Parceiro</th><th>Programa</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Convites</th><th>Presentes</th><th>Imersões</th><th>Retribuição</th></tr>
             </thead>
             <tbody>
               {linhas.map((l) => (
                 <tr key={l.a.contato_id} className="clicavel" onClick={() => setAberto(l.a.contato_id)}>
                   <td><span className={`farol ${l.luz}`} title={{ verde: "Presente nos últimos 90 dias", ambar: "Usando convites, sem presente ainda", vermelho: "Ativo sem uso", cinza: "Não ativo" }[l.luz]} /></td>
                   <td><b>{nomeDe(l.a.contato_id)}</b><div className="sub mono">{l.a.base_codigo}</div></td>
-                  <td>{l.a.programa === "parceiro" ? "Parceiro" : "Cliente"}</td>
+                  <td>{l.a.programa === "parceiro" ? "Parceiro" : "Cliente que indica"}</td>
                   <td>{rotulo(SITUACOES, l.a.situacao)}</td>
+                  <td className="sub">{descRegra(l.a)}</td>
                   <td>{icpPontos(l.a)}/5</td>
                   <td>{l.cods.length ? `${l.usados}/${l.cods.length}` : "nenhum"}</td>
                   <td>{l.presentes}</td>
                   <td>{l.compras}</td>
-                  <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : "50% para amigos"}</td>
+                  <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -118,79 +102,213 @@ export default function Anfitrioes(ctx: Ctx) {
         </div>
       )}
 
-      {novo && <NovoAnfitriao {...ctx} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
+      {novo && <NovoParceiro {...ctx} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
       {aberto && d.anfitrioes.find((a) => a.contato_id === aberto) && (
-        <Ficha {...ctx} a={d.anfitrioes.find((a) => a.contato_id === aberto)!} fechar={() => setAberto(null)} admin={admin} />
+        <Ficha {...ctx} a={d.anfitrioes.find((a) => a.contato_id === aberto)!} fechar={() => setAberto(null)} />
       )}
     </>
   );
 }
 
-function NovoAnfitriao({ d, sb, recarregar, toast, fechar, abrir }: Ctx & { fechar: () => void; abrir: (id: string) => void }) {
+// ---------- regra da parceria (usada no cadastro e na ficha) ----------
+
+type Regra = Pick<Anfitriao, "periodicidade" | "quantidade" | "desconto" | "desconto_extra" | "usos_por_codigo">;
+
+function CamposRegra({ programa, r, set }: { programa: Programa; r: Regra; set: (r: Regra) => void }) {
+  const num = (k: keyof Regra, v: string) => set({ ...r, [k]: Math.max(0, Number(v) || 0) });
+  return (
+    <div className="ficha-grid">
+      <label className="f">Frequência
+        <select value={r.periodicidade} onChange={(e) => set({ ...r, periodicidade: e.target.value as Regra["periodicidade"] })}>
+          <option value="mensal">Todo mês (renova no dia 1)</option>
+          <option value="unica">Uma vez só</option>
+        </select>
+      </label>
+      <label className="f">{programa === "parceiro" ? "Cortesias" : "Presentes"} {r.periodicidade === "mensal" ? "por mês" : "no total"}
+        <input type="number" min={0} max={100} value={r.quantidade} onChange={(e) => num("quantidade", e.target.value)} />
+      </label>
+      <label className="f">Desconto de cada um (%)
+        <input type="number" min={1} max={100} value={r.desconto} onChange={(e) => num("desconto", e.target.value)} />
+      </label>
+      {programa === "parceiro" && (
+        <label className="f">Passou da cota: desconto (%)
+          <input type="number" min={1} max={100} value={r.desconto_extra} onChange={(e) => num("desconto_extra", e.target.value)} />
+        </label>
+      )}
+      <label className="f">Usos por código
+        <input type="number" min={1} max={1000} value={r.usos_por_codigo} onChange={(e) => num("usos_por_codigo", e.target.value)} />
+      </label>
+    </div>
+  );
+}
+
+// ---------- cadastro em 3 passos ----------
+
+function NovoParceiro({ d, sb, recarregar, toast, fechar, abrir }: Ctx & { fechar: () => void; abrir: (id: string) => void }) {
+  const [passo, setPasso] = useState(1);
+  const [daBase, setDaBase] = useState(true);
   const [q, setQ] = useState("");
   const [escolhido, setEscolhido] = useState<string | null>(null);
-  const [programa, setPrograma] = useState<"parceiro" | "cliente">("parceiro");
+  const [quem, setQuem] = useState({ nome: "", empresa: "", telefone: "", segmento: "", ponto: "" });
+  const [programa, setPrograma] = useState<Programa>("parceiro");
+  const [motivo, setMotivo] = useState("");
+  const [motivacao, setMotivacao] = useState("");
+  const [retribuicao, setRetribuicao] = useState("");
+  const [icp, setIcp] = useState({ icp_relacao: false, icp_carteira: false, icp_ganha_ia: false, icp_nao_vende_ia: false, icp_viu_workshop: false });
+  const [regra, setRegra] = useState<Regra>(regraPadrao("parceiro", d.config));
   const [base, setBase] = useState("");
   const [erro, setErro] = useState("");
+
   const ja = new Set(d.anfitrioes.map((a) => a.contato_id));
   const usadas = new Set(d.anfitrioes.map((a) => a.base_codigo.toLowerCase()));
   const achados = q.trim().length < 2 ? [] : d.contatos
-    .filter((c) => !c.removido_em && !ja.has(c.id) && (c.nome + " " + c.empresa).toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((c) => !c.removido_em && !ja.has(c.id) && (c.nome + " " + c.empresa + " " + c.telefone).toLowerCase().includes(q.trim().toLowerCase()))
     .slice(0, 12);
+  const pessoa = escolhido ? d.porId.get(escolhido) : null;
+  const nomeFinal = daBase ? pessoa?.nome || "" : quem.nome;
+  const empresaFinal = daBase ? pessoa?.empresa || "" : quem.empresa;
 
-  function escolher(id: string) {
-    const c = d.porId.get(id)!;
-    setEscolhido(id);
-    setPrograma(c.tipo === "Parceiro" ? "parceiro" : "cliente");
-    setBase(sugerirBase(c.nome, c.empresa, usadas));
+  function trocarPrograma(p: Programa) {
+    setPrograma(p);
+    setRegra(regraPadrao(p, d.config));
+  }
+
+  function avancar() {
+    setErro("");
+    if (passo === 1) {
+      if (daBase && !escolhido) return setErro("Escolha a pessoa na base, ou mude para \"Cadastrar novo\".");
+      if (!daBase && !quem.nome.trim()) return setErro("Preencha o nome.");
+      if (!base) setBase(sugerirBase(nomeFinal, empresaFinal, usadas));
+    }
+    if (passo === 2 && !motivo.trim()) return setErro("Escreva em uma frase por que é parceiro.");
+    setPasso(passo + 1);
   }
 
   async function salvar() {
-    if (!escolhido) return setErro("Escolha o contato.");
-    if (!/^[A-Za-z0-9]{2,24}$/.test(base)) return setErro("O código base aceita só letras e números, de 2 a 24 caracteres.");
-    const { error } = await sb.from("anfitrioes").insert({ contato_id: escolhido, programa, base_codigo: base, situacao: "candidato" });
+    setErro("");
+    if (!/^[A-Za-z0-9]{2,24}$/.test(base)) return setErro("O nome no código aceita só letras e números, de 2 a 24 caracteres.");
+    if (usadas.has(base.toLowerCase())) return setErro("Esse nome no código já é de outro parceiro.");
+    if (regra.quantidade < 1) return setErro("A quantidade precisa ser pelo menos 1.");
+    const { data, error } = await sb.rpc("cadastrar_parceiro", {
+      p_contato_id: daBase ? escolhido : null, p_nome: quem.nome, p_empresa: quem.empresa, p_telefone: quem.telefone,
+      p_segmento: quem.segmento, p_ponto: quem.ponto, p_programa: programa, p_base: base, p_motivo: motivo.trim(),
+      p_periodicidade: regra.periodicidade, p_quantidade: regra.quantidade, p_desconto: regra.desconto,
+      p_desconto_extra: regra.desconto_extra, p_usos: regra.usos_por_codigo,
+      p_retribuicao: programa === "parceiro" ? retribuicao : "", p_motivacao: motivacao,
+      ...Object.fromEntries(Object.entries(icp).map(([k, v]) => [`p_${k}`, v])),
+    });
     if (error) return setErro(erroAmigavel(error));
     await recarregar();
-    toast("Anfitrião criado");
-    abrir(escolhido);
+    toast("Parceiro cadastrado. Ative na ficha quando o ICP e o treino estiverem completos.");
+    abrir((data as Anfitriao).contato_id);
   }
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="novoAnf" onClick={(e) => e.target === e.currentTarget && fechar()}>
-      <div className="modal-in">
-        <h2 id="novoAnf">Novo anfitrião</h2>
-        <label className="f">Buscar contato da base
-          <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setEscolhido(null); }} placeholder="Nome ou empresa" />
-        </label>
-        {!escolhido && achados.length > 0 && (
-          <ul className="hist">
-            {achados.map((c) => (
-              <li key={c.id}><button type="button" className="linkbtn" onClick={() => escolher(c.id)}>{c.nome}{c.empresa ? ` (${c.empresa})` : ""}</button> <span className="sub">{c.tipo === "Cliente" ? "Potencial cliente" : c.tipo || "Nenhum perfil"} · {c.ponto_contato || "sem ponto de contato"}</span></li>
-            ))}
-          </ul>
-        )}
-        {escolhido && (
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="novoParc" onClick={(e) => e.target === e.currentTarget && fechar()}>
+      <div className="modal-in largo">
+        <h2 id="novoParc">Novo parceiro · passo {passo} de 3</h2>
+        <ol className="passos">
+          <li className={passo === 1 ? "atual" : passo > 1 ? "feito" : ""}>Quem é</li>
+          <li className={passo === 2 ? "atual" : passo > 2 ? "feito" : ""}>Por que é parceiro</li>
+          <li className={passo === 3 ? "atual" : ""}>Regra da parceria</li>
+        </ol>
+
+        {passo === 1 && (
           <>
-            <p className="sub">Contato: <b>{d.porId.get(escolhido)?.nome}</b></p>
+            <div className="regua">
+              <button type="button" className={daBase ? "feito" : ""} aria-pressed={daBase} onClick={() => setDaBase(true)}>Já está na base</button>
+              <button type="button" className={!daBase ? "feito" : ""} aria-pressed={!daBase} onClick={() => { setDaBase(false); setEscolhido(null); }}>Cadastrar novo</button>
+            </div>
+            {daBase ? (
+              <>
+                <label className="f">Buscar por nome, empresa ou telefone
+                  <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setEscolhido(null); }} />
+                </label>
+                {pessoa ? (
+                  <p className="sub">Escolhido: <b>{pessoa.nome}</b>{pessoa.empresa ? ` (${pessoa.empresa})` : ""} · <button type="button" className="linkbtn" onClick={() => setEscolhido(null)}>trocar</button></p>
+                ) : achados.length > 0 && (
+                  <ul className="hist">
+                    {achados.map((c) => (
+                      <li key={c.id}><button type="button" className="linkbtn" onClick={() => setEscolhido(c.id)}>{c.nome}{c.empresa ? ` (${c.empresa})` : ""}</button> <span className="sub">{c.ponto_contato || "sem ponto de contato"} · {c.status}</span></li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <div className="ficha-grid">
+                <label className="f">Nome *<input autoFocus value={quem.nome} onChange={(e) => setQuem({ ...quem, nome: e.target.value })} /></label>
+                <label className="f">Empresa<input value={quem.empresa} onChange={(e) => setQuem({ ...quem, empresa: e.target.value })} /></label>
+                <label className="f">Telefone<input inputMode="tel" placeholder="(84) 99999-9999" value={quem.telefone} onChange={(e) => setQuem({ ...quem, telefone: e.target.value })} /></label>
+                <label className="f">Segmento<input value={quem.segmento} onChange={(e) => setQuem({ ...quem, segmento: e.target.value })} /></label>
+                <label className="f">Ponto de contato
+                  <input list="respNovo" value={quem.ponto} onChange={(e) => setQuem({ ...quem, ponto: e.target.value })} />
+                  <datalist id="respNovo">{d.responsaveis.map((r) => <option key={r} value={r} />)}</datalist>
+                </label>
+              </div>
+            )}
+          </>
+        )}
+
+        {passo === 2 && (
+          <>
             <label className="f">Programa
-              <select value={programa} onChange={(e) => setPrograma(e.target.value as "parceiro" | "cliente")}>
+              <select value={programa} onChange={(e) => trocarPrograma(e.target.value as Programa)}>
                 {PROGRAMAS.map((p) => <option key={p.valor} value={p.valor}>{p.rotulo}</option>)}
               </select>
             </label>
-            <label className="f">Código base (aparece nos códigos: {programa === "parceiro" ? "Convidados" : "Amigos"}_{base || "Base"}_01)
-              <input value={base} onChange={(e) => setBase(e.target.value.replace(/[^A-Za-z0-9]/g, ""))} maxLength={24} />
+            <label className="f">Por que é parceiro *
+              <textarea style={{ minHeight: 60 }} value={motivo} onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Ex.: contador com 40 clientes donos de PME, fala com eles todo mês e já viu o workshop" />
+            </label>
+            {programa === "parceiro" && (
+              <fieldset className="icp">
+                <legend>ICP do parceiro ({Object.values(icp).filter(Boolean).length}/5). Precisa dos 5 para ficar Ativo</legend>
+                {ICP.map((i) => (
+                  <label key={i.campo}><input type="checkbox" checked={icp[i.campo]} onChange={(e) => setIcp({ ...icp, [i.campo]: e.target.checked })} /> {i.rotulo}</label>
+                ))}
+              </fieldset>
+            )}
+            <label className="f">Motivação
+              <select value={motivacao} onChange={(e) => setMotivacao(e.target.value)}>
+                <option value="">A descobrir</option><option>Dinheiro</option><option>Status</option><option>Social</option>
+              </select>
             </label>
           </>
         )}
+
+        {passo === 3 && (
+          <>
+            <CamposRegra programa={programa} r={regra} set={setRegra} />
+            {programa === "parceiro" && (
+              <label className="f">Retribuição
+                <select value={retribuicao} onChange={(e) => setRetribuicao(e.target.value)}>
+                  <option value="">A definir</option>
+                  {RETRIBUICOES.map((r) => <option key={r.valor} value={r.valor}>{r.rotulo}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="f">Nome no código (gerado do nome da empresa; só letras e números)
+              <input value={base} onChange={(e) => setBase(e.target.value.replace(/[^A-Za-z0-9]/g, ""))} maxLength={24} />
+            </label>
+            <p className="sub">
+              Códigos: <b className="mono">{`Convidados_${base || "Nome"}_01`}</b>, <span className="mono">{`Convidados_${base || "Nome"}_02`}</span>...
+              Regra: {descRegra({ ...regra, programa })}.
+            </p>
+          </>
+        )}
+
         {erro && <p className="err" role="alert">{erro}</p>}
         <div className="novo-actions">
-          <button type="button" className="primary" onClick={salvar} disabled={!escolhido}>Criar anfitrião</button>
+          {passo > 1 && <button type="button" onClick={() => setPasso(passo - 1)}>Voltar</button>}
+          {passo < 3 ? <button type="button" className="primary" onClick={avancar}>Continuar</button> : <button type="button" className="primary" onClick={salvar}>Cadastrar parceiro</button>}
           <button type="button" onClick={fechar}>Cancelar</button>
         </div>
       </div>
     </div>
   );
 }
+
+// ---------- ficha ----------
 
 function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: Ctx & { a: Anfitriao; fechar: () => void }) {
   const hoje = hojeSP();
@@ -199,16 +317,17 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
   const [salvando, setSalvando] = useState(false);
   const contato = d.porId.get(a.contato_id);
   const cods = d.codigos.filter((c) => c.anfitriao_id === a.contato_id).sort((x, y) => y.numero - x.numero);
-  const doMes = cods.filter((c) => (a.programa === "cliente" ? true : c.mes === mes) && c.situacao !== "expirado").sort((x, y) => x.numero - y.numero);
+  const atuais = cods.filter((c) => (a.periodicidade === "unica" || c.mes === mes) && c.situacao !== "expirado").sort((x, y) => x.numero - y.numero);
   const meus = d.convidados.filter((c) => c.anfitriao_id === a.contato_id);
   const minhas = d.comissoes.filter((c) => c.anfitriao_id === a.contato_id);
   const proxima = d.edicoes.find((e) => e.data >= hoje) || null;
-  const kit = doMes.length ? kitDoMes(contato?.nome || "", a, doMes.filter((c) => c.situacao === "livre" || c.situacao === "enviado"), proxima, hoje) : "";
+  const livresParaKit = atuais.filter((c) => c.situacao === "livre" || c.situacao === "enviado");
+  const kit = livresParaKit.length ? kitDoMes(contato?.nome || "", f, livresParaKit, proxima, hoje) : "";
   const set = <K extends keyof Anfitriao>(k: K, v: Anfitriao[K]) => setF((x) => ({ ...x, [k]: v }));
+  const icpOk = ICP.every((i) => f[i.campo]);
 
   async function salvar() {
-    if (a.programa === "parceiro" && f.situacao === "ativo" && !ICP.every((i) => f[i.campo]))
-      return toast("Marque os 5 critérios do ICP antes de deixar o parceiro como Ativo.");
+    if (a.programa === "parceiro" && f.situacao === "ativo" && !icpOk) return toast("Marque os 5 critérios do ICP antes de deixar o parceiro como Ativo.");
     setSalvando(true);
     const { contato_id, criado_em, ...campos } = f;
     void criado_em;
@@ -216,39 +335,34 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
     setSalvando(false);
     if (error) return toast(erroAmigavel(error));
     await recarregar();
-    toast("Anfitrião salvo");
+    toast("Ficha salva");
   }
 
-  async function gerar() {
-    const { error } = await sb.rpc("gerar_codigos", { p_anfitriao: a.contato_id });
+  async function rpc(nome: "gerar_codigos" | "codigo_extra", aviso: (data: unknown) => string) {
+    const { data, error } = await sb.rpc(nome, { p_anfitriao: a.contato_id });
     if (error) return toast(erroAmigavel(error));
     await recarregar();
-    toast("Códigos gerados");
+    toast(aviso(data));
   }
 
-  async function extra() {
-    const { data, error } = await sb.rpc("codigo_extra", { p_anfitriao: a.contato_id });
-    if (error) return toast(erroAmigavel(error));
-    await recarregar();
-    toast(`Código extra: ${(data as Codigo).codigo}`);
-  }
-
-  async function marcarStripe(c: Codigo, criado: boolean) {
+  async function marcarLP(c: Codigo, criado: boolean) {
     const { error } = await sb.from("codigos").update({ stripe_criado_em: criado ? new Date().toISOString() : null, stripe_erro: null }).eq("codigo", c.codigo);
     if (error) return toast(erroAmigavel(error));
     await recarregar();
   }
-
-  const icpOk = ICP.every((i) => f[i.campo]);
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="fichaAnf" onClick={(e) => e.target === e.currentTarget && fechar()}>
       <div className="modal-in largo">
         <h2 id="fichaAnf">{nomeDe(a.contato_id)}</h2>
         <p className="sub">
-          {a.programa === "parceiro" ? "Parceiro: 5 cortesias por mês (100%)" : "Cliente que indica: 3 presentes de 50%"} · código base <b className="mono">{a.base_codigo}</b>
+          {a.programa === "parceiro" ? "Parceiro" : "Cliente que indica"} · nome no código <b className="mono">{a.base_codigo}</b>
           {contato?.telefone ? ` · ${contato.telefone}` : ""}{contato?.ponto_contato ? ` · ponto de contato: ${contato.ponto_contato}` : ""}
         </p>
+
+        <label className="f">Por que é parceiro
+          <textarea style={{ minHeight: 50 }} value={f.motivo_parceria} onChange={(e) => set("motivo_parceria", e.target.value)} />
+        </label>
 
         <div className="ficha-grid">
           <label className="f">Situação
@@ -257,7 +371,7 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
             </select>
           </label>
           {a.programa === "parceiro" && (
-            <label className="f">Retribuição escolhida
+            <label className="f">Retribuição
               <select value={f.retribuicao || ""} onChange={(e) => set("retribuicao", (e.target.value || null) as Anfitriao["retribuicao"])}>
                 <option value="">A definir</option>
                 {RETRIBUICOES.map((r) => <option key={r.valor} value={r.valor}>{r.rotulo}</option>)}
@@ -266,8 +380,7 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
           )}
           <label className="f">Motivação
             <select value={f.motivacao || ""} onChange={(e) => set("motivacao", e.target.value || null)}>
-              <option value="">A descobrir</option>
-              <option>Dinheiro</option><option>Status</option><option>Social</option>
+              <option value="">A descobrir</option><option>Dinheiro</option><option>Status</option><option>Social</option>
             </select>
           </label>
           <label className="f">Onda
@@ -284,57 +397,60 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
           </label>
         </div>
 
-        <fieldset className="icp">
-          <legend>ICP do anfitrião ({ICP.filter((i) => f[i.campo]).length}/5){a.programa === "parceiro" && !icpOk ? ": precisa dos 5 para ficar Ativo" : ""}</legend>
-          {ICP.map((i) => (
-            <label key={i.campo}><input type="checkbox" checked={f[i.campo]} onChange={(e) => set(i.campo, e.target.checked)} /> {i.rotulo}</label>
-          ))}
-        </fieldset>
-        {a.programa === "parceiro" && f.situacao === "ativo" && !icpOk && (
-          <p className="err">O Manual pede os 5 critérios do ICP antes de ativar o anfitrião.</p>
+        <h3>Regra da parceria</h3>
+        <CamposRegra programa={a.programa} r={f} set={(r) => setF((x) => ({ ...x, ...r }))} />
+        <p className="sub">Vale para os próximos códigos. Os já gerados não mudam.</p>
+
+        {a.programa === "parceiro" && (
+          <fieldset className="icp">
+            <legend>ICP do parceiro ({ICP.filter((i) => f[i.campo]).length}/5){!icpOk ? ": precisa dos 5 para ficar Ativo" : ""}</legend>
+            {ICP.map((i) => (
+              <label key={i.campo}><input type="checkbox" checked={f[i.campo]} onChange={(e) => set(i.campo, e.target.checked)} /> {i.rotulo}</label>
+            ))}
+          </fieldset>
         )}
 
-        <label className="f">5 nomes escolhidos no treino
-          <textarea style={{ minHeight: 60 }} value={f.nomes_treino} onChange={(e) => set("nomes_treino", e.target.value)} />
-        </label>
         <div className="ficha-grid">
+          <label className="f">Nomes escolhidos no treino
+            <textarea style={{ minHeight: 50 }} value={f.nomes_treino} onChange={(e) => set("nomes_treino", e.target.value)} />
+          </label>
           <label className="f">Acordos especiais
-            <textarea style={{ minHeight: 60 }} value={f.acordos} onChange={(e) => set("acordos", e.target.value)} placeholder="Ex.: Nov4, cortesia 1 a cada 3 + palco" />
+            <textarea style={{ minHeight: 50 }} value={f.acordos} onChange={(e) => set("acordos", e.target.value)} />
           </label>
           <label className="f">Notas
-            <textarea style={{ minHeight: 60 }} value={f.notas} onChange={(e) => set("notas", e.target.value)} />
+            <textarea style={{ minHeight: 50 }} value={f.notas} onChange={(e) => set("notas", e.target.value)} />
           </label>
         </div>
         <div className="novo-actions">
           <button type="button" className="primary" onClick={salvar} disabled={salvando}>Salvar ficha</button>
-          <span className="sub">Vagas do sócio conquistadas: <b>{vagasSocio(a, d.convidados)}</b> (1 a cada 3 donos presentes)</span>
+          {a.programa === "parceiro" && <span className="sub">Vagas do sócio conquistadas: <b>{vagasSocio(a, d.convidados)}</b> (1 a cada 3 donos presentes)</span>}
         </div>
 
-        <h3>Códigos {a.programa === "parceiro" ? `de ${nomeMes(hoje)}` : ""}</h3>
+        <h3>Códigos {a.periodicidade === "mensal" ? `de ${nomeMes(hoje)}` : ""}</h3>
         <div className="novo-actions">
-          <button type="button" onClick={gerar}>{a.programa === "parceiro" ? `Gerar códigos de ${nomeMes(hoje)}` : "Gerar os 3 presentes"}</button>
-          {admin && <button type="button" onClick={extra}>+ Código extra (lista de espera)</button>}
-          {kit && <button type="button" onClick={async () => toast((await copyText(kit)) ? "Kit copiado. Cole no WhatsApp do anfitrião." : "Não deu para copiar.")}>Copiar kit do mês</button>}
+          <button type="button" onClick={() => rpc("gerar_codigos", () => "Códigos gerados")}>{a.periodicidade === "mensal" ? `Gerar códigos de ${nomeMes(hoje)}` : "Gerar os códigos"}</button>
+          <button type="button" onClick={() => rpc("codigo_extra", (c) => `Código extra: ${(c as Codigo).codigo} (${(c as Codigo).desconto}%)`)}>
+            + Código extra ({a.desconto_extra}%)
+          </button>
+          {kit && <button type="button" onClick={async () => toast((await copyText(kit)) ? "Kit copiado. Cole no WhatsApp do parceiro." : "Não deu para copiar.")}>Copiar kit</button>}
         </div>
-        {cods.length === 0 ? (
-          <p className="sub">Nenhum código ainda.</p>
-        ) : (
+        {cods.length === 0 ? <p className="sub">Nenhum código ainda. O parceiro precisa estar Ativo.</p> : (
           <div className="tbl-wrap">
             <table className="admin-table">
-              <thead><tr><th>Código</th><th>Mês</th><th>Desconto</th><th>Situação</th><th>Landing page</th><th>Convidado</th></tr></thead>
+              <thead><tr><th>Código</th><th>Validade</th><th>Desconto</th><th>Situação</th><th>Landing page</th><th>Convidado</th></tr></thead>
               <tbody>
                 {cods.map((c) => {
                   const conv = d.convidados.find((x) => x.codigo === c.codigo);
                   return (
                     <tr key={c.codigo}>
                       <td><span className="mono"><b>{c.codigo}</b></span> <button type="button" className="linkbtn" onClick={async () => toast((await copyText(c.codigo)) ? "Código copiado" : "Não deu para copiar.")}>Copiar</button></td>
-                      <td>{c.mes ? nomeMes(c.mes) : "único"}</td>
-                      <td>{c.desconto}%</td>
+                      <td>{c.mes ? `fim de ${nomeMes(c.mes)}` : "sem validade"}</td>
+                      <td>{c.desconto}%{c.extra ? " · extra" : ""}</td>
                       <td>{c.situacao}</td>
                       <td>
                         {c.stripe_criado_em ? "criado" : c.situacao === "expirado" ? "" : "pendente"}{" "}
-                        {c.situacao !== "expirado" && (
-                          <button type="button" className="linkbtn" onClick={() => marcarStripe(c, !c.stripe_criado_em)}>{c.stripe_criado_em ? "desmarcar" : "marcar criado"}</button>
+                        {admin && c.situacao !== "expirado" && (
+                          <button type="button" className="linkbtn" onClick={() => marcarLP(c, !c.stripe_criado_em)}>{c.stripe_criado_em ? "desmarcar" : "marcar criado"}</button>
                         )}
                         {c.stripe_erro && <div className="err">{c.stripe_erro}</div>}
                       </td>
@@ -348,7 +464,7 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
         )}
         {kit && (
           <details>
-            <summary className="linkbtn">Ver o kit do mês</summary>
+            <summary className="linkbtn">Ver o kit</summary>
             <div className="preview" dangerouslySetInnerHTML={{ __html: waHtml(kit) }} />
           </details>
         )}
@@ -363,10 +479,10 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
 
         {a.programa === "parceiro" && (
           <>
-            <h3>Comissões</h3>
-            {minhas.length === 0 ? <p className="sub">Nenhuma comissão.</p> : (
+            <h3>Retribuições</h3>
+            {minhas.length === 0 ? <p className="sub">Nenhuma ainda.</p> : (
               <ul className="hist">
-                {minhas.map((c) => <li key={c.id}>{d.convidados.find((x) => x.id === c.convidado_id)?.nome} · {reais(Number(c.valor))} · {c.status}</li>)}
+                {minhas.map((c) => <li key={c.id}>{d.convidados.find((x) => x.id === c.convidado_id)?.nome} · {c.tipo === "matricula" ? "1 matrícula da equipe" : reais(Number(c.valor))} · {c.status}</li>)}
               </ul>
             )}
           </>

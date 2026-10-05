@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { rotuloNaLP } from "./parceiros";
 
 // Cria cupons na landing page (lp-weevo) pela rota de integração só de criação, feita pelo Vinicius:
 // POST https://weevoedu.com/api/integracoes/cupons, com Authorization: Bearer COUPON_CREATE_API_TOKEN
@@ -17,14 +18,16 @@ export function fimDoMes(mes: string) {
   return `${a}-${String(m).padStart(2, "0")}-${String(ultimo).padStart(2, "0")}T23:59:59-03:00`;
 }
 
-export async function criarNaLP(c: { codigo: string; parceiro: string; desconto: number; maxUsos?: number; expiraEm?: string | null }): Promise<RespLP> {
+export async function criarNaLP(c: {
+  codigo: string; parceiro: string; desconto: number; tipo?: "percent" | "valor"; maxUsos?: number | null; expiraEm?: string | null;
+}): Promise<RespLP> {
   try {
     const r = await fetch(url(), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.CUPONS_API_TOKEN}` },
       body: JSON.stringify({
-        codigo: c.codigo, parceiro: c.parceiro.slice(0, 500), tipo: "percent", valor: c.desconto,
-        maxUsos: c.maxUsos ?? 1, expiraEm: c.expiraEm ?? null,
+        codigo: c.codigo, parceiro: c.parceiro.slice(0, 500), tipo: c.tipo ?? "percent", valor: c.desconto,
+        maxUsos: c.maxUsos === undefined ? 1 : c.maxUsos, expiraEm: c.expiraEm ?? null,
       }),
       signal: AbortSignal.timeout(20000),
     });
@@ -39,14 +42,14 @@ export async function criarNaLP(c: { codigo: string; parceiro: string; desconto:
   }
 }
 
-// Cria na landing page os códigos do CRM de Parceiros ainda pendentes.
+// Cria na landing page os pacotes dos anfitriões e as cortesias Weevo ainda pendentes.
 // Recebe um cliente com a chave secreta (as mudanças entram no histórico como "sistema").
 export async function sincronizarCodigos(admin: SupabaseClient) {
   const res = { ok: true, criados: 0, ja_existiam: 0, falhas: 0, motivo: "" };
   if (!lpConfigurada()) return { ...res, ok: false, motivo: "nao_configurado" };
 
   const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
-  const { data: pend } = await admin.from("codigos").select("codigo, desconto, anfitriao_id, situacao, mes")
+  const { data: pend } = await admin.from("codigos").select("codigo, desconto, anfitriao_id, situacao, mes, max_usos")
     .is("stripe_criado_em", null).in("situacao", ["livre", "enviado", "usado"]).order("codigo");
   const ids = [...new Set((pend || []).map((c) => c.anfitriao_id))];
   const { data: contatos } = ids.length ? await admin.from("contatos").select("id, nome, empresa").in("id", ids) : { data: [] };
@@ -55,7 +58,10 @@ export async function sincronizarCodigos(admin: SupabaseClient) {
   for (const c of pend || []) {
     // Código de mês que já acabou não vale mais a pena criar.
     if (c.mes && fimDoMes(c.mes).slice(0, 10) < hoje) continue;
-    const r = await criarNaLP({ codigo: c.codigo, parceiro: nome.get(c.anfitriao_id) || c.anfitriao_id, desconto: c.desconto, expiraEm: c.mes ? fimDoMes(c.mes) : null });
+    const r = await criarNaLP({
+      codigo: c.codigo, parceiro: rotuloNaLP("pacote", nome.get(c.anfitriao_id) || c.anfitriao_id), desconto: c.desconto,
+      maxUsos: c.max_usos ?? 1, expiraEm: c.mes ? fimDoMes(c.mes) : null,
+    });
     if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
     if (r.ok) {
       r.jaExistia ? res.ja_existiam++ : res.criados++;
@@ -63,6 +69,24 @@ export async function sincronizarCodigos(admin: SupabaseClient) {
     } else {
       res.falhas++;
       await admin.from("codigos").update({ stripe_erro: r.erro?.slice(0, 200) ?? "erro" }).eq("codigo", c.codigo);
+    }
+  }
+
+  const { data: avulsos } = await admin.from("cupons_avulsos").select("codigo, nome, empresa, tipo_desconto, valor, max_usos, expira_em")
+    .is("stripe_criado_em", null).order("criado_em");
+  for (const c of avulsos || []) {
+    if (c.expira_em && Date.parse(c.expira_em) < Date.now()) continue;
+    const r = await criarNaLP({
+      codigo: c.codigo, parceiro: rotuloNaLP("cortesia", c.empresa ? `${c.nome} (${c.empresa})` : c.nome),
+      desconto: Number(c.valor), tipo: c.tipo_desconto, maxUsos: c.max_usos, expiraEm: c.expira_em ? new Date(c.expira_em).toISOString().replace(".000Z", "+00:00") : null,
+    });
+    if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
+    if (r.ok) {
+      r.jaExistia ? res.ja_existiam++ : res.criados++;
+      await admin.from("cupons_avulsos").update({ stripe_criado_em: new Date().toISOString(), stripe_id: r.stripeId ?? null, stripe_erro: null }).eq("codigo", c.codigo);
+    } else {
+      res.falhas++;
+      await admin.from("cupons_avulsos").update({ stripe_erro: r.erro?.slice(0, 200) ?? "erro" }).eq("codigo", c.codigo);
     }
   }
   return res;

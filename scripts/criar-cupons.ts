@@ -9,6 +9,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { ETAPAS_INTERESSE } from "../src/lib/regras";
 import { criarNaLP, lpConfigurada } from "../src/lib/cupons-lp";
+import { rotuloNaLP } from "../src/lib/parceiros";
 
 const executar = process.argv.includes("--executar");
 const soUrgentes = process.argv.includes("--urgentes");
@@ -33,7 +34,7 @@ async function pendentes() {
 }
 
 async function criar(c: C): Promise<"criado" | "ja_existia" | string> {
-  const r = await criarNaLP({ codigo: c.cupom, parceiro: c.nome, desconto: 100 });
+  const r = await criarNaLP({ codigo: c.cupom, parceiro: rotuloNaLP("convite_parceiro", c.nome), desconto: 100 });
   if (r.motivo === "senha_invalida") throw new Error("A landing page recusou a senha (CUPONS_API_TOKEN). Nada mais foi tentado.");
   if (r.motivo === "lp_sem_senha") throw new Error("A landing page ainda não tem a senha de integração configurada (COUPON_CREATE_API_TOKEN no Railway).");
   if (r.ok) return r.jaExistia ? "ja_existia" : "criado";

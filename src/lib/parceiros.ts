@@ -25,6 +25,13 @@ export type Anfitriao = {
   responsavel: string;
   acordos: string;
   notas: string;
+  // Regra da parceria (editável por anfitrião)
+  periodicidade: "mensal" | "unica";
+  quantidade: number;
+  desconto: number;
+  desconto_extra: number;
+  usos_por_codigo: number;
+  motivo_parceria: string;
   criado_em?: string;
 };
 
@@ -40,6 +47,24 @@ export type Codigo = {
   stripe_criado_em: string | null;
   stripe_desativado_em: string | null;
   stripe_erro: string | null;
+  extra?: boolean;
+  max_usos?: number;
+};
+
+export type CupomAvulso = {
+  codigo: string;
+  nome: string;
+  empresa: string;
+  whatsapp: string;
+  tipo_desconto: "percent" | "valor";
+  valor: number;
+  max_usos: number | null;
+  expira_em: string | null;
+  codigo_livre: boolean;
+  motivo: string;
+  stripe_criado_em: string | null;
+  stripe_erro: string | null;
+  criado_em: string;
 };
 
 export type Convidado = {
@@ -79,6 +104,7 @@ export type Comissao = {
   valor: number;
   competencia: string;
   status: "prevista" | "aprovada" | "paga" | "cancelada";
+  tipo?: "dinheiro" | "matricula";
   aprovada_em: string | null;
   paga_em: string | null;
   observacao: string;
@@ -104,9 +130,22 @@ export const RETRIBUICOES = [
   { valor: "reconhecimento", rotulo: "Só reconhecimento" },
 ];
 export const PROGRAMAS = [
-  { valor: "parceiro", rotulo: "Parceiro (5 cortesias por mês)" },
-  { valor: "cliente", rotulo: "Cliente que indica (3 presentes de 50%)" },
+  { valor: "parceiro", rotulo: "Parceiro: cortesias por mês para os clientes dele" },
+  { valor: "cliente", rotulo: "Cliente que indica: presenteia outros clientes com desconto" },
 ];
+
+type CfgRegra = { cortesias_parceiro?: number; desconto_parceiro?: number; presentes_cliente?: number; desconto_cliente?: number; desconto_extra_parceiro?: number } | null;
+
+// Regra padrão de cada programa (os valores vêm dos parâmetros da Administração quando existem).
+export function regraPadrao(programa: Programa, cfg?: CfgRegra) {
+  return programa === "parceiro"
+    ? { periodicidade: "mensal" as const, quantidade: cfg?.cortesias_parceiro ?? 5, desconto: cfg?.desconto_parceiro ?? 100, desconto_extra: cfg?.desconto_extra_parceiro ?? 50, usos_por_codigo: 1 }
+    : { periodicidade: "unica" as const, quantidade: cfg?.presentes_cliente ?? 3, desconto: cfg?.desconto_cliente ?? 50, desconto_extra: cfg?.desconto_cliente ?? 50, usos_por_codigo: 1 };
+}
+
+export const descRegra = (a: Pick<Anfitriao, "periodicidade" | "quantidade" | "desconto" | "desconto_extra" | "programa">) =>
+  `${a.quantidade} ${a.periodicidade === "mensal" ? "por mês" : "no total"} com ${a.desconto}%` +
+  (a.programa === "parceiro" ? `; passou disso, ${a.desconto_extra}%` : "");
 export const ICP = [
   { campo: "icp_relacao", rotulo: "Relação recorrente: fala com o dono todo mês" },
   { campo: "icp_carteira", rotulo: "Carteira ativa: 20+ donos de PME" },
@@ -329,12 +368,12 @@ const NOME_EVENTO = "Gestão com IA: sua empresa menos dependente de você";
 
 export function kitDoMes(nome: string, a: Anfitriao, cods: Codigo[], ed: Edicao | null, hoje = hojeSP()) {
   const quando = ed ? `dia ${dataBR(ed.data)}, às ${ed.horario}, em Natal` : "na próxima turma, em Natal";
-  const lista = cods.map((c, i) => `${i + 1}. *${c.codigo}*`).join("\n");
+  const lista = cods.map((c, i) => `${i + 1}. *${c.codigo}*${c.desconto < 100 ? ` (${c.desconto}% de desconto)` : ""}`).join("\n");
   if (a.programa === "cliente") {
     return [
       `Oi, ${firstName(nome)}! Obrigado pela indicação.`,
       "",
-      `Como agradecimento, você ganhou ${cods.length} presentes para dar a amigos ou parceiros: 50% de desconto no workshop da Weevo "${NOME_EVENTO}", ${quando}.`,
+      `Como agradecimento, você pode presentear ${cods.length} cliente(s) ou conhecido(s) donos de empresa com ${a.desconto}% de desconto no workshop da Weevo "${NOME_EVENTO}", ${quando}.`,
       "",
       `*Códigos (cada um vale para uma pessoa):*`,
       lista,
@@ -350,23 +389,25 @@ export function kitDoMes(nome: string, a: Anfitriao, cods: Codigo[], ed: Edicao 
     `*Códigos (um por cliente):*`,
     lista,
     "",
+    `Se precisar de mais, me avisa: além desses, consigo códigos com ${a.desconto_extra}% de desconto.`,
+    "",
     "Mande a mensagem abaixo para cada cliente, trocando só o motivo. A gente cuida do resto: confirmação, lembretes e o relatório depois do workshop.",
     "",
-    mensagemAoCliente(ed, "[código]"),
+    mensagemAoCliente(ed, "[código]", cods.length),
   ].join("\n");
 }
 
 // Toque 1: mensagem que o anfitrião manda ao cliente dele.
-export function mensagemAoCliente(ed: Edicao | null, codigo: string) {
+export function mensagemAoCliente(ed: Edicao | null, codigo: string, total = 5) {
   const dia = ed ? `dia ${dataBR(ed.data)}` : "[data]";
   return [
-    "[Nome], separei pra você um dos 5 convites que eu tenho este mês.",
+    `[Nome], separei pra você um dos ${total} convites que eu tenho este mês.`,
     "",
     `É o workshop "${NOME_EVENTO}", da Weevo. São 4 horas, ${dia}, aqui em Natal, só com donos de empresa. O ingresso é R$ 797 e é presente meu.`,
     "",
     "Lembrei de você porque [motivo].",
     "",
-    "É importante você ir: são só 5 convites e eu escolhi você. Se não puder, me avisa até [dia e hora] que eu passo para outro cliente.",
+    `É importante você ir: são só ${total} convites e eu escolhi você. Se não puder, me avisa até [dia e hora] que eu passo para outro cliente.`,
     "",
     `Sua inscrição: weevoedu.com, com o código *${codigo}*.`,
   ].join("\n");
@@ -427,3 +468,57 @@ export function toqueConvidado(tipo: "d5" | "d3" | "d2" | "d0" | "ausente", c: C
       return `${n}, sentimos sua falta hoje. Quer que eu te encaixe na próxima turma?`;
   }
 }
+
+// ---------- catálogo único de cupons (aba Cupons) ----------
+
+export type TipoCupom = "convite_parceiro" | "pacote" | "cortesia";
+export const TIPOS_CUPOM: { valor: TipoCupom; rotulo: string; explica: string; padrao: string }[] = [
+  { valor: "convite_parceiro", rotulo: "Convite ao parceiro", explica: "Cortesia para um potencial parceiro conhecer o workshop", padrao: "Convidado_Nome_Sobrenome" },
+  { valor: "pacote", rotulo: "Pacote do anfitrião", explica: "Códigos que o parceiro (ou o cliente que indica) dá aos clientes dele", padrao: "Convidados_Empresa_01" },
+  { valor: "cortesia", rotulo: "Cortesia Weevo", explica: "Cupom que a Weevo dá direto a um cliente final, sem parceiro no meio", padrao: "Cortesia_Nome_Sobrenome" },
+];
+
+export type LinhaCupom = {
+  codigo: string;
+  tipo: TipoCupom;
+  paraQuem: string;
+  desconto: string;
+  usos: string;
+  validade: string;
+  lp: "criado" | "pendente" | "erro" | "expirado";
+  situacao: string;
+  ref: string;
+};
+
+type ContatoCupom = { id: string; nome: string; empresa: string; cupom: string | null; cupom_criado_em?: string | null; removido_em?: string | null; status: string };
+
+export function catalogoCupons(contatos: ContatoCupom[], codigos: Codigo[], avulsos: CupomAvulso[], nomeDe: (id: string) => string): LinhaCupom[] {
+  const linhas: LinhaCupom[] = [];
+  for (const c of contatos) {
+    if (!c.cupom || c.removido_em) continue;
+    linhas.push({
+      codigo: c.cupom, tipo: "convite_parceiro", paraQuem: c.nome + (c.empresa ? ` (${c.empresa})` : ""), desconto: "100%", usos: "1",
+      validade: "sem validade", lp: c.cupom_criado_em ? "criado" : "pendente", situacao: c.status, ref: c.id,
+    });
+  }
+  for (const c of codigos) {
+    linhas.push({
+      codigo: c.codigo, tipo: "pacote", paraQuem: `Anfitrião: ${nomeDe(c.anfitriao_id)}`, desconto: `${c.desconto}%${c.extra ? " (extra)" : ""}`,
+      usos: String(c.max_usos ?? 1), validade: c.mes ? `até o fim de ${nomeMes(c.mes)}` : "sem validade",
+      lp: c.situacao === "expirado" ? "expirado" : c.stripe_criado_em ? "criado" : c.stripe_erro ? "erro" : "pendente", situacao: c.situacao, ref: c.anfitriao_id,
+    });
+  }
+  for (const c of avulsos) {
+    linhas.push({
+      codigo: c.codigo, tipo: "cortesia", paraQuem: c.nome + (c.empresa ? ` (${c.empresa})` : ""),
+      desconto: c.tipo_desconto === "percent" ? `${c.valor}%` : `R$ ${c.valor}`, usos: c.max_usos == null ? "ilimitado" : String(c.max_usos),
+      validade: c.expira_em ? `até ${dataBR(c.expira_em.slice(0, 10))}/${c.expira_em.slice(2, 4)}` : "sem validade",
+      lp: c.stripe_criado_em ? "criado" : c.stripe_erro ? "erro" : "pendente", situacao: c.codigo_livre ? "código livre" : "padrão", ref: c.codigo,
+    });
+  }
+  return linhas;
+}
+
+// Nome que aparece no campo "Parceiro" da página de cupons do weevoedu.com, com o tipo na frente.
+export const rotuloNaLP = (tipo: TipoCupom, nome: string) =>
+  `${TIPOS_CUPOM.find((t) => t.valor === tipo)?.rotulo} · ${nome}`.slice(0, 500);

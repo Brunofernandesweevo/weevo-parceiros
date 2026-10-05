@@ -237,3 +237,20 @@ fieldset.icp input{width:auto}
 .kb-meta{font-size:11.5px;color:var(--muted)}
 .kb-vazio{text-align:center;padding:8px 0}
 @media (max-width:520px){.kb-col{flex-basis:85vw}}
+/* Cadastro em passos e criação de cupom */
+.passos{display:flex;gap:6px;list-style:none;padding:0;margin:0;font-size:13px;flex-wrap:wrap}
+.passos li{padding:4px 10px;border-radius:999px;background:var(--sunk);color:var(--muted);border:1px solid var(--line)}
+.passos li.atual{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.passos li.feito{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-bg)}
+.tipos-cupom{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.tipo-card{display:grid;gap:6px;text-align:left;align-content:start;white-space:normal;padding:12px;min-height:110px}
+.tipo-card span{font-weight:400;font-size:13px;color:var(--muted)}
+.tipo-card:hover{border-color:var(--accent)}
+button.stat{cursor:pointer;font-weight:400}
+button.stat.ativa{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chip.tipo-convite_parceiro{background:var(--gold-bg);color:var(--gold)}
+.chip.tipo-pacote{background:var(--info-bg);color:var(--info)}
+.chip.tipo-cortesia{background:var(--ok-bg);color:var(--ok)}
+.chip.lp-criado{background:var(--ok-bg);color:var(--ok)}
+.chip.lp-pendente{background:var(--warn-bg);color:var(--warn)}
+.chip.lp-erro{background:var(--bad-bg);color:var(--bad)}

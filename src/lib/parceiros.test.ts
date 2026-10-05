@@ -7,7 +7,8 @@ import {
 const anf = (p: Partial<Anfitriao>): Anfitriao => ({
   contato_id: "a1", programa: "parceiro", situacao: "ativo", base_codigo: "Scopo", motivacao: null, retribuicao: "comissao",
   onda: "1", icp_relacao: true, icp_carteira: true, icp_ganha_ia: true, icp_nao_vende_ia: true, icp_viu_workshop: false,
-  treino_em: "2026-09-28", nomes_treino: "", responsavel: "", acordos: "", notas: "", ...p,
+  treino_em: "2026-09-28", nomes_treino: "", responsavel: "", acordos: "", notas: "",
+  periodicidade: "mensal", quantidade: 5, desconto: 100, desconto_extra: 50, usos_por_codigo: 1, motivo_parceria: "", ...p,
 });
 const conv = (p: Partial<Convidado>): Convidado => ({
   id: Math.random().toString(36), anfitriao_id: "a1", codigo: null, edicao_id: 1, nome: "Fulano Silva", whatsapp: "", email: "",
@@ -106,6 +107,28 @@ describe("pendências", () => {
   });
 });
 
+describe("regra e catálogo", () => {
+  it("regra padrão de cada programa", async () => {
+    const { regraPadrao, descRegra } = await import("./parceiros");
+    expect(regraPadrao("parceiro")).toMatchObject({ periodicidade: "mensal", quantidade: 5, desconto: 100, desconto_extra: 50 });
+    expect(regraPadrao("cliente")).toMatchObject({ periodicidade: "unica", quantidade: 3, desconto: 50 });
+    expect(descRegra({ ...anf({}) })).toBe("5 por mês com 100%; passou disso, 50%");
+  });
+  it("catálogo junta os 3 tipos e mostra a situação na landing page", async () => {
+    const { catalogoCupons, rotuloNaLP } = await import("./parceiros");
+    const l = catalogoCupons(
+      [{ id: "c1", nome: "Ana", empresa: "", cupom: "Convidado_Ana", cupom_criado_em: null, status: "A contatar" }, { id: "c2", nome: "Sem", empresa: "", cupom: null, status: "A contatar" }],
+      [cod({ stripe_criado_em: "x" }), cod({ codigo: "Convidados_Scopo_06", situacao: "expirado", extra: true, desconto: 50 })],
+      [{ codigo: "Cortesia_Joao", nome: "João", empresa: "", whatsapp: "", tipo_desconto: "valor", valor: 300, max_usos: null, expira_em: null, codigo_livre: false, motivo: "", stripe_criado_em: null, stripe_erro: "x", criado_em: "" }],
+      () => "Scopo",
+    );
+    expect(l.map((x) => [x.tipo, x.lp])).toEqual([["convite_parceiro", "pendente"], ["pacote", "criado"], ["pacote", "expirado"], ["cortesia", "erro"]]);
+    expect(l[2].desconto).toBe("50% (extra)");
+    expect(l[3].desconto).toBe("R$ 300");
+    expect(rotuloNaLP("cortesia", "João")).toBe("Cortesia Weevo · João");
+  });
+});
+
 describe("textos prontos", () => {
   const regras = (t: string) => {
     expect(t).not.toMatch(/—/);
@@ -118,10 +141,12 @@ describe("textos prontos", () => {
     expect(t).toContain("1. *Convidados_Scopo_01*");
     expect(t).toContain("dia 07/10");
     expect(t).toContain("Lembrei de você porque [motivo].");
+    expect(t).toContain("consigo códigos com 50% de desconto");
+    expect(t).toContain("um dos 2 convites");
     regras(t);
   });
   it("kit do cliente fala em 50% e não pede indicação", () => {
-    const t = kitDoMes("Ana Lima", anf({ programa: "cliente" }), [cod({ codigo: "Amigos_Ana_01", desconto: 50 })], ed({}), "2026-10-02");
+    const t = kitDoMes("Ana Lima", anf({ programa: "cliente", desconto: 50, periodicidade: "unica", quantidade: 3 }), [cod({ codigo: "Convidados_Ana_01", desconto: 50 })], ed({}), "2026-10-02");
     expect(t).toContain("50% de desconto");
     expect(t).not.toMatch(/indique|indicar/i);
     regras(t);

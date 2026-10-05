@@ -3,13 +3,22 @@
 Para quem opera o canal de anfitriões (perfil **Operação**). Endereço: `https://weevo-parceiros.vercel.app/parceiros`.
 Base: Manual Anfitriões v4 (`docs/playbook/`). Quem aprova comissão é o admin (Raí).
 
-## Os dois programas
+## Os programas e os tipos de cupom
 
-| Programa | Quem | O que recebe | Código |
+| Programa | Quem | Regra padrão (editável por parceiro) | Código |
 |---|---|---|---|
-| Parceiro | Profissional que atende donos de empresa (contador, advogado, agência...) | 5 cortesias por mês, 100% de desconto, uso único | `Convidados_Empresa_01` a `_05`; no mês seguinte `_06` a `_10` (nunca se repete) |
-| Cliente que indica | Cliente que indicou outro cliente | 3 presentes de 50%, uma vez só | `Amigos_Nome_01` a `_03` |
+| Parceiro | Profissional que atende donos de empresa (contador, advogado, agência...) | Até 5 cortesias de 100% por mês, 1 uso cada. Passou disso: códigos extras de 50% | `Convidados_Empresa_01`, `_02`... (a numeração nunca se repete entre meses) |
+| Cliente que indica | Cliente que presenteia outros clientes | 3 presentes de 50%, uma vez só | `Convidados_Nome_01`... |
 
+Nunca use "Amigos" em código. É sempre "convidado de fulano".
+
+| Tipo de cupom (aba Cupons) | Para quem | Código | Desconto |
+|---|---|---|---|
+| Convite ao parceiro | Potencial parceiro conhecer o workshop | `Convidado_Nome_Sobrenome` | 100%, 1 uso |
+| Pacote do anfitrião | Clientes do parceiro (ou do cliente que indica) | `Convidados_Empresa_NN` | Pela regra do parceiro |
+| Cortesia Weevo | Cliente final, sem parceiro no meio | `Cortesia_Nome_Sobrenome` | 100%, 50% ou livre (em % ou R$) |
+
+O código é sempre gerado no padrão a partir do nome. Código livre só o admin cria, e precisa de motivo.
 Códigos do mês valem até o último dia do mês. Os livres expiram na virada; os usados ficam no histórico.
 
 ## Rotina
@@ -18,19 +27,20 @@ Códigos do mês valem até o último dia do mês. Os livres expiram na virada; 
 códigos do mês, lembrete único do dia 3, conferir cargo, toques da régua, lista D-2, check-in, relatório D+1,
 closer em 48h e comissões. Clique em "Abrir" para ir direto à aba certa.
 
-**1º dia útil do mês (automático às 7h):** o sistema gera os 5 códigos de cada parceiro ativo e cria na landing page.
-Você só copia o **kit do mês** na ficha de cada anfitrião (aba Anfitriões > clique no nome > "Copiar kit do mês")
+**1º dia útil do mês (automático às 7h):** o sistema gera o pacote de cada parceiro ativo, pela regra dele, e cria na landing page.
+Você só copia o **kit do mês** na ficha de cada anfitrião (aba Parceiros > clique no nome > "Copiar kit")
 e manda para ele no WhatsApp.
 
 **Dia 3:** para quem ainda não usou nenhum convite, um lembrete só. Nunca mais que um (5 é teto, não meta).
 
 ## Passo a passo
 
-1. **Novo anfitrião** (aba Anfitriões > "+ Novo anfitrião"): busque o contato, escolha o programa e o código base.
-   Ele nasce como Candidato.
-2. **Ficha:** preencha motivação, retribuição (20% / repasse / reconhecimento), onda, responsável, data do treino
-   e os 5 nomes do treino. Marque os 5 critérios do ICP. Só então mude a situação para **Ativo**.
-3. **Gerar códigos:** botão na ficha (ou "Gerar códigos do mês" para todos). Depois "Enviar códigos para a landing page".
+1. **Novo parceiro** (aba Parceiros > "+ Novo parceiro"), em 3 passos: **quem é** (da base ou cadastro novo),
+   **por que é parceiro** (motivo, ICP, motivação) e **regra da parceria** (quantidade, desconto, frequência,
+   desconto extra). Ele nasce como Candidato.
+2. **Ficha:** complete retribuição (comissão 20%, matrícula da equipe ou reconhecimento), onda, responsável e data
+   do treino. Com os 5 critérios do ICP marcados, mude a situação para **Ativo**.
+3. **Gerar códigos:** botão na ficha (ou "Gerar códigos do mês" para todos). Depois, na aba Cupons, "Enviar pacotes e cortesias pendentes para a landing page" (a rotina das 7h também envia).
 4. **Convidados:** quando o cliente do anfitrião se inscreve na landing page com o código, ele aparece sozinho na aba
    Convidados como "Inscrito". Se precisar, cadastre à mão em "+ Novo convidado".
 5. **Régua** (aba Convidados): os botões D-5, D-3, D-2, D-1, D0 e Closer marcam o toque como feito. "OK" = respondeu
@@ -40,7 +50,7 @@ e manda para ele no WhatsApp.
 7. **Edição** (aba Edições): no D-2, copie a **lista D-2** de cada anfitrião e marque como enviada (até 12h).
    No dia, faça o **check-in** (Presente / Ausente). No D+1, copie o **relatório** e marque como enviado.
 8. **Venda da imersão:** entra pelo agente de auditoria ou à mão (etapa "Comprou a imersão", data e valor).
-   A comissão nasce sozinha, como Prevista. O admin aprova e, no dia 10, marca como paga.
+   A retribuição (comissão ou matrícula da equipe) nasce sozinha, como Prevista. O admin aprova e marca como paga ou entregue.
 9. **Desistiu:** marque a etapa "Desistiu". O código volta livre para o anfitrião usar com outro cliente.
 
 ## Regras que não podem ser quebradas
