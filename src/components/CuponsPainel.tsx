@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { TIPOS_CUPOM, catalogoCupons, descRegra, type Anfitriao, type Codigo, type CupomAvulso, type TipoCupom } from "@/lib/parceiros";
 import { genCupom, type Contato } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
+import { origemDoCodigo, resumoPorQuem, type UsoCupom } from "@/lib/usos-cupom";
 
 // Painel de cupons da página de convites. Cada pessoa vê os cupons da própria carteira e as cortesias que criou;
 // Admin e Operação veem tudo e também geram pacotes de anfitrião.
@@ -24,6 +25,11 @@ const MOTIVOS: Record<string, string> = {
   senha_invalida: "A landing page recusou a senha de integração. O cupom ficou salvo como pendente.",
 };
 
+const resumoLeads = (res: { usos?: number; convidados?: number; contatos?: number }, verbo: string) =>
+  `${res.usos ?? 0} usos de cupom ${verbo}` +
+  (res.convidados ? ` · ${res.convidados} convidado(s) de parceiros no funil` : "") +
+  (res.contatos ? ` · ${res.contatos} contato(s) da base avançaram no funil` : "");
+
 function erroAmigavel(e: unknown) {
   const m = String((e as { message?: string })?.message || e || "");
   if (/fora_da_carteira|row-level security|permission/i.test(m)) return "Esse contato não está na sua carteira.";
@@ -42,22 +48,33 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
   const [fLp, setFLp] = useState("");
   const [mostrar, setMostrar] = useState(100);
   const [criando, setCriando] = useState(false);
+  const [usos, setUsos] = useState<UsoCupom[]>([]);
+  const [verUsos, setVerUsos] = useState(false);
+  const [importando, setImportando] = useState(false);
 
   const carregar = useCallback(async () => {
-    const [a, c, v] = await Promise.all([
+    const [a, c, v, u] = await Promise.all([
       veTudo ? sb.from("anfitrioes").select("*") : Promise.resolve({ data: [] }),
       veTudo ? sb.from("codigos").select("*").order("numero") : Promise.resolve({ data: [] }),
       sb.from("cupons_avulsos").select("*").order("criado_em", { ascending: false }),
+      sb.from("usos_cupom").select("*").order("usado_em", { ascending: false }),
     ]);
     setAnfitrioes((a.data as Anfitriao[]) || []);
     setCodigos((c.data as Codigo[]) || []);
     setAvulsos((v.data as CupomAvulso[]) || []);
+    setUsos((u.data as UsoCupom[]) || []);
   }, [sb, veTudo]);
   useEffect(() => { carregar(); }, [carregar]);
 
   const porId = useMemo(() => new Map(contatos.map((c) => [c.id, c])), [contatos]);
   const nomeDe = useCallback((id: string) => { const c = porId.get(id); return c ? c.nome + (c.empresa ? ` (${c.empresa})` : "") : id; }, [porId]);
   const todos = useMemo(() => catalogoCupons(contatos, codigos, avulsos, nomeDe), [contatos, codigos, avulsos, nomeDe]);
+  const usosPorCodigo = useMemo(() => {
+    const m = new Map<string, UsoCupom[]>();
+    for (const u of usos) m.set(u.codigo.toLowerCase(), [...(m.get(u.codigo.toLowerCase()) || []), u]);
+    return m;
+  }, [usos]);
+  const resumo = useMemo(() => resumoPorQuem(usos, origemDoCodigo(contatos, codigos, avulsos, nomeDe)), [usos, contatos, codigos, avulsos, nomeDe]);
   const tipos = TIPOS_CUPOM.filter((t) => veTudo || t.valor !== "pacote");
   const linhas = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -89,6 +106,32 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
     const res = r ? await r.json().catch(() => ({})) : {};
     await carregar();
     toast(res.ok ? `Landing page: ${res.criados ?? 0} criados, ${res.ja_existiam ?? 0} já existiam, ${res.falhas ?? 0} falhas` : MOTIVOS[res.motivo] || "Não consegui falar com a landing page.");
+  }
+
+  async function atualizarUsos() {
+    setImportando(true);
+    const r = await fetch("/api/cupons/atualizar-usos", { method: "POST" }).catch(() => null);
+    const res = r ? await r.json().catch(() => ({})) : {};
+    setImportando(false);
+    if (!res.ok) return toast(res.motivo === "nao_configurado" ? "A busca automática no weevoedu.com ainda não foi configurada. Use a importação do CSV por enquanto."
+      : res.motivo === "senha_invalida" ? "O weevoedu.com recusou a senha da busca de leads."
+      : res.motivo === "lp_sem_senha" ? "O weevoedu.com ainda não tem a senha da busca de leads."
+      : "Não consegui falar com o weevoedu.com agora. Tente de novo.");
+    await Promise.all([carregar(), aoMudarContatos()]);
+    setVerUsos(true);
+    toast(resumoLeads(res, "atualizados"));
+  }
+
+  async function importarLeads(arquivo: File | undefined) {
+    if (!arquivo) return;
+    setImportando(true);
+    const r = await fetch("/api/cupons/importar-leads", { method: "POST", headers: { "Content-Type": "text/csv" }, body: await arquivo.text() }).catch(() => null);
+    const res = r ? await r.json().catch(() => ({})) : {};
+    setImportando(false);
+    if (!res.ok) return toast(res.motivo === "sem_coluna_cupom" ? "Esse arquivo não tem a coluna \"cupom\". Baixe de novo no admin/dash." : "Não consegui importar. Tente de novo.");
+    await Promise.all([carregar(), aoMudarContatos()]);
+    setVerUsos(true);
+    toast(resumoLeads(res, "importados"));
   }
 
   function exportar() {
@@ -124,11 +167,40 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
           <button type="button" className="primary" onClick={() => setCriando(true)}>+ Criar cupom</button>
           <button type="button" onClick={exportar}>Baixar CSV</button>
           {veTudo && <button type="button" onClick={enviarPacotes}>Enviar pacotes e cortesias pendentes</button>}
+          <button type="button" className={verUsos ? "primary" : ""} onClick={() => setVerUsos(!verUsos)}>Convites usados ({usos.length})</button>
+          {veTudo && <button type="button" disabled={importando} onClick={atualizarUsos} title="Busca agora no weevoedu.com quem usou cada cupom. Acontece sozinho todo dia às 7h.">{importando ? "Atualizando..." : "Atualizar convites usados"}</button>}
+          {veTudo && (
+            <label className="btn" title="Reserva: CSV baixado no admin/dash do weevoedu.com (precisa da coluna cupom)">
+              {importando ? "Importando..." : "Importar CSV"}
+              <input type="file" accept=".csv,text/csv" hidden disabled={importando} onChange={(e) => { importarLeads(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          )}
         </div>
+
+        {verUsos && (
+          <div className="tbl-wrap">
+            <p className="sub">Quem se inscreveu no weevoedu.com usando cupom, agrupado por quem convidou. Convite ao parceiro conta para o ponto de contato; pacote, para o anfitrião.</p>
+            {resumo.length === 0 ? <p className="sub">Nenhum uso registrado ainda.{veTudo ? " Use \"Atualizar convites usados\"." : ""}</p> : (
+              <table className="admin-table">
+                <thead><tr><th>Quem convidou</th><th>Tipo</th><th>Convites usados</th><th>Códigos</th></tr></thead>
+                <tbody>
+                  {resumo.map((l) => (
+                    <tr key={l.tipo + l.quem}>
+                      <td><b>{l.quem}</b></td>
+                      <td>{l.tipo === "fora" ? <span className="chip">fora do sistema</span> : <span className={`chip tipo-${l.tipo}`}>{TIPOS_CUPOM.find((t) => t.valor === l.tipo)?.rotulo}</span>}</td>
+                      <td>{l.usos}</td>
+                      <td className="sub mono">{l.codigos.join(", ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
 
         <div className="tbl-wrap">
           <table className="admin-table">
-            <thead><tr><th>Código</th><th>Tipo</th><th>Para quem</th><th>Desconto</th><th>Usos</th><th>Validade</th><th>Landing page</th></tr></thead>
+            <thead><tr><th>Código</th><th>Tipo</th><th>Para quem</th><th>Desconto</th><th>Usos</th><th>Usado por</th><th>Validade</th><th>Landing page</th></tr></thead>
             <tbody>
               {linhas.slice(0, mostrar).map((l) => (
                 <tr key={l.tipo + l.codigo}>
@@ -137,6 +209,9 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
                   <td>{l.paraQuem}<div className="sub">{l.situacao}</div></td>
                   <td>{l.desconto}</td>
                   <td>{l.usos}</td>
+                  <td>{(usosPorCodigo.get(l.codigo.toLowerCase()) || []).map((u) => (
+                    <div key={u.chave}>{u.nome || u.email}<span className="sub"> · {u.usado_em ? new Date(u.usado_em).toLocaleDateString("pt-BR") : ""}{u.valor_pago ? ` · R$ ${u.valor_pago}` : ""}</span></div>
+                  ))}</td>
                   <td className="sub">{l.validade}</td>
                   <td>
                     <span className={`chip lp-${l.lp}`}>{l.lp}</span>{" "}

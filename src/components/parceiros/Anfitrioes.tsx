@@ -11,6 +11,19 @@ import { erroAmigavel, type Ctx } from "./Crm";
 
 const rotulo = (lista: { valor: string; rotulo: string }[], v: string | null) => lista.find((x) => x.valor === v)?.rotulo || "";
 
+// Cadastra na landing page, na hora, os códigos que acabaram de ser gerados (sem esperar a rotina das 7h).
+// Devolve o texto para o aviso. Se falhar, os códigos ficam pendentes e a rotina diária tenta de novo.
+async function enviarParaLP() {
+  const r = await fetch("/api/parceiros/stripe", { method: "POST" }).catch(() => null);
+  const res = r ? await r.json().catch(() => ({})) : {};
+  if (res.ok) return res.falhas ? `${res.falhas} código(s) com erro na landing page` : "cadastrados na landing page";
+  return {
+    nao_configurado: "a ligação com a landing page ainda não foi configurada",
+    lp_sem_senha: "a landing page ainda não tem a senha de integração",
+    senha_invalida: "a landing page recusou a senha de integração",
+  }[res.motivo as string] || "não consegui enviar para a landing page agora (a rotina das 7h tenta de novo)";
+}
+
 export default function Anfitrioes(ctx: Ctx) {
   const { d, sb, recarregar, toast, nomeDe } = ctx;
   const hoje = hojeSP();
@@ -42,10 +55,11 @@ export default function Anfitrioes(ctx: Ctx) {
   async function gerarTodos() {
     setOcupado(true);
     const { data, error } = await sb.rpc("gerar_codigos_do_mes");
+    if (error) { setOcupado(false); return toast(erroAmigavel(error)); }
+    const lp = await enviarParaLP();
     setOcupado(false);
-    if (error) return toast(erroAmigavel(error));
     await recarregar();
-    toast(`Códigos de ${nomeMes(hoje)} conferidos para ${data} parceiro(s) ativo(s)`);
+    toast(`Códigos de ${nomeMes(hoje)} conferidos para ${data} parceiro(s) ativo(s) · ${lp}`);
   }
 
   function exportar() {
@@ -341,8 +355,9 @@ function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: C
   async function rpc(nome: "gerar_codigos" | "codigo_extra", aviso: (data: unknown) => string) {
     const { data, error } = await sb.rpc(nome, { p_anfitriao: a.contato_id });
     if (error) return toast(erroAmigavel(error));
+    const lp = await enviarParaLP();
     await recarregar();
-    toast(aviso(data));
+    toast(`${aviso(data)} · ${lp}`);
   }
 
   async function marcarLP(c: Codigo, criado: boolean) {

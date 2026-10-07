@@ -59,6 +59,13 @@ Página `/parceiros`, só para Admin e Operação (marcado na Administração). 
   1 matrícula da equipe do parceiro. Só o admin aprova e marca como paga/entregue.
 - **Painel**: 8 metas do Manual com farol, gatilho de comparecimento, pendências do dia (ROPs) e ranking por presentes.
 - Tudo o que muda nas tabelas do CRM entra no histórico (tabela `eventos`, tipos `crm_*`).
+- **Convites usados** (botão na tela de Cupons): quem se inscreveu no weevoedu.com com cada código, agrupado por quem
+  convidou (convite ao parceiro conta para o ponto de contato; pacote, para o anfitrião; códigos criados fora do
+  sistema aparecem à parte). Chega sozinho de dois jeitos: o aviso da landing page (`POST /api/integracao/lp`, que
+  grava qualquer código) e a busca diária às 7h em `weevoedu.com/api/integracoes/leads` (também no botão "Atualizar
+  convites usados", Admin e Operação; contrato em `docs/integracao-leads-weevoedu.md`, senha `LEADS_API_TOKEN`).
+  Reserva: importar o CSV de leads do `weevoedu.com/admin/dash` (botão "Importar CSV"). Repetir não duplica.
+  Tabela `usos_cupom` (migração `0010`).
 
 ### Integrações
 
@@ -68,6 +75,7 @@ Página `/parceiros`, só para Admin e Operação (marcado na Administração). 
 | `POST /api/integracao/venda` | agente de auditoria (CRM Weevo Conversas) | `AUDITORIA_TOKEN` |
 | `GET /api/integracao/convidados` | agente de auditoria | `AUDITORIA_TOKEN` |
 | `GET /api/cron/diario` | Vercel Cron, todo dia 7h (Brasília) | `CRON_SECRET` |
+| `GET weevoedu.com/api/integracoes/leads` | o CRM chama (rotina diária e botão) | `LEADS_API_TOKEN` |
 
 Exemplo de venda: `curl -X POST https://SITE/api/integracao/venda -H "Authorization: Bearer $AUDITORIA_TOKEN"
 -H "Content-Type: application/json" -d '{"whatsapp":"84999999999","valor":3997,"data":"2026-10-20"}'`.
