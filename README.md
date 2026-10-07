@@ -63,7 +63,7 @@ Página `/parceiros`, só para Admin e Operação (marcado na Administração). 
   convidou (convite ao parceiro conta para o ponto de contato; pacote, para o anfitrião; códigos criados fora do
   sistema aparecem à parte). Chega sozinho de dois jeitos: o aviso da landing page (`POST /api/integracao/lp`, que
   grava qualquer código) e a busca a cada 5 minutos em `weevoedu.com/api/integracoes/leads` (também no botão "Atualizar
-  convites usados", Admin e Operação; contrato em `docs/integracao-leads-weevoedu.md`, senha `LEADS_API_TOKEN`).
+  convites usados", Admin e Operação; contrato em `docs/integracao-weevoedu.md`, senha `LEADS_API_TOKEN`).
   Reserva: importar o CSV de leads do `weevoedu.com/admin/dash` (botão "Importar CSV"). Repetir não duplica.
   Tabela `usos_cupom` (migração `0010`).
 
