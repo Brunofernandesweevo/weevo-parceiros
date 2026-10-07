@@ -62,7 +62,7 @@ Página `/parceiros`, só para Admin e Operação (marcado na Administração). 
 - **Convites usados** (botão na tela de Cupons): quem se inscreveu no weevoedu.com com cada código, agrupado por quem
   convidou (convite ao parceiro conta para o ponto de contato; pacote, para o anfitrião; códigos criados fora do
   sistema aparecem à parte). Chega sozinho de dois jeitos: o aviso da landing page (`POST /api/integracao/lp`, que
-  grava qualquer código) e a busca diária às 7h em `weevoedu.com/api/integracoes/leads` (também no botão "Atualizar
+  grava qualquer código) e a busca a cada 5 minutos em `weevoedu.com/api/integracoes/leads` (também no botão "Atualizar
   convites usados", Admin e Operação; contrato em `docs/integracao-leads-weevoedu.md`, senha `LEADS_API_TOKEN`).
   Reserva: importar o CSV de leads do `weevoedu.com/admin/dash` (botão "Importar CSV"). Repetir não duplica.
   Tabela `usos_cupom` (migração `0010`).
@@ -74,7 +74,8 @@ Página `/parceiros`, só para Admin e Operação (marcado na Administração). 
 | `POST /api/integracao/lp` | lp-weevo, ao confirmar inscrição com código | `LP_WEBHOOK_TOKEN` |
 | `POST /api/integracao/venda` | agente de auditoria (CRM Weevo Conversas) | `AUDITORIA_TOKEN` |
 | `GET /api/integracao/convidados` | agente de auditoria | `AUDITORIA_TOKEN` |
-| `GET /api/cron/diario` | Vercel Cron, todo dia 7h (Brasília) | `CRON_SECRET` |
+| `GET /api/cron/diario` | Vercel Cron, todo dia 7h (Brasília): códigos do mês e revisão de 60 dias | `CRON_SECRET` |
+| `GET /api/cron/sincronizar` | agendador do Supabase, a cada 5 minutos (migração `0011`): códigos pendentes e usos dos últimos 3 dias | `CRON_SECRET` |
 | `GET weevoedu.com/api/integracoes/leads` | o CRM chama (rotina diária e botão) | `LEADS_API_TOKEN` |
 
 Exemplo de venda: `curl -X POST https://SITE/api/integracao/venda -H "Authorization: Bearer $AUDITORIA_TOKEN"

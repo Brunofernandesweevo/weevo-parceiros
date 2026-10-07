@@ -3,7 +3,7 @@ import { criarClienteServidor } from "@/lib/supabase/server";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { sincronizarUsos } from "@/lib/leads-weevoedu";
 
-// Busca agora no weevoedu.com quem usou cada cupom (a rotina diária faz o mesmo às 7h). Só Admin e Operação.
+// Busca agora no weevoedu.com quem usou cada cupom (a sincronização automática faz o mesmo a cada 5 minutos). Só Admin e Operação.
 export async function POST() {
   const supabase = await criarClienteServidor();
   const { data: veTudo } = await supabase.rpc("ve_tudo");

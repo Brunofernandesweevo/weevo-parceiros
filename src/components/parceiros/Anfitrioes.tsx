@@ -11,7 +11,7 @@ import { erroAmigavel, type Ctx } from "./Crm";
 
 const rotulo = (lista: { valor: string; rotulo: string }[], v: string | null) => lista.find((x) => x.valor === v)?.rotulo || "";
 
-// Cadastra na landing page, na hora, os códigos que acabaram de ser gerados (sem esperar a rotina das 7h).
+// Cadastra na landing page, na hora, os códigos que acabaram de ser gerados (sem esperar a sincronização automática).
 // Devolve o texto para o aviso. Se falhar, os códigos ficam pendentes e a rotina diária tenta de novo.
 async function enviarParaLP() {
   const r = await fetch("/api/parceiros/stripe", { method: "POST" }).catch(() => null);
@@ -21,7 +21,7 @@ async function enviarParaLP() {
     nao_configurado: "a ligação com a landing page ainda não foi configurada",
     lp_sem_senha: "a landing page ainda não tem a senha de integração",
     senha_invalida: "a landing page recusou a senha de integração",
-  }[res.motivo as string] || "não consegui enviar para a landing page agora (a rotina das 7h tenta de novo)";
+  }[res.motivo as string] || "não consegui enviar para a landing page agora (o sistema tenta de novo em alguns minutos)";
 }
 
 export default function Anfitrioes(ctx: Ctx) {

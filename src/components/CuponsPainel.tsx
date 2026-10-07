@@ -168,7 +168,7 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
           <button type="button" onClick={exportar}>Baixar CSV</button>
           {veTudo && <button type="button" onClick={enviarPacotes}>Enviar pacotes e cortesias pendentes</button>}
           <button type="button" className={verUsos ? "primary" : ""} onClick={() => setVerUsos(!verUsos)}>Convites usados ({usos.length})</button>
-          {veTudo && <button type="button" disabled={importando} onClick={atualizarUsos} title="Busca agora no weevoedu.com quem usou cada cupom. Acontece sozinho todo dia às 7h.">{importando ? "Atualizando..." : "Atualizar convites usados"}</button>}
+          {veTudo && <button type="button" disabled={importando} onClick={atualizarUsos} title="Busca agora no weevoedu.com quem usou cada cupom. Acontece sozinho a cada 5 minutos.">{importando ? "Atualizando..." : "Atualizar convites usados"}</button>}
           {veTudo && (
             <label className="btn" title="Reserva: CSV baixado no admin/dash do weevoedu.com (precisa da coluna cupom)">
               {importando ? "Importando..." : "Importar CSV"}

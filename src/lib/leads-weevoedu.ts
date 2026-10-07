@@ -5,7 +5,7 @@ import { registrarLeads } from "./usos-cupom-servidor";
 // GET https://weevoedu.com/api/integracoes/leads?desde=<ISO>, com Authorization: Bearer LEADS_API_TOKEN.
 // Contrato para o Vinicius em docs/integracao-leads-weevoedu.md:
 // 200 { leads: [...] } · 401 senha errada · 503 integração sem senha do lado da LP.
-// Roda na rotina diária e no botão "Atualizar convites usados". Repetir não duplica.
+// Roda a cada 5 minutos (3 dias), na rotina diária e no botão "Atualizar convites usados" (60 dias). Repetir não duplica.
 const url = () => process.env.LEADS_API_URL || "https://weevoedu.com/api/integracoes/leads";
 export const leadsConfigurado = () => !!process.env.LEADS_API_TOKEN;
 

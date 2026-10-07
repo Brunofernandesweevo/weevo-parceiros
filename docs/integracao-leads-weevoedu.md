@@ -10,8 +10,9 @@ O pedido é uma rota só de leitura, no mesmo estilo da `POST /api/integracoes/c
 
 - Cabeçalho: `Authorization: Bearer <LEADS_API_TOKEN>` (senha nova, mínimo 32 caracteres, configurada no Railway).
   O Bruno entrega a mesma senha para a Vercel do CRM.
-- `desde` (ISO 8601): devolver os leads criados **ou atualizados** a partir dessa data. O CRM pede os últimos 60 dias,
-  uma vez por dia às 7h e quando alguém clica em "Atualizar convites usados".
+- `desde` (ISO 8601): devolver os leads criados **ou atualizados** a partir dessa data. O CRM pede os últimos 3 dias
+  a cada 5 minutos, e os últimos 60 dias uma vez por dia e quando alguém clica em "Atualizar convites usados".
+  A consulta precisa ser leve (filtrar pela data no banco).
 - Só leads que usaram cupom. Pode devolver todos, o CRM ignora os que vierem sem cupom.
 
 ## Resposta 200
