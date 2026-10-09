@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import CuponsPainel from "./CuponsPainel";
+import ModalAgradecer from "./ModalAgradecer";
 import {
-  ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil, msgPedidoCupom,
+  ConfigMensagem, Contato, DEFAULT_TPL1, DEFAULT_TPL2, ETAPAS_VEIO, PERFIS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, TODOS, cleanEmpresa, contadores, rotuloPerfil, msgPedidoCupom, msgAgradecimento,
   contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport,
   listaResponsaveis, opcoesPonto, paraCSV, paraTSV, pontoAlterado, pontoOf, renderMsg, segmentos, telefoneRepetido, waHtml,
 } from "@/lib/regras";
@@ -149,6 +150,7 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
   // outros
   const [armado, setArmado] = useState<string | null>(null);
   const [pedidoCupom, setPedidoCupom] = useState<Contato | null>(null);
+  const [agradecer, setAgradecer] = useState<Contato | null>(null);
   const [cupomAuto, setCupomAuto] = useState<"gerando" | "criado" | "manual">("manual");
   const [hist, setHist] = useState<{ c: Contato; eventos: Evento[] | null; erro?: boolean } | null>(null);
   const [toastMsg, setToastMsg] = useState("");
@@ -625,6 +627,9 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
             </button>
             <button type="button" onClick={() => copiarImagem(c)} title="Copiar a arte do convite">Copiar imagem</button>
             <button type="button" onClick={() => copiarDetalhes(c)} title="Copiar a mensagem 2, com data, local e cupom">Copiar detalhes</button>
+            {ETAPAS_VEIO.includes(st) && pAtual && (
+              <button type="button" onClick={() => setAgradecer(c)} title={`Agradecer ${pAtual} por ter convidado ${c.nome}`}>Agradecer quem convidou</button>
+            )}
             <button type="button" className="semp" onClick={() => alternarPotencial(c)}>{dead ? "Tem perfil" : "Sem perfil"}</button>
             {c.origem === "indicacao" && (
               <button type="button" onClick={() => remover(c)}>{armado === c.id ? "Confirmar remoção" : "Remover"}</button>
@@ -946,6 +951,10 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
             )}
           </div>
         </div>
+      )}
+
+      {agradecer && (
+        <ModalAgradecer para={pontoOf(agradecer)} telefone="" texto={msgAgradecimento(agradecer, contatos)} toast={toast} fechar={() => setAgradecer(null)} />
       )}
 
       {cuponsAberto && (

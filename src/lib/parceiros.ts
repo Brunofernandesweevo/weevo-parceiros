@@ -2,7 +2,7 @@
 // Base: Manual Anfitriões Weevo v4 (docs/playbook) e decisões do Raí de 02/10/2026 (docs/CONTEXTO.md, seção 13).
 // Funções puras, testadas em parceiros.test.ts.
 
-import { clean, firstName } from "./regras";
+import { clean, firstName, juntarNomes } from "./regras";
 
 export type Programa = "parceiro" | "cliente";
 export type Situacao = "candidato" | "treinado" | "ativo" | "pausado" | "inativo";
@@ -467,6 +467,34 @@ export function toqueConvidado(tipo: "d5" | "d3" | "d2" | "d0" | "ausente", c: C
     case "ausente":
       return `${n}, sentimos sua falta hoje. Quer que eu te encaixe na próxima turma?`;
   }
+}
+
+// Agradecimento ao anfitrião quando um convidado dele vai ao workshop.
+// Conta quantos convidados dele já foram (e a nota média, se for boa) e lembra que ele pode indicar mais gente.
+export function agradecimentoAnfitriao(nomeAnfitriao: string, c: Convidado, convidados: Convidado[], ed: Edicao | undefined, livres: number) {
+  const nome = firstName(c.nome);
+  const foram = convidados.filter((x) => x.anfitriao_id === c.anfitriao_id && foiPresente(x));
+  const outros = foram.filter((x) => x.id !== c.id).map((x) => firstName(x.nome));
+  const total = outros.length + 1;
+  const notas = foram.map((x) => x.nps).filter((n): n is number => n != null);
+  const media = notas.length ? notas.reduce((s, n) => s + n, 0) / notas.length : 0;
+  const mediaTxt = media.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const linhas = [
+    `Oi, ${firstName(nomeAnfitriao)}! Passando para agradecer: ${nome}${c.empresa ? `, da ${c.empresa},` : ""} esteve no nosso workshop "${NOME_EVENTO}"${ed ? ` do dia ${dataBR(ed.data)}` : ""}, com o convite que você deu. Muito obrigado pela confiança em indicar a Weevo.`,
+  ];
+  if (total > 1) {
+    const quem = outros.length <= 3 ? ` (${juntarNomes(outros)} também ${outros.length === 1 ? "foi" : "foram"})` : "";
+    const nota = notas.length >= 2 && media >= 9 ? ` E a avaliação foi excelente: nota média ${mediaTxt} de 10.` : "";
+    linhas.push("", `Com ${nome}, já são ${total} convidados seus que vieram ao workshop${quem}. Isso faz muita diferença para a gente.${nota}`);
+  } else if (c.nps != null && c.nps >= 9) {
+    linhas.push("", `${nome} deu nota ${c.nps} de 10 para o workshop.`);
+  }
+  linhas.push(
+    "",
+    "Se tiver mais alguém, dono de empresa, que vai aproveitar o workshop, é só me mandar o nome e o WhatsApp que a gente envia o convite com o cupom." +
+      (livres > 0 ? ` E se preferir convidar você mesmo, ainda tem ${livres} ${livres === 1 ? "código disponível" : "códigos disponíveis"}.` : ""),
+  );
+  return linhas.join("\n");
 }
 
 // ---------- catálogo único de cupons (aba Cupons) ----------

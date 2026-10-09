@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Anfitriao, Codigo, Comissao, Convidado, Edicao, demonstrativo, farol, gatilhoComparecimento, icpPontos, indicadores,
-  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias,
+  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao,
 } from "./parceiros";
 
 const anf = (p: Partial<Anfitriao>): Anfitriao => ({
@@ -163,5 +163,31 @@ describe("textos prontos", () => {
     expect(dem).toContain("799");
     for (const t of ["d5", "d3", "d2", "d0", "ausente"] as const) regras(toqueConvidado(t, conv({}), e, "Scopo", 31));
     expect(toqueConvidado("d3", conv({}), e, "Scopo", 31)).toContain("31 dos 40 lugares");
+  });
+});
+
+describe("agradecimento ao anfitrião", () => {
+  const ed: Edicao = { id: 1, data: "2026-10-14", horario: "16h", local: "Natal", capacidade: 40, observacoes: "" };
+  it("conta os convidados que foram, a nota média e os códigos livres", () => {
+    const cv = [
+      conv({ id: "c1", nome: "Ana Lima", empresa: "Loja A", etapa: "Presente", nps: 10 }),
+      conv({ id: "c2", nome: "Bia", etapa: "Comprou a imersão", nps: 9 }),
+      conv({ id: "c3", nome: "Caio", etapa: "Ausente" }),
+      conv({ id: "c4", nome: "Duda", anfitriao_id: "a2", etapa: "Presente" }),
+    ];
+    const m = agradecimentoAnfitriao("Marcos Pereira", cv[0], cv, ed, 2);
+    expect(m.startsWith("Oi, Marcos! Passando para agradecer: Ana, da Loja A, esteve no nosso workshop")).toBe(true);
+    expect(m).toContain("do dia 14/10");
+    expect(m).toContain("já são 2 convidados seus que vieram ao workshop (Bia também foi)");
+    expect(m).toContain("nota média 9,5 de 10");
+    expect(m).toContain("ainda tem 2 códigos disponíveis");
+    expect(m).not.toContain("—");
+  });
+
+  it("primeiro convidado: sem total e sem códigos livres", () => {
+    const c = conv({ id: "c1", nome: "Ana", etapa: "Presente" });
+    const m = agradecimentoAnfitriao("Marcos", c, [c], undefined, 0);
+    expect(m).not.toContain("já são");
+    expect(m).not.toContain("disponív");
   });
 });

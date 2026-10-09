@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Convidado, ETAPAS_CONVIDADO, dataBR, hojeSP, toqueConvidado } from "@/lib/parceiros";
+import { Convidado, ETAPAS_CONVIDADO, agradecimentoAnfitriao, dataBR, foiPresente, hojeSP, toqueConvidado } from "@/lib/parceiros";
 import { baixarCSV, copyText } from "@/lib/navegador";
 import { erroAmigavel, type Ctx } from "./Crm";
+import ModalAgradecer from "../ModalAgradecer";
 
 // Régua: cada botão marca (ou desmarca) que o toque foi feito agora.
 const REGUA: { campo: keyof Convidado; rotulo: string; titulo: string }[] = [
@@ -31,6 +32,7 @@ export default function Convidados(ctx: Ctx) {
   const [fEtapa, setFEtapa] = useState("");
   const [busca, setBusca] = useState("");
   const [novo, setNovo] = useState(false);
+  const [agradecer, setAgradecer] = useState<Convidado | null>(null);
 
   const edData = useMemo(() => new Map(d.edicoes.map((e) => [e.id, e])), [d.edicoes]);
   const linhas = useMemo(() => {
@@ -55,6 +57,10 @@ export default function Convidados(ctx: Ctx) {
     const emp = d.porId.get(c.anfitriao_id)?.empresa || "";
     toast((await copyText(toqueConvidado(tipo, c, ed, emp, confirmados))) ? `Mensagem para ${c.nome.split(" ")[0]} copiada` : "Não deu para copiar.");
   }
+
+  // Códigos do anfitrião que ainda não foram usados por nenhum convidado.
+  const livresDe = (anfitriaoId: string) =>
+    d.codigos.filter((x) => x.anfitriao_id === anfitriaoId && (x.situacao === "livre" || x.situacao === "enviado") && !d.convidados.some((v) => v.codigo === x.codigo)).length;
 
   function exportar() {
     baixarCSV(`convidados-${hoje}.csv`, ["Nome", "Empresa", "Cargo", "Dono", "WhatsApp", "E-mail", "Anfitrião", "Código", "Edição", "Etapa", "NPS", "Comprou em", "Valor"],
@@ -145,6 +151,11 @@ export default function Convidados(ctx: Ctx) {
                       <option value="">Copiar…</option>
                       {TOQUES.map((t) => <option key={t.tipo} value={t.tipo}>{t.rotulo}</option>)}
                     </select>
+                    {foiPresente(c) && (
+                      <button type="button" style={{ marginTop: 6, display: "flex" }} onClick={() => setAgradecer(c)} title={`Agradecer ${nomeDe(c.anfitriao_id)} por ter convidado ${c.nome}`}>
+                        Agradecer anfitrião
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -154,6 +165,15 @@ export default function Convidados(ctx: Ctx) {
       )}
       <p className="sub">Régua: clique para marcar o toque como feito (clique de novo para desfazer). &quot;OK&quot; = respondeu CONFIRMADO. Marcar &quot;Desistiu&quot; devolve o código ao anfitrião.</p>
 
+      {agradecer && (
+        <ModalAgradecer
+          para={nomeDe(agradecer.anfitriao_id)}
+          telefone={d.porId.get(agradecer.anfitriao_id)?.telefone || ""}
+          texto={agradecimentoAnfitriao(nomeDe(agradecer.anfitriao_id), agradecer, d.convidados, agradecer.edicao_id ? edData.get(agradecer.edicao_id) : undefined, livresDe(agradecer.anfitriao_id))}
+          toast={toast}
+          fechar={() => setAgradecer(null)}
+        />
+      )}
       {novo && <NovoConvidado {...ctx} fechar={() => setNovo(false)} anfitriaoInicial={fAnf} />}
     </>
   );

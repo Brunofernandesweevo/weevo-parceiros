@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, rotuloPerfil, type Contato } from "@/lib/regras";
+import { ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
+import ModalAgradecer from "../ModalAgradecer";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 const COLUNAS = STATUSES.filter((s) => s !== "A contatar");
@@ -19,6 +20,7 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
   const [mudou, setMudou] = useState<Record<string, string>>({}); // mudanças otimistas até recarregar
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
+  const [agradecer, setAgradecer] = useState<ContatoMin | null>(null);
 
   const statusDe = (c: ContatoMin) => mudou[c.id] ?? c.status;
 
@@ -119,6 +121,12 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
                     <select aria-label={`Etapa de ${c.nome}`} value={statusDe(c)} onChange={(e) => mover(c.id, e.target.value)}>
                       {STATUSES.map((s) => <option key={s} value={s}>{curto(s)}</option>)}
                     </select>
+                    {ETAPAS_VEIO.includes(statusDe(c)) && c.ponto_contato && (
+                      <button type="button" style={{ marginTop: 6, width: "100%", justifyContent: "center" }} onClick={() => setAgradecer(c)}
+                        title={`Agradecer ${c.ponto_contato} por ter convidado ${c.nome}`}>
+                        Agradecer quem convidou
+                      </button>
+                    )}
                   </article>
                 ))}
                 {cards.length > 200 && <p className="sub kb-vazio">e mais {cards.length - 200}. Use os filtros.</p>}
@@ -127,6 +135,10 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
           );
         })}
       </div>
+
+      {agradecer && (
+        <ModalAgradecer para={agradecer.ponto_contato} telefone="" texto={msgAgradecimento(agradecer, d.contatos)} toast={toast} fechar={() => setAgradecer(null)} />
+      )}
     </>
   );
 }

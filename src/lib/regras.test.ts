@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
   genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
-  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom, tabelaEtapas,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom, tabelaEtapas, msgAgradecimento, juntarNomes,
 } from "./regras";
 
 const cfg = {
@@ -273,7 +273,7 @@ describe("exportação", () => {
 // Confere os números da carga (item 9.5 do PRD) direto no arquivo de seed, quando ele existir.
 const SEED = "seed/contatos.json";
 describe.runIf(existsSync(SEED))("seed", () => {
-  const dados: Contato[] = JSON.parse(readFileSync(SEED, "utf8"));
+  const dados: Contato[] = existsSync(SEED) ? JSON.parse(readFileSync(SEED, "utf8")) : [];
   it("números de conferência", () => {
     expect(dados.length).toBe(1051);
     expect(dados.filter((c) => c.tipo === "Parceiro").length).toBe(196);
@@ -284,5 +284,31 @@ describe.runIf(existsSync(SEED))("seed", () => {
     const rows = filtrar(dados, { ponto: "Pedro Galvão", status: "", nota: 0, busca: "", workshop: "nao", soComTelefone: false });
     console.log("Pedro Galvão:", contadores(rows), rows.slice(0, 3).map((c) => c.nome));
     expect(rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe("agradecimento a quem convidou", () => {
+  it("agradece o ponto de contato e lista quem mais ele levou ao workshop", () => {
+    const lista = [
+      contato({ id: "1", nome: "Ana Lima", empresa: "Loja A", ponto_contato: "Rai Firmo", status: "Foi ao workshop" }),
+      contato({ id: "2", nome: "Bia Souza", ponto_contato: "Rai Firmo", status: "Anfitrião ativo" }),
+      contato({ id: "3", nome: "Caio", ponto_contato: "Rai Firmo", status: "Aceitou o convite" }),
+      contato({ id: "4", nome: "Duda", ponto_contato: "Igor Freire", status: "Foi ao workshop" }),
+    ];
+    const m = msgAgradecimento(lista[0], lista);
+    expect(m.startsWith("Oi, Rai! Passando para agradecer: Ana, da Loja A, esteve no workshop")).toBe(true);
+    expect(m).toContain("já são 2 pessoas que você levou ao workshop (Bia também foi)");
+    expect(m).toContain("a gente envia o convite com o cupom");
+    expect(m).not.toContain("—");
+  });
+
+  it("sem outras pessoas, não fala em total", () => {
+    const c = contato({ id: "1", nome: "Ana", ponto_contato: "Igor Freire", status: "Foi ao workshop" });
+    expect(msgAgradecimento(c, [c])).not.toContain("já são");
+  });
+
+  it("junta nomes em português", () => {
+    expect(juntarNomes(["Ana"])).toBe("Ana");
+    expect(juntarNomes(["Ana", "Bia", "Caio"])).toBe("Ana, Bia e Caio");
   });
 });

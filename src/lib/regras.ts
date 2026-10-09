@@ -379,6 +379,42 @@ export function msgPedidoCupom(c: Contato) {
   ].join("\n");
 }
 
+// ---------- agradecimento a quem convidou ----------
+
+// "Ana", "Ana e Bia", "Ana, Bia e Caio"
+export function juntarNomes(nomes: string[]) {
+  return nomes.length <= 1 ? nomes.join("") : nomes.slice(0, -1).join(", ") + " e " + nomes[nomes.length - 1];
+}
+
+type ContatoAgr = Pick<Contato, "id" | "nome" | "empresa" | "ponto_contato" | "status"> & { removido_em?: string | null };
+
+// Mensagem ao ponto de contato agradecendo por ter convidado alguém que foi ao workshop.
+// Conta quantos contatos desse mesmo ponto de contato já foram, para reforçar o agradecimento.
+export function msgAgradecimento(c: ContatoAgr, lista: ContatoAgr[]) {
+  const ponto = c.ponto_contato || "";
+  const nome = firstName(c.nome);
+  const emp = cleanEmpresa(c.empresa);
+  const foram = lista.filter((x) => !x.removido_em && (x.ponto_contato || "") === ponto && ETAPAS_VEIO.includes(x.status));
+  const outros = foram.filter((x) => x.id !== c.id).map((x) => firstName(x.nome));
+  const total = outros.length + 1;
+  const linhas = [
+    `Oi, ${firstName(ponto)}! Passando para agradecer: ${nome}${emp ? `, da ${emp},` : ""} esteve no workshop da Weevo, a convite seu. Muito obrigado pela confiança em indicar o nosso trabalho.`,
+  ];
+  if (total > 1) {
+    linhas.push(
+      "",
+      outros.length <= 3
+        ? `Com ${nome}, já são ${total} pessoas que você levou ao workshop (${juntarNomes(outros)} também ${outros.length === 1 ? "foi" : "foram"}). Isso faz muita diferença para a gente.`
+        : `Com ${nome}, já são ${total} pessoas que você levou ao workshop. Isso faz muita diferença para a gente.`,
+    );
+  }
+  linhas.push(
+    "",
+    "Se lembrar de mais alguém, dono de empresa, que vai aproveitar o workshop, é só me mandar o nome e o WhatsApp que a gente envia o convite com o cupom de cortesia.",
+  );
+  return linhas.join("\n");
+}
+
 // ---------- painel por ponto de contato ----------
 
 // Nome curto de cada etapa para o cabeçalho da tabela (o nome completo vai na dica do mouse).
