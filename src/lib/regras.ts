@@ -386,7 +386,12 @@ export function juntarNomes(nomes: string[]) {
   return nomes.length <= 1 ? nomes.join("") : nomes.slice(0, -1).join(", ") + " e " + nomes[nomes.length - 1];
 }
 
-type ContatoAgr = Pick<Contato, "id" | "nome" | "empresa" | "ponto_contato" | "status"> & { removido_em?: string | null };
+// Fecho do agradecimento. Os cupons levam o nome do parceiro e é ele quem convida:
+// a Weevo só cria os cupons e envia a ele.
+export const MAIS_CUPONS =
+  "Assim que tivermos mais cupons disponíveis, te enviamos. E se quiser convidar alguém antes disso, é só me avisar que a gente vê a disponibilidade para tentar conseguir um cupom para você.";
+
+type ContatoAgr =Pick<Contato, "id" | "nome" | "empresa" | "ponto_contato" | "status"> & { removido_em?: string | null };
 
 // Mensagem ao ponto de contato agradecendo por ter convidado alguém que foi ao workshop.
 // Conta quantos contatos desse mesmo ponto de contato já foram, para reforçar o agradecimento.
@@ -410,7 +415,7 @@ export function msgAgradecimento(c: ContatoAgr, lista: ContatoAgr[]) {
   }
   linhas.push(
     "",
-    "Se lembrar de mais alguém, dono de empresa, que vai aproveitar o workshop, é só me passar o nome da pessoa que a gente cria o cupom e te envia para você fazer o convite.",
+    MAIS_CUPONS,
   );
   return linhas.join("\n");
 }

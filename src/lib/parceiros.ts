@@ -2,7 +2,7 @@
 // Base: Manual Anfitriões Weevo v4 (docs/playbook) e decisões do Raí de 02/10/2026 (docs/CONTEXTO.md, seção 13).
 // Funções puras, testadas em parceiros.test.ts.
 
-import { clean, firstName, juntarNomes } from "./regras";
+import { MAIS_CUPONS, clean, firstName, juntarNomes } from "./regras";
 
 export type Programa = "parceiro" | "cliente";
 export type Situacao = "candidato" | "treinado" | "ativo" | "pausado" | "inativo";
@@ -491,9 +491,7 @@ export function agradecimentoAnfitriao(nomeAnfitriao: string, c: Convidado, conv
   }
   linhas.push(
     "",
-    livres > 0
-      ? `Se tiver mais alguém, dono de empresa, que vai aproveitar o workshop, você ainda tem ${livres} ${livres === 1 ? "código disponível" : "códigos disponíveis"} para convidar. Se precisar de mais, é só me passar o nome da pessoa que a gente cria o cupom e te envia.`
-      : "Se tiver mais alguém, dono de empresa, que vai aproveitar o workshop, é só me passar o nome da pessoa que a gente cria o cupom e te envia para você fazer o convite.",
+    (livres > 0 ? `Você ainda tem ${livres} ${livres === 1 ? "código disponível" : "códigos disponíveis"} para convidar. ` : "") + MAIS_CUPONS,
   );
   return linhas.join("\n");
 }

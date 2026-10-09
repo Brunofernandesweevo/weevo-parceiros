@@ -180,7 +180,7 @@ describe("agradecimento ao anfitrião", () => {
     expect(m).toContain("do dia 14/10");
     expect(m).toContain("já são 2 convidados seus que vieram ao workshop (Bia também foi)");
     expect(m).toContain("nota média 9,5 de 10");
-    expect(m).toContain("você ainda tem 2 códigos disponíveis para convidar. Se precisar de mais");
+    expect(m).toContain("Você ainda tem 2 códigos disponíveis para convidar. Assim que tivermos mais cupons disponíveis, te enviamos.");
     expect(m).not.toContain("—");
   });
 
@@ -188,6 +188,6 @@ describe("agradecimento ao anfitrião", () => {
     const c = conv({ id: "c1", nome: "Ana", etapa: "Presente" });
     const m = agradecimentoAnfitriao("Marcos", c, [c], undefined, 0);
     expect(m).not.toContain("já são");
-    expect(m).not.toContain("disponív");
+    expect(m).not.toContain("Você ainda tem");
   });
 });
