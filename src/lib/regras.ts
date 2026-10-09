@@ -410,7 +410,7 @@ export function msgAgradecimento(c: ContatoAgr, lista: ContatoAgr[]) {
   }
   linhas.push(
     "",
-    "Se lembrar de mais alguém, dono de empresa, que vai aproveitar o workshop, é só me mandar o nome e o WhatsApp que a gente envia o convite com o cupom de cortesia.",
+    "Se lembrar de mais alguém, dono de empresa, que vai aproveitar o workshop, é só me passar o nome da pessoa que a gente cria o cupom e te envia para você fazer o convite.",
   );
   return linhas.join("\n");
 }

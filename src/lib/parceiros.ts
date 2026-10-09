@@ -491,8 +491,9 @@ export function agradecimentoAnfitriao(nomeAnfitriao: string, c: Convidado, conv
   }
   linhas.push(
     "",
-    "Se tiver mais alguém, dono de empresa, que vai aproveitar o workshop, é só me mandar o nome e o WhatsApp que a gente envia o convite com o cupom." +
-      (livres > 0 ? ` E se preferir convidar você mesmo, ainda tem ${livres} ${livres === 1 ? "código disponível" : "códigos disponíveis"}.` : ""),
+    livres > 0
+      ? `Se tiver mais alguém, dono de empresa, que vai aproveitar o workshop, você ainda tem ${livres} ${livres === 1 ? "código disponível" : "códigos disponíveis"} para convidar. Se precisar de mais, é só me passar o nome da pessoa que a gente cria o cupom e te envia.`
+      : "Se tiver mais alguém, dono de empresa, que vai aproveitar o workshop, é só me passar o nome da pessoa que a gente cria o cupom e te envia para você fazer o convite.",
   );
   return linhas.join("\n");
 }

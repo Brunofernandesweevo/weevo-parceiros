@@ -180,7 +180,7 @@ describe("agradecimento ao anfitrião", () => {
     expect(m).toContain("do dia 14/10");
     expect(m).toContain("já são 2 convidados seus que vieram ao workshop (Bia também foi)");
     expect(m).toContain("nota média 9,5 de 10");
-    expect(m).toContain("ainda tem 2 códigos disponíveis");
+    expect(m).toContain("você ainda tem 2 códigos disponíveis para convidar. Se precisar de mais");
     expect(m).not.toContain("—");
   });
 

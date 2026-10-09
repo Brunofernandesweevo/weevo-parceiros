@@ -298,7 +298,7 @@ describe("agradecimento a quem convidou", () => {
     const m = msgAgradecimento(lista[0], lista);
     expect(m.startsWith("Oi, Rai! Passando para agradecer: Ana, da Loja A, esteve no workshop")).toBe(true);
     expect(m).toContain("já são 2 pessoas que você levou ao workshop (Bia também foi)");
-    expect(m).toContain("a gente envia o convite com o cupom");
+    expect(m).toContain("a gente cria o cupom e te envia para você fazer o convite");
     expect(m).not.toContain("—");
   });
 
