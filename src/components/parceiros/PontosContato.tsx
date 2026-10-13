@@ -1,11 +1,11 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { dataBR, linhasPontos, type CupomPonto, type LinhaPonto } from "@/lib/parceiros";
+import { dataBR, linhasPontos, rotuloNaLP, type CupomPonto, type LinhaPonto } from "@/lib/parceiros";
 import { cleanEmpresa, msgAgradecimentoVarios } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
 import { erroAmigavel, type Ctx } from "./Crm";
-import { enviarParaLP } from "./Anfitrioes";
+import { LP_OK, enviarParaLP } from "./Anfitrioes";
 import ModalAgradecer from "../ModalAgradecer";
 
 const dataCurta = (d: string | null) => (d ? `${dataBR(d)}/${d.slice(2, 4)}` : "");
@@ -20,6 +20,8 @@ export default function PontosContato(ctx: Ctx) {
   const [marcados, setMarcados] = useState<Record<string, Set<string>>>({});
   const [agradecer, setAgradecer] = useState<LinhaPonto | null>(null);
   const [criarPara, setCriarPara] = useState<string | null>(null);
+  // Cupons abertos na janela "Criar no weevoedu.com" (criação à mão, enquanto a automática não está ligada).
+  const [noSite, setNoSite] = useState<string[] | null>(null);
 
   const todas = useMemo(
     () => linhasPontos(d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm),
@@ -117,7 +119,7 @@ export default function PontosContato(ctx: Ctx) {
                                 </tbody>
                               </table>
                             )}
-                            <ListaCupons cupons={l.cupons} nomeDe={nomeDe} toast={toast} />
+                            <ListaCupons cupons={l.cupons} nomeDe={nomeDe} toast={toast} abrirNoSite={setNoSite} />
                           </div>
                         </td>
                       </tr>
@@ -139,16 +141,31 @@ export default function PontosContato(ctx: Ctx) {
           fechar={() => setAgradecer(null)}
         />
       )}
-      {criarPara && <CriarCupons {...ctx} ponto={criarPara} fechar={() => setCriarPara(null)} />}
+      {criarPara && (
+        <CriarCupons {...ctx} ponto={criarPara} fechar={() => setCriarPara(null)}
+          criados={(codigos) => { setCriarPara(null); setAberto(criarPara); setNoSite(codigos); }} />
+      )}
+      {noSite && <NoWeevo {...ctx} cupons={d.cuponsPonto.filter((c) => noSite.includes(c.codigo))} fechar={() => setNoSite(null)} />}
     </>
   );
 }
 
-function ListaCupons({ cupons, nomeDe, toast }: { cupons: CupomPonto[]; nomeDe: (id: string) => string; toast: (m: string) => void }) {
+const PAGINA_CUPOM = "https://weevoedu.com/cupom";
+const linkConvite = (codigo: string) => `https://weevoedu.com/convite-exclusivo?cupom=${encodeURIComponent(codigo)}`;
+
+function ListaCupons({ cupons, nomeDe, toast, abrirNoSite }: {
+  cupons: CupomPonto[]; nomeDe: (id: string) => string; toast: (m: string) => void; abrirNoSite: (codigos: string[]) => void;
+}) {
   if (!cupons.length) return null;
+  const pendentes = cupons.filter((c) => !c.stripe_criado_em).map((c) => c.codigo);
   return (
-    <details>
-      <summary className="linkbtn">Cupons numerados ({cupons.length})</summary>
+    <details open={pendentes.length > 0}>
+      <summary className="linkbtn">Cupons numerados ({cupons.length}{pendentes.length ? `, ${pendentes.length} ainda não criados no weevoedu.com` : ""})</summary>
+      {pendentes.length > 1 && (
+        <div className="acoes" style={{ margin: "6px 0" }}>
+          <button type="button" onClick={() => abrirNoSite(pendentes)}>Criar os {pendentes.length} pendentes no weevoedu.com</button>
+        </div>
+      )}
       <table className="admin-table">
         <thead><tr><th>Código</th><th>Desconto</th><th>weevoedu.com</th><th>Quem usou</th></tr></thead>
         <tbody>
@@ -157,9 +174,16 @@ function ListaCupons({ cupons, nomeDe, toast }: { cupons: CupomPonto[]; nomeDe: 
               <td>
                 <span className="mono"><b>{c.codigo}</b></span>{" "}
                 <button type="button" className="linkbtn" onClick={async () => toast((await copyText(c.codigo)) ? "Código copiado" : "Não deu para copiar.")}>Copiar</button>
+                {" · "}
+                <button type="button" className="linkbtn" onClick={async () => toast((await copyText(linkConvite(c.codigo))) ? "Link do convite copiado" : "Não deu para copiar.")}>Copiar link</button>
               </td>
               <td>{c.desconto}%</td>
-              <td>{c.stripe_criado_em ? "criado" : "pendente"}{c.stripe_erro && <div className="err">{c.stripe_erro}</div>}</td>
+              <td>
+                {c.stripe_criado_em ? "criado" : (
+                  <>pendente · <button type="button" className="linkbtn" onClick={() => abrirNoSite([c.codigo])}>Criar no weevoedu.com</button></>
+                )}
+                {c.stripe_erro && <div className="err">{c.stripe_erro}</div>}
+              </td>
               <td>{c.contato_id ? nomeDe(c.contato_id) : <span className="sub">livre</span>}</td>
             </tr>
           ))}
@@ -169,8 +193,74 @@ function ListaCupons({ cupons, nomeDe, toast }: { cupons: CupomPonto[]; nomeDe: 
   );
 }
 
+// Criação à mão na página weevoedu.com/cupom (que não aceita dados pelo link): mostra cada campo pronto para copiar,
+// na ordem do formulário, e marca o cupom como criado no CRM depois.
+function NoWeevo({ cupons, recarregar, toast, fechar }: Ctx & { cupons: CupomPonto[]; fechar: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const copiar = async (v: string, o: string) => toast((await copyText(v)) ? `${o} copiado` : "Não deu para copiar. Tente de novo.");
+
+  async function marcar() {
+    setOcupado(true);
+    const r = await fetch("/api/parceiros/cupom-ponto", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigos: cupons.map((c) => c.codigo), criado: true }),
+    }).catch(() => null);
+    const res = r ? await r.json().catch(() => ({})) : {};
+    setOcupado(false);
+    if (!res.ok) return toast("Não consegui marcar. Tente de novo.");
+    await recarregar();
+    toast(cupons.length === 1 ? "Cupom marcado como criado" : `${cupons.length} cupons marcados como criados`);
+    fechar();
+  }
+
+  const Campo = ({ rotulo, valor }: { rotulo: string; valor: string }) => (
+    <tr>
+      <th>{rotulo}</th>
+      <td className="mono">{valor}</td>
+      <td><button type="button" className="linkbtn" onClick={() => copiar(valor, rotulo)}>Copiar</button></td>
+    </tr>
+  );
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="noWeevo" onClick={(e) => e.target === e.currentTarget && fechar()}>
+      <div className="modal-in largo">
+        <h2 id="noWeevo">Criar no weevoedu.com</h2>
+        {cupons.length === 0 ? <p className="sub">Esses cupons já estão marcados como criados.</p> : (
+          <>
+            <p className="sub">
+              A criação automática ainda não está ligada do lado do weevoedu.com. Abra a página de cupons (pede a senha
+              interna), clique em &quot;Novo cupom&quot; e preencha com os dados abaixo{cupons.length > 1 ? ", um cupom de cada vez" : ""}.
+              Depois volte aqui e marque como criado.
+            </p>
+            <div className="novo-actions">
+              <a className="btn primary" href={PAGINA_CUPOM} target="_blank" rel="noopener">Abrir weevoedu.com/cupom</a>
+            </div>
+            {cupons.map((c) => (
+              <table key={c.codigo} className="admin-table" style={{ marginTop: 10 }}>
+                <tbody>
+                  <Campo rotulo="Código" valor={c.codigo} />
+                  <Campo rotulo="Parceiro" valor={rotuloNaLP("ponto", c.ponto_contato)} />
+                  <tr><th>Tipo</th><td>% de desconto</td><td></td></tr>
+                  <Campo rotulo="Desconto" valor={String(c.desconto)} />
+                  <Campo rotulo="Máx. usos" valor={String(c.max_usos)} />
+                </tbody>
+              </table>
+            ))}
+            <div className="novo-actions">
+              <button type="button" className="primary" onClick={marcar} disabled={ocupado}>
+                {ocupado ? "Marcando…" : `Já criei, marcar ${cupons.length === 1 ? "como criado" : `os ${cupons.length} como criados`}`}
+              </button>
+              <button type="button" onClick={fechar}>Fazer depois</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // Cria cupons numerados no nome do ponto de contato (Convidados_Nome_Sobrenome_NN) e envia na hora ao weevoedu.com.
-function CriarCupons({ sb, recarregar, toast, ponto, fechar }: Ctx & { ponto: string; fechar: () => void }) {
+// Se o envio automático falhar, passa direto para a criação à mão no weevoedu.com.
+function CriarCupons({ sb, recarregar, toast, ponto, fechar, criados: aoCriar }: Ctx & { ponto: string; fechar: () => void; criados: (codigos: string[]) => void }) {
   const [quantidade, setQuantidade] = useState(1);
   const [desconto, setDesconto] = useState(100);
   const [ocupado, setOcupado] = useState(false);
@@ -185,7 +275,12 @@ function CriarCupons({ sb, recarregar, toast, ponto, fechar }: Ctx & { ponto: st
     const lp = await enviarParaLP();
     await recarregar();
     setOcupado(false);
-    setCriados({ codigos: ((data as CupomPonto[]) || []).map((c) => c.codigo), lp });
+    const codigos = ((data as CupomPonto[]) || []).map((c) => c.codigo);
+    if (lp !== LP_OK) {
+      toast(`${codigos.length === 1 ? "Cupom criado" : "Cupons criados"} no CRM. Falta criar no weevoedu.com.`);
+      return aoCriar(codigos);
+    }
+    setCriados({ codigos, lp });
   }
 
   const texto = criados?.codigos.join("\n") || "";

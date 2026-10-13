@@ -14,10 +14,11 @@ const rotulo = (lista: { valor: string; rotulo: string }[], v: string | null) =>
 
 // Cadastra na landing page, na hora, os códigos que acabaram de ser gerados (sem esperar a sincronização automática).
 // Devolve o texto para o aviso. Se falhar, os códigos ficam pendentes e a rotina diária tenta de novo.
+export const LP_OK = "cadastrados na landing page";
 export async function enviarParaLP() {
   const r = await fetch("/api/parceiros/stripe", { method: "POST" }).catch(() => null);
   const res = r ? await r.json().catch(() => ({})) : {};
-  if (res.ok) return res.falhas ? `${res.falhas} código(s) com erro na landing page` : "cadastrados na landing page";
+  if (res.ok) return res.falhas ? `${res.falhas} código(s) com erro na landing page` : LP_OK;
   return {
     nao_configurado: "a ligação com a landing page ainda não foi configurada",
     lp_sem_senha: "a landing page ainda não tem a senha de integração",
