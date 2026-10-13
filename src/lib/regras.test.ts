@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   Contato, DEFAULT_TPL1, DEFAULT_TPL2, SEMP, TODOS, contadores, contagemPontos, filtrar, firstName,
   genCupom, linhasExport, opcoesPonto, paraCSV, paraTSV, phoneDigits, renderMsg, telefoneRepetido, waHtml,
-  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom, tabelaEtapas, msgAgradecimento, juntarNomes,
+  cleanEmpresa, idIndicacao, listaResponsaveis, noSistema, fmtWhen, STATUSES, converterStatus, SEM_PERFIL, rotuloPerfil, msgPedidoCupom, tabelaEtapas, msgAgradecimento, msgAgradecimentoVarios, juntarNomes,
 } from "./regras";
 
 const cfg = {
@@ -311,5 +311,26 @@ describe("agradecimento a quem convidou", () => {
   it("junta nomes em português", () => {
     expect(juntarNomes(["Ana"])).toBe("Ana");
     expect(juntarNomes(["Ana", "Bia", "Caio"])).toBe("Ana, Bia e Caio");
+  });
+});
+
+describe("agradecimento por vários convidados", () => {
+  it("um convidado: mesmo jeito do agradecimento individual", () => {
+    const m = msgAgradecimentoVarios("Igor Freire", [{ nome: "Ana Souza", empresa: "Contábil X" }]);
+    expect(m).toContain("Oi, Igor! Passando para agradecer: Ana, da Contábil X, esteve no workshop");
+    expect(m).not.toContain("Ao todo");
+  });
+  it("até 4 convidados vão na mesma frase, com a empresa", () => {
+    const m = msgAgradecimentoVarios("Igor", [{ nome: "Ana Souza", empresa: "X" }, { nome: "Bia Lima", empresa: "" }, { nome: "Caio", empresa: "Y" }], 5);
+    expect(m).toContain("Ana (X), Bia e Caio (Y) estiveram no workshop");
+    expect(m).toContain("Ao todo, já são 5 pessoas");
+  });
+  it("5 ou mais viram lista e o anfitrião vê os códigos livres", () => {
+    const pessoas = ["Ana", "Bia", "Caio", "Davi", "Eva"].map((nome) => ({ nome, empresa: "" }));
+    const m = msgAgradecimentoVarios("Thereza", pessoas, 5, 2);
+    expect(m).toContain("5 pessoas que você convidou estiveram no workshop");
+    expect(m).toContain("• Eva");
+    expect(m).toContain("Você ainda tem 2 códigos disponíveis");
+    expect(m).not.toMatch(/—|gratuit/i);
   });
 });

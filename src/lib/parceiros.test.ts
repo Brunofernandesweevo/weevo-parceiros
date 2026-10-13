@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Anfitriao, Codigo, Comissao, Convidado, Edicao, demonstrativo, farol, gatilhoComparecimento, icpPontos, indicadores,
-  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao,
+  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, type CupomPonto,
 } from "./parceiros";
 
 const anf = (p: Partial<Anfitriao>): Anfitriao => ({
@@ -189,5 +189,49 @@ describe("agradecimento ao anfitrião", () => {
     const m = agradecimentoAnfitriao("Marcos", c, [c], undefined, 0);
     expect(m).not.toContain("já são");
     expect(m).not.toContain("Você ainda tem");
+  });
+});
+
+describe("aba Parceiros: pontos de contato", () => {
+  const ct = (id: string, ponto: string, status: string, cupom: string | null = null, extra = {}) =>
+    ({ id, nome: `Pessoa ${id}`, empresa: "", telefone: "", status, ponto_contato: ponto, cupom, status_atualizado_em: "2026-09-01T10:00:00Z", removido_em: null, ...extra });
+  const cp = (codigo: string, ponto: string, numero: number, contato_id: string | null = null): CupomPonto =>
+    ({ codigo, ponto_contato: ponto, numero, desconto: 100, max_usos: 1, contato_id, usado_em: null, stripe_criado_em: null, stripe_erro: null, criado_em: "" });
+
+  it("o ponto de contato que levou alguém ao workshop mais recente fica no topo", () => {
+    const contatos = [
+      ct("a", "Igor", "Foi ao workshop", "Convidado_A"),
+      ct("b", "Raí", "Foi ao workshop", "Convidado_B"),
+      ct("c", "Raí", "A contatar"),
+    ];
+    const turma = new Map([["convidado_a", "2026-08-15"], ["convidado_b", "2026-10-07"]]);
+    const l = linhasPontos(contatos, [], ["Pedro"], turma, new Map());
+    expect(l.map((x) => x.ponto)).toEqual(["Raí", "Igor", "Pedro"]);
+    expect(l[0].ultimo).toBe("2026-10-07");
+    expect(l[0].convidados.map((c) => c.id)).toEqual(["b"]); // "A contatar" sem cupom não é convidado
+  });
+
+  it("conta quem usou o cupom e quem foi; sem turma, usa a data do histórico", () => {
+    const contatos = [ct("a", "Igor", "Foi ao workshop", "Convidado_A"), ct("b", "Igor", "Se inscreveu no workshop", "Convidado_B"), ct("c", "Igor", "Aceitou o convite")];
+    const [l] = linhasPontos(contatos, [], [], new Map(), new Map([["a", "2026-09-20T12:00:00Z"]]));
+    expect(l.inscritos).toBe(2);
+    expect(l.foram).toBe(1);
+    expect(l.ultimo).toBe("2026-09-20");
+  });
+
+  it("quem usou cupom numerado do ponto entra como convidado dele, mesmo sendo de outra carteira", () => {
+    const contatos = [ct("x", "Emerson", "Se inscreveu no workshop")];
+    const l = linhasPontos(contatos, [cp("Convidados_Igor_Freire_01", "Igor Freire", 1, "x"), cp("Convidados_Igor_Freire_02", "Igor Freire", 2)], [], new Map(), new Map());
+    const igor = l.find((x) => x.ponto === "Igor Freire")!;
+    expect(igor.convidados.map((c) => c.cupom)).toEqual(["Convidados_Igor_Freire_01"]);
+    expect(igor.cupons).toHaveLength(2);
+    expect(l.find((x) => x.ponto === "Emerson")!.convidados[0].cupom).toBe("Convidados_Igor_Freire_01");
+  });
+
+  it("anfitrião: data do último convidado presente", () => {
+    const ed = [{ id: 1, data: "2026-09-10" }, { id: 2, data: "2026-10-07" }] as Edicao[];
+    const cv = [{ anfitriao_id: "t", etapa: "Presente", edicao_id: 1 }, { anfitriao_id: "t", etapa: "Ausente", edicao_id: 2 }] as Convidado[];
+    expect(ultimoPresente("t", cv, ed)).toBe("2026-09-10");
+    expect(ultimoPresente("z", cv, ed)).toBeNull();
   });
 });

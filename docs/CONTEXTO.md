@@ -222,6 +222,7 @@ Decisões do Raí tomadas durante a construção. Onde contradizem as seções a
 
 | Visibilidade (05/10/2026) | Todos viam todos os contatos | **Cada pessoa vê só a própria carteira** (contatos em que é o ponto de contato), ligada ao e-mail na Administração (coluna "Carteira"). **Admin e Operação veem todos.** Vale também para histórico e cupons; o banco recusa mudança em contato de outra carteira. |
 | Cupons na página de convites (05/10/2026) | Aba Cupons no CRM de Parceiros | Botão **"Cupons"** na página de convites: cada pessoa cria Convite ao parceiro (contatos da carteira) e Cortesia Weevo; pacote do anfitrião só Admin e Operação. |
+| Aba Parceiros (13/10/2026, Bruno) | Só anfitriões cadastrados | Duas seções: **Pontos de contato** (cada pessoa do time com os convidados dela, quem usou o cupom, quem foi, agradecimento de vários de uma vez e cupons numerados `Convidados_Nome_Sobrenome_NN`) e **Anfitriões**. As duas em ordem do workshop mais recente. "Anfitrião ativo" no Funil abre o cadastro de parceiro; a mudança manual para essa etapa é recusada (migração 0012). |
 | Base Academy (05/10/2026) | | Os 76 membros Academy da planilha membros-carbone-24-07-2026 foram para **Emerson Matheus** (8 novos), exceto quem já tinha aceitado o convite com outro ponto de contato. |
 
 ### Material de referência

@@ -2,7 +2,7 @@
 // Base: Manual Anfitriões Weevo v4 (docs/playbook) e decisões do Raí de 02/10/2026 (docs/CONTEXTO.md, seção 13).
 // Funções puras, testadas em parceiros.test.ts.
 
-import { MAIS_CUPONS, clean, firstName, juntarNomes } from "./regras";
+import { ETAPAS_INSCRITO, ETAPAS_INTERESSE, ETAPAS_VEIO, FALTOU, MAIS_CUPONS, clean, firstName, juntarNomes } from "./regras";
 
 export type Programa = "parceiro" | "cliente";
 export type Situacao = "candidato" | "treinado" | "ativo" | "pausado" | "inativo";
@@ -62,6 +62,20 @@ export type CupomAvulso = {
   expira_em: string | null;
   codigo_livre: boolean;
   motivo: string;
+  stripe_criado_em: string | null;
+  stripe_erro: string | null;
+  criado_em: string;
+};
+
+// Cupom numerado no nome do ponto de contato (Convidados_Nome_Sobrenome_NN), que ele repassa a quem quiser convidar.
+export type CupomPonto = {
+  codigo: string;
+  ponto_contato: string;
+  numero: number;
+  desconto: number;
+  max_usos: number;
+  contato_id: string | null;
+  usado_em: string | null;
   stripe_criado_em: string | null;
   stripe_erro: string | null;
   criado_em: string;
@@ -498,12 +512,15 @@ export function agradecimentoAnfitriao(nomeAnfitriao: string, c: Convidado, conv
 
 // ---------- catálogo único de cupons (aba Cupons) ----------
 
-export type TipoCupom = "convite_parceiro" | "pacote" | "cortesia";
+export type TipoCupom = "convite_parceiro" | "pacote" | "cortesia" | "ponto";
 export const TIPOS_CUPOM: { valor: TipoCupom; rotulo: string; explica: string; padrao: string }[] = [
   { valor: "convite_parceiro", rotulo: "Convite ao parceiro", explica: "Cortesia para um potencial parceiro conhecer o workshop", padrao: "Convidado_Nome_Sobrenome" },
   { valor: "pacote", rotulo: "Pacote do anfitrião", explica: "Códigos que o parceiro (ou o cliente que indica) dá aos clientes dele", padrao: "Convidados_Empresa_01" },
   { valor: "cortesia", rotulo: "Cortesia Weevo", explica: "Cupom que a Weevo dá direto a um cliente final, sem parceiro no meio", padrao: "Cortesia_Nome_Sobrenome" },
+  { valor: "ponto", rotulo: "Cupom do ponto de contato", explica: "Cupons numerados no nome do ponto de contato, criados na aba Parceiros do CRM", padrao: "Convidados_Nome_Sobrenome_01" },
 ];
+// Os cupons do ponto de contato são criados na aba Parceiros do CRM, não na janela "Criar cupom".
+export const TIPOS_CRIAVEIS = TIPOS_CUPOM.filter((t) => t.valor !== "ponto");
 
 export type LinhaCupom = {
   codigo: string;
@@ -519,8 +536,15 @@ export type LinhaCupom = {
 
 type ContatoCupom = { id: string; nome: string; empresa: string; cupom: string | null; cupom_criado_em?: string | null; removido_em?: string | null; status: string };
 
-export function catalogoCupons(contatos: ContatoCupom[], codigos: Codigo[], avulsos: CupomAvulso[], nomeDe: (id: string) => string): LinhaCupom[] {
+export function catalogoCupons(contatos: ContatoCupom[], codigos: Codigo[], avulsos: CupomAvulso[], nomeDe: (id: string) => string, doPonto: CupomPonto[] = []): LinhaCupom[] {
   const linhas: LinhaCupom[] = [];
+  for (const c of doPonto) {
+    linhas.push({
+      codigo: c.codigo, tipo: "ponto", paraQuem: `Ponto de contato: ${c.ponto_contato}`, desconto: `${c.desconto}%`, usos: String(c.max_usos),
+      validade: "sem validade", lp: c.stripe_criado_em ? "criado" : c.stripe_erro ? "erro" : "pendente",
+      situacao: c.contato_id ? `usado por ${nomeDe(c.contato_id)}` : "livre", ref: c.ponto_contato,
+    });
+  }
   for (const c of contatos) {
     if (!c.cupom || c.removido_em) continue;
     linhas.push({
@@ -549,3 +573,84 @@ export function catalogoCupons(contatos: ContatoCupom[], codigos: Codigo[], avul
 // Nome que aparece no campo "Parceiro" da página de cupons do weevoedu.com, com o tipo na frente.
 export const rotuloNaLP = (tipo: TipoCupom, nome: string) =>
   `${TIPOS_CUPOM.find((t) => t.valor === tipo)?.rotulo} · ${nome}`.slice(0, 500);
+
+// ---------- aba Parceiros: pontos de contato ----------
+
+type ContatoPonto = {
+  id: string; nome: string; empresa: string; telefone: string; status: string; ponto_contato: string; cupom: string | null;
+  status_atualizado_em: string | null; removido_em: string | null;
+};
+
+export type ConvidadoPonto = {
+  id: string; nome: string; empresa: string; telefone: string; status: string;
+  cupom: string;      // cupom pessoal ou cupom numerado do ponto de contato que a pessoa usou
+  inscrito: boolean;  // usou o cupom (se inscreveu, foi ou faltou)
+  veio: boolean;      // foi ao workshop
+  data: string | null; // data do workshop (AAAA-MM-DD), quando se sabe
+};
+
+export type LinhaPonto = {
+  ponto: string;
+  convidados: ConvidadoPonto[];
+  inscritos: number;
+  foram: number;
+  ultimo: string | null; // workshop mais recente em que um convidado esteve
+  cupons: CupomPonto[];
+};
+
+const FORA_DA_LISTA = ["", "Outros", "Verificar"];
+
+// Uma linha por ponto de contato, com quem ele convidou. O mais recente a levar alguém ao workshop fica no topo.
+// Convidado = contato da carteira que recebeu cupom ou já aceitou o convite, mais quem usou um cupom numerado do ponto.
+export function linhasPontos(
+  contatos: ContatoPonto[], cuponsPonto: CupomPonto[], responsaveis: string[],
+  turmaDoCupom: Map<string, string>, veioEm: Map<string, string>,
+): LinhaPonto[] {
+  const porId = new Map(contatos.map((c) => [c.id, c]));
+  const nomes = new Set([...responsaveis, ...contatos.filter((c) => !c.removido_em).map((c) => c.ponto_contato || ""), ...cuponsPonto.map((c) => c.ponto_contato)]);
+  const doPonto = new Map<string, CupomPonto>();
+  for (const cp of cuponsPonto) if (cp.contato_id) doPonto.set(cp.contato_id, cp);
+
+  const convidado = (c: ContatoPonto, cupom: string): ConvidadoPonto => {
+    const veio = ETAPAS_VEIO.includes(c.status);
+    const turma = cupom ? turmaDoCupom.get(cupom.toLowerCase()) || null : null;
+    const data = veio ? turma || veioEm.get(c.id)?.slice(0, 10) || c.status_atualizado_em?.slice(0, 10) || null : turma;
+    return {
+      id: c.id, nome: c.nome, empresa: c.empresa, telefone: c.telefone, status: c.status, cupom, veio, data,
+      inscrito: veio || ETAPAS_INSCRITO.includes(c.status) || c.status === FALTOU || !!turma,
+    };
+  };
+
+  const linhas: LinhaPonto[] = [];
+  for (const ponto of nomes) {
+    if (FORA_DA_LISTA.includes(ponto)) continue;
+    const lista = new Map<string, ConvidadoPonto>();
+    for (const c of contatos) {
+      if (c.removido_em || c.ponto_contato !== ponto) continue;
+      if (!c.cupom && !ETAPAS_INTERESSE.includes(c.status) && c.status !== FALTOU && !doPonto.has(c.id)) continue;
+      lista.set(c.id, convidado(c, doPonto.get(c.id)?.codigo || c.cupom || ""));
+    }
+    for (const cp of cuponsPonto) {
+      const c = cp.contato_id && cp.ponto_contato === ponto ? porId.get(cp.contato_id) : undefined;
+      if (c && !c.removido_em && !lista.has(c.id)) lista.set(c.id, convidado(c, cp.codigo));
+    }
+    const convidados = [...lista.values()].sort((a, b) =>
+      Number(b.veio) - Number(a.veio) || (b.data || "").localeCompare(a.data || "") || Number(b.inscrito) - Number(a.inscrito) || a.nome.localeCompare(b.nome, "pt"));
+    const foram = convidados.filter((c) => c.veio);
+    linhas.push({
+      ponto, convidados, inscritos: convidados.filter((c) => c.inscrito).length, foram: foram.length,
+      ultimo: foram.reduce<string | null>((m, c) => (c.data && (!m || c.data > m) ? c.data : m), null),
+      cupons: cuponsPonto.filter((c) => c.ponto_contato === ponto).sort((a, b) => a.numero - b.numero),
+    });
+  }
+  return linhas.sort((a, b) =>
+    (b.ultimo || "").localeCompare(a.ultimo || "") || b.foram - a.foram || b.convidados.length - a.convidados.length || a.ponto.localeCompare(b.ponto, "pt"));
+}
+
+// Data do workshop mais recente em que um convidado do anfitrião esteve presente.
+export function ultimoPresente(anfitriaoId: string, convidados: Convidado[], edicoes: Edicao[]): string | null {
+  const dataEd = new Map(edicoes.map((e) => [e.id, e.data]));
+  return convidados
+    .filter((c) => c.anfitriao_id === anfitriaoId && foiPresente(c) && c.edicao_id)
+    .reduce<string | null>((m, c) => { const d = dataEd.get(c.edicao_id!) || null; return d && (!m || d > m) ? d : m; }, null);
+}

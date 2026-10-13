@@ -391,6 +391,26 @@ export function juntarNomes(nomes: string[]) {
 export const MAIS_CUPONS =
   "Assim que tivermos mais cupons disponíveis, te enviamos. E se quiser convidar alguém antes disso, é só me avisar que a gente vê a disponibilidade para tentar conseguir um cupom para você.";
 
+// Agradecimento de uma vez por vários convidados que foram ao workshop (aba Parceiros do CRM).
+// pessoas: os convidados escolhidos; total: quantos convidados dessa pessoa já foram ao todo;
+// livres: códigos que ela ainda tem para convidar (anfitrião).
+export function msgAgradecimentoVarios(para: string, pessoas: { nome: string; empresa: string }[], total = pessoas.length, livres = 0) {
+  const rotulo = (p: { nome: string; empresa: string }) => firstName(p.nome) + (cleanEmpresa(p.empresa) ? ` (${cleanEmpresa(p.empresa)})` : "");
+  const obrigado = "Muito obrigado pela confiança em indicar o nosso trabalho.";
+  const linhas: string[] = [];
+  if (pessoas.length === 1) {
+    const p = pessoas[0], emp = cleanEmpresa(p.empresa);
+    linhas.push(`Oi, ${firstName(para)}! Passando para agradecer: ${firstName(p.nome)}${emp ? `, da ${emp},` : ""} esteve no workshop da Weevo, a convite seu. ${obrigado}`);
+  } else if (pessoas.length <= 4) {
+    linhas.push(`Oi, ${firstName(para)}! Passando para agradecer: ${juntarNomes(pessoas.map(rotulo))} estiveram no workshop da Weevo, a convite seu. ${obrigado}`);
+  } else {
+    linhas.push(`Oi, ${firstName(para)}! Passando para agradecer: ${pessoas.length} pessoas que você convidou estiveram no workshop da Weevo.`, "", ...pessoas.map((p) => `• ${rotulo(p)}`), "", obrigado);
+  }
+  if (total > pessoas.length) linhas.push("", `Ao todo, já são ${total} pessoas que você levou ao workshop. Isso faz muita diferença para a gente.`);
+  linhas.push("", (livres > 0 ? `Você ainda tem ${livres} ${livres === 1 ? "código disponível" : "códigos disponíveis"} para convidar. ` : "") + MAIS_CUPONS);
+  return linhas.join("\n");
+}
+
 type ContatoAgr =Pick<Contato, "id" | "nome" | "empresa" | "ponto_contato" | "status"> & { removido_em?: string | null };
 
 // Mensagem ao ponto de contato agradecendo por ter convidado alguém que foi ao workshop.

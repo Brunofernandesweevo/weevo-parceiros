@@ -372,8 +372,10 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
     try {
       aplicar(await rpc<Contato>("mudar_status", { p_id: c.id, p_status: st }));
       if (aviso) toast(aviso);
-    } catch {
-      toast("Não consegui salvar o status. Tente de novo.");
+    } catch (e) {
+      toast(/precisa_cadastro_parceiro/.test(String((e as { message?: string })?.message))
+        ? "\"Anfitrião ativo\" é só para parceiro cadastrado e ativo. Peça a Admin ou Operação para cadastrar no CRM de Parceiros."
+        : "Não consegui salvar o status. Tente de novo.");
     }
   }
 

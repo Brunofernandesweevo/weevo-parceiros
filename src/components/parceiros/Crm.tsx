@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { criarClienteNavegador } from "@/lib/supabase/client";
-import type { Anfitriao, Codigo, Comissao, Convidado, CupomAvulso, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
+import type { Anfitriao, Codigo, Comissao, Convidado, CupomAvulso, CupomPonto, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
+import { ETAPAS_VEIO } from "@/lib/regras";
+import { dataDaTurma } from "@/lib/usos-cupom";
 import Painel from "./Painel";
-import Anfitrioes from "./Anfitrioes";
+import Parceiros from "./Parceiros";
 import Convidados from "./Convidados";
 import Edicoes from "./Edicoes";
 import Comissoes from "./Comissoes";
@@ -29,6 +31,11 @@ export type Dados = {
   ea: EdicaoAnfitriao[];
   comissoes: Comissao[];
   avulsos: CupomAvulso[];
+  cuponsPonto: CupomPonto[];
+  // Data do workshop (AAAA-MM-DD) de cada cupom usado no weevoedu.com, pelo código em minúsculas.
+  turmaDoCupom: Map<string, string>;
+  // Primeira vez que cada contato chegou a "Foi ao workshop" (ou adiante), pelo histórico.
+  veioEm: Map<string, string>;
   config: Config | null;
   responsaveis: string[];
 };
@@ -53,10 +60,12 @@ const ABAS = [
 ] as const;
 export type Aba = (typeof ABAS)[number]["id"];
 
-async function todos<T>(sb: SupabaseClient, tabela: string, colunas = "*", ordem = "criado_em"): Promise<T[]> {
+type Consulta = ReturnType<ReturnType<SupabaseClient["from"]>["select"]>;
+
+async function todos<T>(sb: SupabaseClient, tabela: string, colunas = "*", ordem = "criado_em", filtro = (q: Consulta) => q): Promise<T[]> {
   const out: T[] = [];
   for (let de = 0; ; de += 1000) {
-    const { data, error } = await sb.from(tabela).select(colunas).order(ordem).range(de, de + 999);
+    const { data, error } = await filtro(sb.from(tabela).select(colunas)).order(ordem).range(de, de + 999);
     if (error) throw error;
     out.push(...((data as T[]) || []));
     if (!data || data.length < 1000) return out;
@@ -92,8 +101,22 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         sb.from("config_programa").select("*").eq("id", 1).maybeSingle(),
         sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
       ]);
+      // Dados da aba Parceiros. Se ainda não existirem no banco (migração 0012), o resto do CRM continua funcionando.
+      const [cuponsPonto, usos, veio] = await Promise.all([
+        todos<CupomPonto>(sb, "cupons_ponto", "*", "codigo").catch(() => []),
+        todos<{ codigo: string; turma: string; usado_em: string | null }>(sb, "usos_cupom", "codigo, turma, usado_em", "id").catch(() => []),
+        todos<{ contato_id: string; em: string }>(sb, "eventos", "contato_id, em", "id", (q) => q.eq("tipo", "status").in("para", ETAPAS_VEIO)).catch(() => []),
+      ]);
+      const turmaDoCupom = new Map<string, string>();
+      for (const u of usos) {
+        const t = dataDaTurma(u.turma, u.turma, u.usado_em);
+        if (t) turmaDoCupom.set(u.codigo.toLowerCase(), t);
+      }
+      const veioEm = new Map<string, string>();
+      for (const e of veio) if (!veioEm.has(e.contato_id) || e.em < veioEm.get(e.contato_id)!) veioEm.set(e.contato_id, e.em);
       setD({
         anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
+        cuponsPonto, turmaDoCupom, veioEm,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
       });
       setErro("");
@@ -152,7 +175,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
       ) : (
         (() => {
           const ctx: Ctx = { d, sb, admin, recarregar, toast, nomeDe, irPara, filtroInicial };
-          if (aba === "anfitrioes") return <Anfitrioes {...ctx} />;
+          if (aba === "anfitrioes") return <Parceiros {...ctx} />;
           if (aba === "convidados") return <Convidados {...ctx} />;
           if (aba === "edicoes") return <Edicoes {...ctx} />;
           if (aba === "comissoes") return <Comissoes {...ctx} />;
@@ -180,6 +203,11 @@ export function erroAmigavel(e: unknown) {
   if (/cupons_avulsos_pkey|codigo_em_uso/.test(m)) return "Esse código já existe. Escolha outro.";
   if (/cupons_avulsos.*check|codigo_livre/.test(m)) return "Confira desconto e motivo (código livre exige motivo e é só para o admin).";
   if (/base_codigo_check/.test(m)) return "O código base aceita só letras e números, de 2 a 24 caracteres.";
+  if (/precisa_cadastro_parceiro/.test(m)) return "Para ir a \"Anfitrião ativo\", cadastre e ative a pessoa como parceiro.";
+  if (/base_de_anfitriao/.test(m)) return "Já existe um anfitrião com esse nome no código. Fale com o admin.";
+  if (/base_de_ponto_contato/.test(m)) return "Esse nome no código já é usado nos cupons de um ponto de contato. Escolha outro.";
+  if (/ponto_invalido/.test(m)) return "Escolha um ponto de contato.";
+  if (/quantidade_invalida/.test(m)) return "A quantidade precisa ser de 1 a 20.";
   if (/so_admin/.test(m)) return "Só o admin pode fazer isso.";
   if (/comissao_precisa_ser_aprovada/.test(m)) return "Aprove a comissão antes de marcar como paga.";
   if (/so_operacao|row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso.";

@@ -19,13 +19,14 @@ constante (`crypto.timingSafeEqual`) e, se a variável não estiver configurada 
 
 ## Os cupons
 
-O CRM cria três tipos. O código é único no sistema todo e nunca é reaproveitado.
+O CRM cria quatro tipos. O código é único no sistema todo e nunca é reaproveitado.
 
 | Tipo | Padrão do código | Desconto | Usos |
 |---|---|---|---|
 | Convite ao parceiro (etapa 1) | `Convidado_Nome_Sobrenome` | 100% | 1 |
 | Pacote do anfitrião (convidados de um parceiro) | `Convidados_Base_NN` (ex.: `Convidados_Scopo_03`) | % definido por parceiro | normalmente 1 |
 | Cortesia Weevo | `Cortesia_Nome_Sobrenome` | % ou valor em R$ | definido na criação, pode ser ilimitado |
+| Cupom do ponto de contato | `Convidados_Nome_Sobrenome_NN` (ex.: `Convidados_Igor_Freire_01`) | % (padrão 100%) | 1, sem validade |
 
 Códigos aceitam letras, números, `_` e `-`, de 3 a 40 caracteres. O CRM compara sem diferenciar maiúscula e
 minúscula: o weevoedu.com deve aceitar o código digitado em qualquer caixa.

@@ -250,7 +250,18 @@ button.stat{cursor:pointer;font-weight:400}
 button.stat.ativa{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .chip.tipo-convite_parceiro{background:var(--gold-bg);color:var(--gold)}
 .chip.tipo-pacote{background:var(--info-bg);color:var(--info)}
+.chip.tipo-ponto{background:var(--gold-bg);color:var(--gold)}
 .chip.tipo-cortesia{background:var(--ok-bg);color:var(--ok)}
 .chip.lp-criado{background:var(--ok-bg);color:var(--ok)}
 .chip.lp-pendente{background:var(--warn-bg);color:var(--warn)}
 .chip.lp-erro{background:var(--bad-bg);color:var(--bad)}
+/* Aba Parceiros: seções, linha que abre e sublista de convidados */
+.secoes{display:flex;gap:6px;flex-wrap:wrap}
+.secoes button.ativa{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.admin-table td.abre{width:32px;padding-inline:4px}
+.admin-table td.abre button{padding:2px 8px;min-width:0}
+.admin-table tr.sublinha>td{background:var(--sunk);padding:10px 12px 14px}
+.sublista{display:grid;gap:10px}
+.sublista .admin-table td,.sublista .admin-table th{padding:4px 6px}
+.sublista .acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.admin-table td.num{text-align:right;font-variant-numeric:tabular-nums}

@@ -42,7 +42,7 @@ export async function criarNaLP(c: {
   }
 }
 
-// Cria na landing page os pacotes dos anfitriões e as cortesias Weevo ainda pendentes.
+// Cria na landing page os pacotes dos anfitriões, os cupons dos pontos de contato e as cortesias Weevo ainda pendentes.
 // Recebe um cliente com a chave secreta (as mudanças entram no histórico como "sistema").
 export async function sincronizarCodigos(admin: SupabaseClient) {
   const res = { ok: true, criados: 0, ja_existiam: 0, falhas: 0, motivo: "" };
@@ -69,6 +69,20 @@ export async function sincronizarCodigos(admin: SupabaseClient) {
     } else {
       res.falhas++;
       await admin.from("codigos").update({ stripe_erro: r.erro?.slice(0, 200) ?? "erro" }).eq("codigo", c.codigo);
+    }
+  }
+
+  const { data: doPonto } = await admin.from("cupons_ponto").select("codigo, ponto_contato, desconto, max_usos")
+    .is("stripe_criado_em", null).order("codigo");
+  for (const c of doPonto || []) {
+    const r = await criarNaLP({ codigo: c.codigo, parceiro: rotuloNaLP("ponto", c.ponto_contato), desconto: c.desconto, maxUsos: c.max_usos ?? 1, expiraEm: null });
+    if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
+    if (r.ok) {
+      r.jaExistia ? res.ja_existiam++ : res.criados++;
+      await admin.from("cupons_ponto").update({ stripe_criado_em: new Date().toISOString(), stripe_id: r.stripeId ?? null, stripe_erro: null }).eq("codigo", c.codigo);
+    } else {
+      res.falhas++;
+      await admin.from("cupons_ponto").update({ stripe_erro: r.erro?.slice(0, 200) ?? "erro" }).eq("codigo", c.codigo);
     }
   }
 

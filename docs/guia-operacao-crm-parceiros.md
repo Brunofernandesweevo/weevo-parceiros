@@ -17,6 +17,7 @@ Nunca use "Amigos" em código. É sempre "convidado de fulano".
 | Convite ao parceiro | Potencial parceiro conhecer o workshop | `Convidado_Nome_Sobrenome` | 100%, 1 uso |
 | Pacote do anfitrião | Clientes do parceiro (ou do cliente que indica) | `Convidados_Empresa_NN` | Pela regra do parceiro |
 | Cortesia Weevo | Cliente final, sem parceiro no meio | `Cortesia_Nome_Sobrenome` | 100%, 50% ou livre (em % ou R$) |
+| Cupom do ponto de contato | Quem o ponto de contato quiser convidar (criado na aba Parceiros > Pontos de contato > "Criar cupom") | `Convidados_Nome_Sobrenome_NN` | 100% (editável), 1 uso, sem validade |
 
 O código é sempre gerado no padrão a partir do nome. Código livre só o admin cria, e precisa de motivo.
 Códigos do mês valem até o último dia do mês. Os livres expiram na virada; os usados ficam no histórico.
@@ -33,9 +34,30 @@ e manda para ele no WhatsApp.
 
 **Dia 3:** para quem ainda não usou nenhum convite, um lembrete só. Nunca mais que um (5 é teto, não meta).
 
+## Aba Parceiros
+
+Duas seções:
+
+- **Pontos de contato:** cada pessoa do time, com quem ela convidou (contatos da carteira que receberam cupom ou
+  aceitaram o convite, mais quem usou um cupom numerado dela), quantos usaram o cupom e quantos foram ao workshop.
+  Quem levou alguém ao workshop mais recente fica no topo. Clique na linha para ver os convidados; marque quem entra
+  no agradecimento e use **"Agradecer"** para mandar uma mensagem só, com todos. **"Criar cupom"** cria cupons
+  numerados no nome dela (`Convidados_Igor_Freire_01`, `_02`...), que vão na hora para o weevoedu.com. Quando alguém
+  se inscreve com um deles, o CRM liga o cupom à pessoa (acha pelo telefone ou cadastra na carteira do ponto de
+  contato) e a leva para "Se inscreveu no workshop".
+- **Anfitriões:** os parceiros cadastrados, também do mais recente para o mais antigo (pelo último convidado
+  presente). A seta abre os convidados com a mesma escolha para o agradecimento; clicar na linha abre a ficha.
+
+**"Anfitrião ativo" só pelo cadastro.** No Funil, levar alguém para essa etapa abre o cadastro de parceiro (ou a
+ficha, se já for cadastrado). A etapa muda sozinha quando o parceiro fica Ativo. Na página de Convites a escolha
+manual dessa etapa é recusada.
+
+Datas antigas: o histórico de quem foi ao workshop foi marcado de uma vez em 09/10/2026, sem a data de cada turma.
+Para esses, a data mostrada é a da marcação. As novas vêm da turma do weevoedu.com (ou do dia em que a etapa mudou).
+
 ## Passo a passo
 
-1. **Novo parceiro** (aba Parceiros > "+ Novo parceiro"), em 3 passos: **quem é** (da base ou cadastro novo),
+1. **Novo parceiro** (aba Parceiros > Anfitriões > "+ Novo parceiro", ou levando o contato até "Anfitrião ativo" no Funil), em 3 passos: **quem é** (da base ou cadastro novo),
    **por que é parceiro** (motivo, ICP, motivação) e **regra da parceria** (quantidade, desconto, frequência,
    desconto extra). Ele nasce como Candidato.
 2. **Ficha:** complete retribuição (comissão 20%, matrícula da equipe ou reconhecimento), onda, responsável e data

@@ -5,13 +5,15 @@ import { ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bat
 import { baixarCSV } from "@/lib/navegador";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
+import { Ficha, NovoParceiro } from "./Anfitrioes";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 const COLUNAS = STATUSES.filter((s) => s !== "A contatar");
 const ENCERRADAS = SAIDAS;
 const curto = (s: string) => (s === SEMP ? "Sem perfil" : s);
 
-export default function Funil({ d, sb, toast, recarregar }: Ctx) {
+export default function Funil(ctx: Ctx) {
+  const { d, sb, toast, recarregar } = ctx;
   const [busca, setBusca] = useState("");
   const [ponto, setPonto] = useState("");
   const [perfil, setPerfil] = useState("");
@@ -21,6 +23,9 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
   const [agradecer, setAgradecer] = useState<ContatoMin | null>(null);
+  const [cadastro, setCadastro] = useState<string | null>(null);
+  const [ficha, setFicha] = useState<string | null>(null);
+  const anfFicha = ficha ? d.anfitrioes.find((a) => a.contato_id === ficha) : undefined;
 
   const statusDe = (c: ContatoMin) => mudou[c.id] ?? c.status;
 
@@ -43,6 +48,15 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
   async function mover(id: string, st: string) {
     const c = d.porId.get(id);
     if (!c || statusDe(c) === st) return;
+    // "Anfitrião ativo" é o parceiro cadastrado e ativo: abre o cadastro (ou a ficha, para ativar).
+    // A etapa muda sozinha quando o parceiro fica Ativo.
+    if (st === "Anfitrião ativo" && !d.anfitrioes.some((a) => a.contato_id === id && a.situacao === "ativo")) {
+      if (d.anfitrioes.some((a) => a.contato_id === id)) {
+        setFicha(id);
+        return toast(`Para ir a "Anfitrião ativo", deixe ${c.nome.split(" ")[0]} como Ativo na ficha e salve.`);
+      }
+      return setCadastro(id);
+    }
     setMudou((m) => ({ ...m, [id]: st }));
     const { error } = await sb.rpc("mudar_status", { p_id: id, p_status: st });
     if (error) {
@@ -136,6 +150,11 @@ export default function Funil({ d, sb, toast, recarregar }: Ctx) {
         })}
       </div>
 
+      {cadastro && (
+        <NovoParceiro {...ctx} inicial={cadastro} fechar={() => setCadastro(null)}
+          abrir={(id) => { setCadastro(null); setFicha(id); toast("Parceiro cadastrado. Para ir a \"Anfitrião ativo\", complete o ICP, marque Ativo e salve."); }} />
+      )}
+      {anfFicha && <Ficha {...ctx} a={anfFicha} fechar={() => setFicha(null)} />}
       {agradecer && (
         <ModalAgradecer para={agradecer.ponto_contato} telefone="" texto={msgAgradecimento(agradecer, d.contatos)} toast={toast} fechar={() => setAgradecer(null)} />
       )}

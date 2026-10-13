@@ -58,6 +58,43 @@ export async function registrarConvidadoPorCodigo(admin: SupabaseClient, codigo:
   return { ok: true as const, acao: "convidado_criado", convidado_id: novo.id as string };
 }
 
+// Cupom de ponto de contato (Convidados_Nome_Sobrenome_NN) usado na landing page: liga o cupom ao contato que usou
+// (pelo telefone; se não estiver na base, entra na carteira do ponto de contato) e leva o contato a "Se inscreveu no workshop".
+// Devolve null se o código não é de ponto de contato.
+export async function registrarContatoPorCupomPonto(admin: SupabaseClient, codigo: string, b: DadosInscricao, origem = "automático (landing page)") {
+  const { data: cp } = await admin.from("cupons_ponto").select("codigo, ponto_contato, contato_id").ilike("codigo", escaparLike(codigo)).maybeSingle();
+  if (!cp) return null;
+  let contatoId = cp.contato_id as string | null;
+  const dig = b.whatsapp.replace(/\D/g, "");
+  if (!contatoId && dig.length >= 8) {
+    const { data: achados } = await admin.from("contatos").select("id, telefone").is("removido_em", null).ilike("telefone", `%${dig.slice(-4)}%`);
+    contatoId = (achados || []).find((c) => c.telefone.replace(/\D/g, "").slice(-8) === dig.slice(-8))?.id ?? null;
+  }
+  if (!contatoId) {
+    const nome = b.nome.trim() || "Sem nome";
+    const id = `cupom-${nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "")}-${Date.now()}`;
+    const { error } = await admin.from("contatos").insert({
+      id, nome, empresa: b.empresa.trim(), telefone: b.whatsapp.trim(), tipo: "Cliente", ponto_contato: cp.ponto_contato,
+      ponto_contato_original: cp.ponto_contato, origem: "indicacao", status: "A contatar",
+    });
+    if (error) return { ok: false as const, erro: error.message };
+    await admin.from("eventos").insert({ contato_id: id, tipo: "criacao", para: `${nome} (usou o cupom ${cp.codigo} de ${cp.ponto_contato})`, usuario_email: origem });
+    contatoId = id;
+  }
+  if (!cp.contato_id) {
+    // Se foi usado, o cupom existe na landing page.
+    await admin.from("cupons_ponto").update({ contato_id: contatoId, usado_em: new Date().toISOString() }).eq("codigo", cp.codigo);
+    await admin.from("cupons_ponto").update({ stripe_criado_em: new Date().toISOString() }).eq("codigo", cp.codigo).is("stripe_criado_em", null);
+  }
+  const { data: contato } = await admin.from("contatos").select("id, status").eq("id", contatoId).maybeSingle();
+  const i = contato ? ORDEM.indexOf(contato.status) : -1;
+  if (contato && i >= 0 && i < ORDEM.indexOf("Se inscreveu no workshop")) {
+    await admin.from("contatos").update({ status: "Se inscreveu no workshop", status_atualizado_em: new Date().toISOString() }).eq("id", contato.id);
+    await admin.from("eventos").insert({ contato_id: contato.id, tipo: "status", de: contato.status, para: "Se inscreveu no workshop", usuario_email: origem });
+  }
+  return { ok: true as const, acao: "cupom_ponto", contato_id: contatoId };
+}
+
 // Leads do weevoedu.com (busca automática ou CSV): grava quem usou cada código, cria ou avança o convidado
 // do anfitrião e o contato da etapa 1. Repetir não duplica.
 export async function registrarLeads(admin: SupabaseClient, leads: Record<string, unknown>[], origem: "importacao" | "landing_page", quem: string) {
@@ -72,7 +109,9 @@ export async function registrarLeads(admin: SupabaseClient, leads: Record<string
     vistos.add(ins.codigo.toLowerCase());
     const conv = await registrarConvidadoPorCodigo(admin, ins.codigo, ins);
     if (conv?.ok) convidados++;
-    else if (!conv && await avancarContatoPorCupom(admin, ins.codigo, quem)) contatos++;
+    if (conv) continue;
+    if ((await registrarContatoPorCupomPonto(admin, ins.codigo, ins, quem))?.ok) contatos++;
+    else if (await avancarContatoPorCupom(admin, ins.codigo, quem)) contatos++;
   }
   return { ok: true as const, usos: usos.length, convidados, contatos };
 }

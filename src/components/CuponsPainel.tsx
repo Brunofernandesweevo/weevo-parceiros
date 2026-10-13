@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { TIPOS_CUPOM, catalogoCupons, descRegra, type Anfitriao, type Codigo, type CupomAvulso, type TipoCupom } from "@/lib/parceiros";
+import { TIPOS_CRIAVEIS, TIPOS_CUPOM, catalogoCupons, descRegra, type Anfitriao, type Codigo, type CupomAvulso, type CupomPonto, type TipoCupom } from "@/lib/parceiros";
 import { genCupom, type Contato } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
 import { origemDoCodigo, resumoPorQuem, type UsoCupom } from "@/lib/usos-cupom";
@@ -43,6 +43,7 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
   const [codigos, setCodigos] = useState<Codigo[]>([]);
   const [anfitrioes, setAnfitrioes] = useState<Anfitriao[]>([]);
   const [avulsos, setAvulsos] = useState<CupomAvulso[]>([]);
+  const [doPonto, setDoPonto] = useState<CupomPonto[]>([]);
   const [busca, setBusca] = useState("");
   const [fTipo, setFTipo] = useState<"" | TipoCupom>("");
   const [fLp, setFLp] = useState("");
@@ -53,28 +54,30 @@ export default function CuponsPainel({ sb, admin, veTudo, contatos, toast, fecha
   const [importando, setImportando] = useState(false);
 
   const carregar = useCallback(async () => {
-    const [a, c, v, u] = await Promise.all([
+    const [a, c, v, u, p] = await Promise.all([
       veTudo ? sb.from("anfitrioes").select("*") : Promise.resolve({ data: [] }),
       veTudo ? sb.from("codigos").select("*").order("numero") : Promise.resolve({ data: [] }),
       sb.from("cupons_avulsos").select("*").order("criado_em", { ascending: false }),
       sb.from("usos_cupom").select("*").order("usado_em", { ascending: false }),
+      sb.from("cupons_ponto").select("*").order("criado_em", { ascending: false }),
     ]);
     setAnfitrioes((a.data as Anfitriao[]) || []);
     setCodigos((c.data as Codigo[]) || []);
     setAvulsos((v.data as CupomAvulso[]) || []);
     setUsos((u.data as UsoCupom[]) || []);
+    setDoPonto((p.data as CupomPonto[]) || []);
   }, [sb, veTudo]);
   useEffect(() => { carregar(); }, [carregar]);
 
   const porId = useMemo(() => new Map(contatos.map((c) => [c.id, c])), [contatos]);
   const nomeDe = useCallback((id: string) => { const c = porId.get(id); return c ? c.nome + (c.empresa ? ` (${c.empresa})` : "") : id; }, [porId]);
-  const todos = useMemo(() => catalogoCupons(contatos, codigos, avulsos, nomeDe), [contatos, codigos, avulsos, nomeDe]);
+  const todos = useMemo(() => catalogoCupons(contatos, codigos, avulsos, nomeDe, doPonto), [contatos, codigos, avulsos, nomeDe, doPonto]);
   const usosPorCodigo = useMemo(() => {
     const m = new Map<string, UsoCupom[]>();
     for (const u of usos) m.set(u.codigo.toLowerCase(), [...(m.get(u.codigo.toLowerCase()) || []), u]);
     return m;
   }, [usos]);
-  const resumo = useMemo(() => resumoPorQuem(usos, origemDoCodigo(contatos, codigos, avulsos, nomeDe)), [usos, contatos, codigos, avulsos, nomeDe]);
+  const resumo = useMemo(() => resumoPorQuem(usos, origemDoCodigo(contatos, codigos, avulsos, nomeDe, doPonto)), [usos, contatos, codigos, avulsos, nomeDe, doPonto]);
   const tipos = TIPOS_CUPOM.filter((t) => veTudo || t.valor !== "pacote");
   const linhas = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -306,7 +309,7 @@ function CriarCupom({ sb, admin, veTudo, contatos, anfitrioes, usadosBase, nomeD
     fechar();
   }
 
-  const tipos = TIPOS_CUPOM.filter((t) => veTudo || t.valor !== "pacote");
+  const tipos = TIPOS_CRIAVEIS.filter((t) => veTudo || t.valor !== "pacote");
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="criarCupom" onClick={(e) => e.target === e.currentTarget && fechar()}>

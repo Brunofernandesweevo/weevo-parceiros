@@ -1,19 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   Anfitriao, Codigo, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
-  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio,
+  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio, dataBR, ultimoPresente,
 } from "@/lib/parceiros";
-import { waHtml } from "@/lib/regras";
+import { msgAgradecimentoVarios, waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
 import { erroAmigavel, type Ctx } from "./Crm";
+import ModalAgradecer from "../ModalAgradecer";
 
 const rotulo = (lista: { valor: string; rotulo: string }[], v: string | null) => lista.find((x) => x.valor === v)?.rotulo || "";
 
 // Cadastra na landing page, na hora, os códigos que acabaram de ser gerados (sem esperar a sincronização automática).
 // Devolve o texto para o aviso. Se falhar, os códigos ficam pendentes e a rotina diária tenta de novo.
-async function enviarParaLP() {
+export async function enviarParaLP() {
   const r = await fetch("/api/parceiros/stripe", { method: "POST" }).catch(() => null);
   const res = r ? await r.json().catch(() => ({})) : {};
   if (res.ok) return res.falhas ? `${res.falhas} código(s) com erro na landing page` : "cadastrados na landing page";
@@ -34,6 +35,11 @@ export default function Anfitrioes(ctx: Ctx) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const [expandido, setExpandido] = useState<string | null>(null);
+  // Convidados marcados para o agradecimento, por anfitrião. Sem escolha: todos os presentes.
+  const [marcados, setMarcados] = useState<Record<string, Set<string>>>({});
+  const [agradecer, setAgradecer] = useState<string | null>(null);
+  const dataEd = useMemo(() => new Map(d.edicoes.map((e) => [e.id, e.data])), [d.edicoes]);
 
   const linhas = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -42,15 +48,30 @@ export default function Anfitrioes(ctx: Ctx) {
       .filter((a) => !q || (nomeDe(a.contato_id) + " " + a.base_codigo).toLowerCase().includes(q))
       .map((a) => {
         const cods = d.codigos.filter((c) => c.anfitriao_id === a.contato_id && (a.periodicidade === "unica" || c.mes === mes));
-        const meus = d.convidados.filter((c) => c.anfitriao_id === a.contato_id);
+        const meus = d.convidados.filter((c) => c.anfitriao_id === a.contato_id)
+          .sort((x, y) => Number(foiPresente(y)) - Number(foiPresente(x)) || (dataEd.get(y.edicao_id || 0) || "").localeCompare(dataEd.get(x.edicao_id || 0) || ""));
         return {
-          a, cods, usados: cods.filter((c) => c.situacao === "enviado" || c.situacao === "usado").length,
+          a, cods, meus, usados: cods.filter((c) => c.situacao === "enviado" || c.situacao === "usado").length,
           presentes: meus.filter(foiPresente).length, compras: meus.filter((c) => c.etapa === "Comprou a imersão").length,
-          luz: farol(a, d.convidados, d.codigos, d.edicoes, hoje),
+          luz: farol(a, d.convidados, d.codigos, d.edicoes, hoje), ultimo: ultimoPresente(a.contato_id, d.convidados, d.edicoes),
+          livres: cods.filter((c) => c.situacao === "livre").length,
         };
       })
-      .sort((x, y) => Number(y.a.situacao === "ativo") - Number(x.a.situacao === "ativo") || nomeDe(x.a.contato_id).localeCompare(nomeDe(y.a.contato_id), "pt"));
-  }, [d, busca, fPrograma, fSituacao, nomeDe, mes, hoje]);
+      // O anfitrião com convidado presente no workshop mais recente fica no topo.
+      .sort((x, y) => (y.ultimo || "").localeCompare(x.ultimo || "") || Number(y.a.situacao === "ativo") - Number(x.a.situacao === "ativo")
+        || nomeDe(x.a.contato_id).localeCompare(nomeDe(y.a.contato_id), "pt"));
+  }, [d, busca, fPrograma, fSituacao, nomeDe, mes, hoje, dataEd]);
+
+  type Linha = (typeof linhas)[number];
+  const escolhidos = (l: Linha) => {
+    const m = marcados[l.a.contato_id];
+    return l.meus.filter((c) => foiPresente(c) && (!m || m.has(c.id)));
+  };
+  function marcar(l: Linha, id: string, sim: boolean) {
+    const atual = new Set(escolhidos(l).map((c) => c.id));
+    if (sim) atual.add(id); else atual.delete(id);
+    setMarcados((m) => ({ ...m, [l.a.contato_id]: atual }));
+  }
 
   async function gerarTodos() {
     setOcupado(true);
@@ -89,33 +110,92 @@ export default function Anfitrioes(ctx: Ctx) {
       </div>
 
       {linhas.length === 0 ? (
-        <div className="empty">Nenhum parceiro ainda. Clique em &quot;+ Novo parceiro&quot;.</div>
+        <div className="empty">Nenhum anfitrião ainda. Clique em &quot;+ Novo parceiro&quot; ou leve o contato até &quot;Anfitrião ativo&quot; no Funil.</div>
       ) : (
         <div className="tbl-wrap">
           <table className="admin-table">
             <thead>
-              <tr><th></th><th>Parceiro</th><th>Programa</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Convites</th><th>Presentes</th><th>Imersões</th><th>Retribuição</th></tr>
+              <tr><th></th><th></th><th>Parceiro</th><th>Último workshop</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Convites usados</th><th>Presentes</th><th>Imersões</th><th>Retribuição</th><th></th></tr>
             </thead>
             <tbody>
-              {linhas.map((l) => (
-                <tr key={l.a.contato_id} className="clicavel" onClick={() => setAberto(l.a.contato_id)}>
-                  <td><span className={`farol ${l.luz}`} title={{ verde: "Presente nos últimos 90 dias", ambar: "Usando convites, sem presente ainda", vermelho: "Ativo sem uso", cinza: "Não ativo" }[l.luz]} /></td>
-                  <td><b>{nomeDe(l.a.contato_id)}</b><div className="sub mono">{l.a.base_codigo}</div></td>
-                  <td>{l.a.programa === "parceiro" ? "Parceiro" : "Cliente que indica"}</td>
-                  <td>{rotulo(SITUACOES, l.a.situacao)}</td>
-                  <td className="sub">{descRegra(l.a)}</td>
-                  <td>{icpPontos(l.a)}/5</td>
-                  <td>{l.cods.length ? `${l.usados}/${l.cods.length}` : "nenhum"}</td>
-                  <td>{l.presentes}</td>
-                  <td>{l.compras}</td>
-                  <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : ""}</td>
-                </tr>
-              ))}
+              {linhas.map((l) => {
+                const abre = expandido === l.a.contato_id;
+                const nAgr = escolhidos(l).length;
+                return (
+                  <Fragment key={l.a.contato_id}>
+                    <tr className="clicavel" onClick={() => setAberto(l.a.contato_id)} title="Abrir a ficha">
+                      <td className="abre" onClick={(e) => e.stopPropagation()}>
+                        <button type="button" aria-expanded={abre} aria-label={`${abre ? "Fechar" : "Ver"} convidados de ${nomeDe(l.a.contato_id)}`}
+                          onClick={() => setExpandido(abre ? null : l.a.contato_id)}>{abre ? "▾" : "▸"}</button>
+                      </td>
+                      <td><span className={`farol ${l.luz}`} title={{ verde: "Presente nos últimos 90 dias", ambar: "Usando convites, sem presente ainda", vermelho: "Ativo sem uso", cinza: "Não ativo" }[l.luz]} /></td>
+                      <td><b>{nomeDe(l.a.contato_id)}</b><div className="sub mono">{l.a.base_codigo} · {l.a.programa === "parceiro" ? "Parceiro" : "Cliente que indica"}</div></td>
+                      <td>{l.ultimo ? `${dataBR(l.ultimo)}/${l.ultimo.slice(2, 4)}` : <span className="sub">nenhum ainda</span>}</td>
+                      <td>{rotulo(SITUACOES, l.a.situacao)}</td>
+                      <td className="sub">{descRegra(l.a)}</td>
+                      <td>{icpPontos(l.a)}/5</td>
+                      <td>{l.cods.length ? `${l.usados}/${l.cods.length}` : "nenhum"}</td>
+                      <td>{l.presentes}</td>
+                      <td>{l.compras}</td>
+                      <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : ""}</td>
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <button type="button" disabled={nAgr === 0} onClick={() => setAgradecer(l.a.contato_id)}
+                          title={nAgr ? `Agradecer por ${nAgr} ${nAgr === 1 ? "convidado presente" : "convidados presentes"}` : "Nenhum convidado presente ainda"}>
+                          Agradecer{nAgr ? ` (${nAgr})` : ""}
+                        </button>
+                      </td>
+                    </tr>
+                    {abre && (
+                      <tr className="sublinha">
+                        <td colSpan={12}>
+                          {l.meus.length === 0 ? <p className="sub">Nenhum convidado ainda.</p> : (
+                            <table className="admin-table">
+                              <thead><tr><th>Agradecer</th><th>Convidado</th><th>Código</th><th>Etapa</th><th>Workshop</th></tr></thead>
+                              <tbody>
+                                {l.meus.map((c) => {
+                                  const data = c.edicao_id ? dataEd.get(c.edicao_id) : undefined;
+                                  return (
+                                    <tr key={c.id}>
+                                      <td>
+                                        {foiPresente(c) && (
+                                          <input type="checkbox" style={{ width: "auto" }} aria-label={`Incluir ${c.nome} no agradecimento`}
+                                            checked={escolhidos(l).some((x) => x.id === c.id)} onChange={(e) => marcar(l, c.id, e.target.checked)} />
+                                        )}
+                                      </td>
+                                      <td><b>{c.nome}</b>{c.empresa ? <div className="sub">{c.empresa}</div> : null}</td>
+                                      <td className="mono">{c.codigo || ""}</td>
+                                      <td>{c.etapa}</td>
+                                      <td>{data ? `${dataBR(data)}/${data.slice(2, 4)}` : ""}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
+      {agradecer && (() => {
+        const l = linhas.find((x) => x.a.contato_id === agradecer);
+        if (!l) return null;
+        return (
+          <ModalAgradecer
+            para={nomeDe(l.a.contato_id)}
+            telefone={d.porId.get(l.a.contato_id)?.telefone || ""}
+            texto={msgAgradecimentoVarios(d.porId.get(l.a.contato_id)?.nome || nomeDe(l.a.contato_id), escolhidos(l), l.presentes, l.livres)}
+            toast={toast}
+            fechar={() => setAgradecer(null)}
+          />
+        );
+      })()}
       {novo && <NovoParceiro {...ctx} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
       {aberto && d.anfitrioes.find((a) => a.contato_id === aberto) && (
         <Ficha {...ctx} a={d.anfitrioes.find((a) => a.contato_id === aberto)!} fechar={() => setAberto(null)} />
@@ -158,11 +238,11 @@ function CamposRegra({ programa, r, set }: { programa: Programa; r: Regra; set: 
 
 // ---------- cadastro em 3 passos ----------
 
-function NovoParceiro({ d, sb, recarregar, toast, fechar, abrir }: Ctx & { fechar: () => void; abrir: (id: string) => void }) {
+export function NovoParceiro({ d, sb, recarregar, toast, fechar, abrir, inicial }: Ctx & { fechar: () => void; abrir: (id: string) => void; inicial?: string }) {
   const [passo, setPasso] = useState(1);
   const [daBase, setDaBase] = useState(true);
   const [q, setQ] = useState("");
-  const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [escolhido, setEscolhido] = useState<string | null>(inicial ?? null);
   const [quem, setQuem] = useState({ nome: "", empresa: "", telefone: "", segmento: "", ponto: "" });
   const [programa, setPrograma] = useState<Programa>("parceiro");
   const [motivo, setMotivo] = useState("");
@@ -324,7 +404,7 @@ function NovoParceiro({ d, sb, recarregar, toast, fechar, abrir }: Ctx & { fecha
 
 // ---------- ficha ----------
 
-function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: Ctx & { a: Anfitriao; fechar: () => void }) {
+export function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fechar }: Ctx & { a: Anfitriao; fechar: () => void }) {
   const hoje = hojeSP();
   const mes = mesDe(hoje);
   const [f, setF] = useState<Anfitriao>(a);

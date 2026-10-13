@@ -2,13 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { tokenValido } from "@/lib/integracao";
 import { chaveUso, ehCodigo } from "@/lib/usos-cupom";
-import { avancarContatoPorCupom, registrarConvidadoPorCodigo, registrarUsos } from "@/lib/usos-cupom-servidor";
+import { avancarContatoPorCupom, registrarContatoPorCupomPonto, registrarConvidadoPorCodigo, registrarUsos } from "@/lib/usos-cupom-servidor";
 
 // Chamado pela landing page (lp-weevo) quando uma inscrição é confirmada com um código.
 // Authorization: Bearer LP_WEBHOOK_TOKEN
 // Corpo: { evento, codigo, nome, whatsapp, email, empresa, cargo, funcionarios, data_evento (AAAA-MM-DD), valor_pago? }
 //  - Todo código usado fica registrado em usos_cupom (quem usou), mesmo os criados fora do sistema.
 //  - Código de anfitrião (Convidados_Empresa_NN): cria ou avança o convidado para "Inscrito".
+//  - Cupom de ponto de contato (Convidados_Nome_Sobrenome_NN): liga ao contato que usou (ou cria na carteira do ponto).
 //  - Cupom pessoal da etapa 1 (Convidado_Nome_Sobrenome): o contato vai para "Se inscreveu no workshop".
 
 export async function POST(req: NextRequest) {
@@ -29,15 +30,22 @@ export async function POST(req: NextRequest) {
     }], "landing_page");
   }
 
-  // 1) Código de anfitrião
-  const conv = await registrarConvidadoPorCodigo(admin, codigo, {
+  const dados = {
     nome: txt("nome"), whatsapp: txt("whatsapp"), email: txt("email"), empresa: txt("empresa"), cargo: txt("cargo"),
     funcionarios: txt("funcionarios"), data_evento: txt("data_evento"),
-  });
+  };
+
+  // 1) Código de anfitrião
+  const conv = await registrarConvidadoPorCodigo(admin, codigo, dados);
   if (conv && !conv.ok) return NextResponse.json({ ok: false, erro: conv.erro }, { status: 500 });
   if (conv) return NextResponse.json(conv);
 
-  // 2) Cupom pessoal da etapa 1
+  // 2) Cupom de ponto de contato
+  const ponto = await registrarContatoPorCupomPonto(admin, codigo, dados);
+  if (ponto && !ponto.ok) return NextResponse.json({ ok: false, erro: ponto.erro }, { status: 500 });
+  if (ponto) return NextResponse.json(ponto);
+
+  // 3) Cupom pessoal da etapa 1
   const contatoId = await avancarContatoPorCupom(admin, codigo);
   if (contatoId) return NextResponse.json({ ok: true, acao: "contato", contato_id: contatoId });
   return NextResponse.json({ ok: true, acao: "ignorado", motivo: "codigo_desconhecido" });
