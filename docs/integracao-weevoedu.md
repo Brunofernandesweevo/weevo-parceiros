@@ -3,7 +3,7 @@
 Para o Vinicius (lp-weevo). Objetivo: todo cupom criado no CRM de Parceiros já existir no weevoedu.com quando o
 convidado for usar, e o CRM saber na hora quem usou cada cupom (para contar os convites usados de cada parceiro).
 
-- CRM de Parceiros: `https://weevo-parceiros-bruno.vercel.app` (Next.js na Vercel, banco Supabase).
+- CRM de Parceiros: `https://weevo-parceiro-atualizado.vercel.app` (Next.js na Vercel, banco Supabase).
 - Lado do CRM: **pronto e no ar**. Ele já chama as rotas 1 e 3 a cada 5 minutos e já recebe a rota 2.
 - Lado do weevoedu.com: implementar as 3 rotas abaixo.
 - As senhas são entregues pelo Bruno em mensagem privada. Nunca colocar em código, planilha, URL ou log.
@@ -11,7 +11,7 @@ convidado for usar, e o CRM saber na hora quem usou cada cupom (para contar os c
 | # | Rota | Quem chama | Senha (variável no Railway) |
 |---|---|---|---|
 | 1 | `POST https://weevoedu.com/api/integracoes/cupons` | CRM → weevoedu | `COUPON_CREATE_API_TOKEN` |
-| 2 | `POST https://weevo-parceiros-bruno.vercel.app/api/integracao/lp` | weevoedu → CRM | `CRM_WEBHOOK_TOKEN` |
+| 2 | `POST https://weevo-parceiro-atualizado.vercel.app/api/integracao/lp` | weevoedu → CRM | `CRM_WEBHOOK_TOKEN` |
 | 3 | `GET https://weevoedu.com/api/integracoes/leads` | CRM → weevoedu | `LEADS_API_TOKEN` |
 
 Todas usam o cabeçalho `Authorization: Bearer <senha>`, JSON em UTF-8 e HTTPS. Sugestão: comparar a senha em tempo
@@ -83,7 +83,7 @@ curl -X POST https://weevoedu.com/api/integracoes/cupons \
 
 ## 2. Avisar inscrição com cupom (weevoedu → CRM)
 
-`POST https://weevo-parceiros-bruno.vercel.app/api/integracao/lp`
+`POST https://weevo-parceiro-atualizado.vercel.app/api/integracao/lp`
 
 Chamar **na hora** em que uma inscrição for confirmada com cupom (inclusive cupom de 100%, sem pagamento). Se o
 pagamento for confirmado depois, pode chamar de novo com a situação atualizada: repetir não duplica.
@@ -128,7 +128,7 @@ segundos, e só registrar em log se falhar.
 Teste:
 
 ```bash
-curl -X POST https://weevo-parceiros-bruno.vercel.app/api/integracao/lp \
+curl -X POST https://weevo-parceiro-atualizado.vercel.app/api/integracao/lp \
   -H "Authorization: Bearer $CRM_WEBHOOK_TOKEN" -H "Content-Type: application/json" \
   -d '{"evento":"teste","codigo":"Cortesia_Teste_Integracao","nome":"Teste","email":"teste@weevoedu.com","data_evento":"2026-10-07"}'
 ```

@@ -3,7 +3,7 @@
 -- GET <crm_url>/api/cron/sincronizar com o CRON_SECRET. Só acrescenta: não altera nem apaga nada que já existe.
 --
 -- ANTES de rodar este arquivo, guarde no cofre do Supabase (troque os textos entre aspas, uma vez só):
---   select vault.create_secret('https://weevo-parceiros-bruno.vercel.app', 'crm_url');
+--   select vault.create_secret('https://weevo-parceiro-atualizado.vercel.app', 'crm_url');
 --   select vault.create_secret('<o mesmo CRON_SECRET cadastrado na Vercel>', 'cron_secret');
 -- Para trocar depois: select vault.update_secret((select id from vault.secrets where name = 'crm_url'), 'https://novo-endereco');
 

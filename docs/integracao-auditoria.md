@@ -1,7 +1,7 @@
 # Integração do agente de auditoria · CRM de Parceiros
 
 Contrato para o agente que roda todo dia, confere as vendas da imersão no **CRM Weevo Conversas** e atualiza o
-CRM de Parceiros. Base: `https://weevo-parceiros.vercel.app`.
+CRM de Parceiros. Base: `https://weevo-parceiro-atualizado.vercel.app`.
 
 ## Autenticação
 
@@ -62,7 +62,7 @@ Respostas:
 Exemplo:
 
 ```bash
-curl -X POST https://weevo-parceiros.vercel.app/api/integracao/venda \
+curl -X POST https://weevo-parceiro-atualizado.vercel.app/api/integracao/venda \
   -H "Authorization: Bearer $AUDITORIA_TOKEN" -H "Content-Type: application/json" \
   -d '{"whatsapp":"84999999999","valor":3997,"data":"2026-10-20"}'
 ```

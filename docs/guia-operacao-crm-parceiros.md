@@ -1,6 +1,6 @@
 # Guia de operação · CRM de Parceiros
 
-Para quem opera o canal de anfitriões (perfil **Operação**). Endereço: `https://weevo-parceiros.vercel.app/parceiros`.
+Para quem opera o canal de anfitriões (perfil **Operação**). Endereço: `https://weevo-parceiro-atualizado.vercel.app/parceiros`.
 Base: Manual Anfitriões v4 (`docs/playbook/`). Quem aprova comissão é o admin (Raí).
 
 ## Os programas e os tipos de cupom
