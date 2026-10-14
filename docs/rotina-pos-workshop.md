@@ -6,7 +6,7 @@ Abra https://weevoedu.com/admin/dash (Relatório de leads). No filtro "Turma" es
 ## Passo 1 — Ler o weevoedu.com
 A) Admin de leads, https://weevoedu.com/admin/dash
    - Abra todas as turmas (document.querySelectorAll('details').forEach(d=>d.open=true)) e leia as linhas de 'details tbody tr'. Colunas: [0]Quando [1]Nome [2]Empresa · Cargo [3]WhatsApp [4]Porte [5]Score [6]Nível [7]Turma [8]Situação [9]Valor [10]Cupom ...
-   - Por pessoa (chave = últimos 8 dígitos do telefone), fique com a melhor situação: Pago > Inscrito direto > Boleto gerado > Checkout abandonado > Aguardando avançado > Lead qualificado > Lead inicial. Guarde a turma dessa linha, nome, WhatsApp, empresa e cargo (separe "Empresa · Cargo" pelo " · ").
+   - Por pessoa (chave = últimos 8 dígitos do telefone), fique com a melhor situação: Pago > Inscrito direto > Boleto gerado > Checkout abandonado > Aguardando avançado > Lead qualificado > Lead inicial. Guarde a turma dessa linha, nome, WhatsApp, empresa e cargo (separe "Empresa · Cargo" pelo " · "), o "Quando" (coluna 0, ex.: "13/10 10:57") e o "Cupom utilizado" (coluna 10). A coluna de cupom carrega depois da página ("Carregando cupom…"): espere até sumir antes de ler. Sem cupom, "—" ou "Pagamento não concluído", mande vazio.
 B) Diagnósticos, https://weevoedu.com/questionario/diagnostico
    - O selo "✓ Participou" aparece para todos por padrão; NÃO é prova de presença. Para os dados brutos, intercepte o fetch da página (envolva window.fetch para guardar a resposta de /api/diagnostico/list) e clique em "Atualizar". O JSON tem rows[].variables com: nome/q1_nome, whatsapp/p4_whatsapp, e-mail (se houver), participou (true/false/undefined), admin_data_evento (turma DD/MM), duplicado_de; e created_at. Ignore linhas com duplicado_de.
    - A aba "Acessos ao workshop" (filtro Dia) mostra quem entrou na sala em cada dia. Leia todos os dias disponíveis.
@@ -19,12 +19,13 @@ C) Presença de cada pessoa (campo "presenca"):
 ## Passo 2 — Mandar para o CRM (uma chamada só)
 Abra https://weevo-parceiro-atualizado.vercel.app/parceiros (já logado). Nessa aba, rode no console (javascript_tool) um fetch com TODAS as pessoas de TODAS as turmas já realizadas (repetir não duplica nada):
   await (await fetch('/api/workshop/importar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pessoas }) })).json()
-Cada pessoa: { nome, whatsapp, email, empresa, cargo, turma: "DD/MM", presenca: "confirmada" | "nao_confirmada" | "faltou", situacao: "Pago" | "Inscrito direto" | ... }.
+Cada pessoa: { nome, whatsapp, email, empresa, cargo, turma: "DD/MM", presenca: "confirmada" | "nao_confirmada" | "faltou", situacao: "Pago" | "Inscrito direto" | ..., cupom, quando: "DD/MM HH:MM" }.
 O CRM decide sozinho, com as regras do Bruno:
    - Presença confirmada e turma já realizada → "Foi ao workshop", com a data da turma. Se a pessoa não está no CRM, é cadastrada na carteira do Walter Danilo com os dados preenchidos; se faltar sobrenome, WhatsApp ou empresa, ela aparece na coluna "Faltam dados" do Funil.
    - Sem presença confirmada: Pago/Inscrito direto → "Se inscreveu no workshop"; Boleto/Checkout/Aguardando/Lead → "Aceitou o convite". Essas pessoas não são cadastradas se ainda não estiverem no CRM.
    - Nunca volta etapa e nunca mexe em "Faltou ao workshop", "Não tem interesse" ou "Sem perfil" (só devolve em "revisar").
-A resposta traz: criados (com o que falta), atualizados, mudaramEtapa, revisar e erros. Guarde para o relatório.
+   - Com o cupom, o CRM registra quem usou cada código (convites usados, convidados dos anfitriões). Código que não é de ninguém do sistema aparece na aba Parceiros > Anfitriões não identificados.
+A resposta traz: criados (com o que falta), atualizados, mudaramEtapa, revisar, cupons e erros. Guarde para o relatório.
 Se a resposta for 401, o Chrome não está logado no CRM: diga isso e encerre.
 
 ## Passo 3 — Pesquisar o ICP de quem esteve no workshop
@@ -59,4 +60,5 @@ Feche as abas que você abriu. Responda ao Bruno com:
 - quantas pessoas novas entraram no CRM (nomes, e quem ficou em "Faltam dados" e o que falta);
 - quantos contatos mudaram para cada etapa (nomes dos que foram para "Foi ao workshop");
 - ICP pesquisado: quantos, e os que parecem ter perfil de parceiro (3 ou mais critérios), em destaque, com o gancho que você escreveu;
+- cupons novos de fora do sistema (anfitriões não identificados), se houver;
 - casos para revisar (lista "revisar" do CRM, pessoas com participou = false, pagos da turma de ontem sem presença confirmada, nomes ambíguos, erros).

@@ -156,3 +156,33 @@ export function resumoPorQuem(usos: UsoLido[], origem: (codigo: string) => Orige
   }
   return [...m.values()].sort((a, b) => Number(a.tipo === "fora") - Number(b.tipo === "fora") || b.usos - a.usos || a.quem.localeCompare(b.quem));
 }
+
+// ---------- anfitriões não identificados ----------
+
+export type CodigoExterno = { codigo: string; situacao: "anfitriao" | "ignorado"; anfitriao_id: string | null; motivo: string; resolvido_em: string; resolvido_por: string | null };
+type UsoExterno = { codigo: string; nome: string; empresa: string; whatsapp: string; situacao: string; turma: string; usado_em: string | null };
+export type LinhaExterno = { codigo: string; usos: UsoExterno[]; turmas: string[]; ultimo: string | null; sugestao: string; resolvido: CodigoExterno | null };
+
+// Nome provável do anfitrião a partir do código: SCOPO100 -> "Scopo", CONVIDADO_NELSON_PEDROZA -> "Nelson Pedroza".
+export function nomeDoCodigo(codigo: string) {
+  return codigo.replace(/^(convidad[oa]s?|cortesia|convite|associad[oa])_/i, "").replace(/\d+$/, "").replace(/[_-]+/g, " ").trim()
+    .toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
+}
+
+// Códigos usados no weevoedu.com que não são de nenhum anfitrião, ponto de contato, convite ao parceiro ou cortesia do
+// sistema. Pendentes primeiro (mais pessoas e uso mais recente no topo); os já resolvidos vêm marcados.
+export function codigosNaoIdentificados(usos: UsoExterno[], origem: (codigo: string) => Origem, externos: CodigoExterno[]): LinhaExterno[] {
+  const resolvidos = new Map(externos.map((e) => [e.codigo.toLowerCase(), e]));
+  const m = new Map<string, LinhaExterno>();
+  for (const u of usos) {
+    const k = u.codigo.toLowerCase();
+    if (origem(u.codigo).tipo !== "fora" && !resolvidos.has(k)) continue;
+    const l = m.get(k) || { codigo: u.codigo.toUpperCase(), usos: [], turmas: [], ultimo: null, sugestao: nomeDoCodigo(u.codigo), resolvido: resolvidos.get(k) || null };
+    l.usos.push(u);
+    if (u.turma && !l.turmas.includes(u.turma)) l.turmas.push(u.turma);
+    if (u.usado_em && (!l.ultimo || u.usado_em > l.ultimo)) l.ultimo = u.usado_em;
+    m.set(k, l);
+  }
+  return [...m.values()].sort((a, b) => Number(!!a.resolvido) - Number(!!b.resolvido) || b.usos.length - a.usos.length
+    || (b.ultimo || "").localeCompare(a.ultimo || "") || a.codigo.localeCompare(b.codigo));
+}

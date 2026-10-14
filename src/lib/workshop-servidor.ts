@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ORIGEM_WORKSHOP, PONTO_WORKSHOP, icpPontosContato, limparMensagem, limparSugestao, type IcpContato, planejarImportacao, type ContatoBase, type PessoaWorkshop } from "./workshop";
+import { ORIGEM_WORKSHOP, PONTO_WORKSHOP, dataDaTurmaWorkshop, quandoDoDash, icpPontosContato, limparMensagem, limparSugestao, type IcpContato, planejarImportacao, type ContatoBase, type PessoaWorkshop } from "./workshop";
+import { registrarLeads } from "./usos-cupom-servidor";
 
 // Gravações da rotina pós-workshop, feitas pelo servidor com a chave secreta (grava o histórico junto).
 
@@ -44,7 +45,18 @@ export async function importarParticipantes(admin: SupabaseClient, pessoas: Pess
       atualizados++;
     }
   }
-  return { ok: erros.length === 0, criados, atualizados, mudaramEtapa, revisar, erros };
+  // Quem usou cada cupom (mesmo registro do CSV do admin/dash): alimenta "Convites usados", os convidados dos
+  // anfitriões e a lista de anfitriões não identificados. Repetir não duplica.
+  const hoje = hojeSP();
+  const leads = pessoas.filter((p) => p && typeof p.cupom === "string" && p.cupom.trim()).map((p) => ({
+    cupom: p.cupom!.trim(), nome: p.nome, email: p.email || "", whatsapp: p.whatsapp || "",
+    empresa_cargo: [p.empresa, p.cargo].filter(Boolean).join(" · "), situacao: p.situacao || "", turma: p.turma || "",
+    data_evento: dataDaTurmaWorkshop(p.turma || "", hoje) || "",
+    criado_em: quandoDoDash(p.quando || "", hoje) || dataDaTurmaWorkshop(p.turma || "", hoje) || "",
+  }));
+  const cupons = leads.length ? await registrarLeads(admin, leads, "importacao", ORIGEM_WORKSHOP) : { ok: true as const, usos: 0, convidados: 0, contatos: 0 };
+  if (!cupons.ok) erros.push(`cupons: ${"erro" in cupons ? cupons.erro : ""}`);
+  return { ok: erros.length === 0, criados, atualizados, mudaramEtapa, revisar, cupons, erros };
 }
 
 // Quem esteve no workshop e ainda não tem ICP sugerido, do workshop mais recente para o mais antigo.

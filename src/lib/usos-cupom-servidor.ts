@@ -29,16 +29,7 @@ export type DadosInscricao = { nome: string; whatsapp: string; email: string; em
 export async function registrarConvidadoPorCodigo(admin: SupabaseClient, codigo: string, b: DadosInscricao) {
   const { data: cod } = await admin.from("codigos").select("codigo, anfitriao_id").ilike("codigo", escaparLike(codigo)).maybeSingle();
   if (!cod) return null;
-  let edicaoId: number | null = null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(b.data_evento)) {
-    const { data: ed } = await admin.from("edicoes").select("id").eq("data", b.data_evento).maybeSingle();
-    if (ed) edicaoId = ed.id;
-    else {
-      const { data: cfg } = await admin.from("config_programa").select("capacidade_padrao").eq("id", 1).maybeSingle();
-      const { data: nova } = await admin.from("edicoes").insert({ data: b.data_evento, capacidade: cfg?.capacidade_padrao ?? 40 }).select("id").single();
-      edicaoId = nova?.id ?? null;
-    }
-  }
+  const edicaoId = await edicaoDaData(admin, b.data_evento);
   const dados = { nome: b.nome, whatsapp: b.whatsapp, email: b.email.toLowerCase(), empresa: b.empresa, cargo: b.cargo, funcionarios: b.funcionarios };
   const { data: atual } = await admin.from("convidados").select("*").eq("codigo", cod.codigo).maybeSingle();
   if (atual) {
@@ -106,6 +97,47 @@ export async function registrarContatoPorCupomPonto(admin: SupabaseClient, codig
 
 // Leads do weevoedu.com (busca automática ou CSV): grava quem usou cada código, cria ou avança o convidado
 // do anfitrião e o contato da etapa 1. Repetir não duplica.
+// Edição do workshop na data (AAAA-MM-DD), criada se ainda não existir. Sem data válida, null.
+async function edicaoDaData(admin: SupabaseClient, data: string): Promise<number | null> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  const { data: ed } = await admin.from("edicoes").select("id").eq("data", data).maybeSingle();
+  if (ed) return ed.id;
+  const { data: cfg } = await admin.from("config_programa").select("capacidade_padrao").eq("id", 1).maybeSingle();
+  const { data: nova } = await admin.from("edicoes").insert({ data, capacidade: cfg?.capacidade_padrao ?? 40 }).select("id").single();
+  return nova?.id ?? null;
+}
+
+const oito = (t: string | null | undefined) => (t || "").replace(/\D/g, "").slice(-8);
+const nomeN = (t: string | null | undefined) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+// Código de fora do sistema já ligado a um anfitrião (aba Parceiros > Anfitriões não identificados): quem usou vira
+// convidado dele, sem código próprio (o mesmo código serve a várias pessoas). Acha o convidado pelo WhatsApp, e-mail
+// ou nome para não duplicar. Devolve null se o código não está ligado a nenhum anfitrião.
+export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: string, b: DadosInscricao) {
+  const { data: ext } = await admin.from("codigos_externos").select("anfitriao_id")
+    .eq("codigo", codigo.trim().toLowerCase()).eq("situacao", "anfitriao").maybeSingle();
+  if (!ext?.anfitriao_id) return null;
+  const dados = { nome: b.nome.trim() || "Sem nome", whatsapp: b.whatsapp, email: b.email.toLowerCase(), empresa: b.empresa, cargo: b.cargo, funcionarios: b.funcionarios };
+  const edicaoId = await edicaoDaData(admin, b.data_evento);
+  const { data: doAnf } = await admin.from("convidados").select("*").eq("anfitriao_id", ext.anfitriao_id);
+  const atual = (doAnf || []).find((c) =>
+    (oito(dados.whatsapp).length === 8 && oito(c.whatsapp) === oito(dados.whatsapp)) || (!!dados.email && c.email === dados.email) || nomeN(c.nome) === nomeN(dados.nome));
+  if (atual) {
+    const campos: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(dados)) if (v && !atual[k]) campos[k] = v;
+    if (!atual.edicao_id && edicaoId) campos.edicao_id = edicaoId;
+    if (atual.etapa === "Convite enviado") campos.etapa = "Inscrito";
+    if (Object.keys(campos).length) await admin.from("convidados").update(campos).eq("id", atual.id);
+    return { ok: true as const, acao: "convidado_atualizado", convidado_id: atual.id as string };
+  }
+  const { data: novo, error } = await admin.from("convidados").insert({
+    anfitriao_id: ext.anfitriao_id, codigo: null, edicao_id: edicaoId, ...dados, dono: ehDono(dados.cargo), etapa: "Inscrito",
+    observacoes: `Usou o código ${codigo.toUpperCase()} (de fora do sistema, ligado ao anfitrião na aba Parceiros).`,
+  }).select("id").single();
+  if (error) return { ok: false as const, erro: error.message };
+  return { ok: true as const, acao: "convidado_criado", convidado_id: novo.id as string };
+}
+
 export async function registrarLeads(admin: SupabaseClient, leads: Record<string, unknown>[], origem: "importacao" | "landing_page", quem: string) {
   const usos = usosDosLeads(leads);
   const g = await registrarUsos(admin, usos, origem);
@@ -114,7 +146,15 @@ export async function registrarLeads(admin: SupabaseClient, leads: Record<string
   const vistos = new Set<string>();
   for (const l of leads) {
     const ins = inscricaoDoLead(l);
-    if (!ehCodigo(ins.codigo) || vistos.has(ins.codigo.toLowerCase())) continue;
+    if (!ehCodigo(ins.codigo)) continue;
+    // Código de fora do sistema ligado a um anfitrião: cada pessoa que usou conta (o mesmo código serve a várias).
+    const pessoa = `${ins.codigo.toLowerCase()}|${oito(ins.whatsapp) || ins.email || nomeN(ins.nome)}`;
+    if (!vistos.has(pessoa)) {
+      vistos.add(pessoa);
+      const ext = await registrarConvidadoExterno(admin, ins.codigo, ins);
+      if (ext) { if (ext.ok) convidados++; continue; }
+    }
+    if (vistos.has(ins.codigo.toLowerCase())) continue;
     vistos.add(ins.codigo.toLowerCase());
     const conv = await registrarConvidadoPorCodigo(admin, ins.codigo, ins);
     if (conv?.ok) convidados++;

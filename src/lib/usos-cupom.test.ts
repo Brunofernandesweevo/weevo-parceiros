@@ -105,3 +105,23 @@ describe("resumo por quem convidou", () => {
     expect(r.map((l) => [l.quem, l.usos])).toEqual([["Igor", 2], ["Thereza (Grupo Scopo)", 1], ["Tuanne", 1], ["WEEVO100", 3]]);
   });
 });
+
+describe("anfitriões não identificados", () => {
+  it("sugere o nome pelo código", async () => {
+    const { nomeDoCodigo } = await import("./usos-cupom");
+    expect(nomeDoCodigo("SCOPO100")).toBe("Scopo");
+    expect(nomeDoCodigo("CONVIDADO_NELSON_PEDROZA")).toBe("Nelson Pedroza");
+    expect(nomeDoCodigo("RAYANE02")).toBe("Rayane");
+  });
+  it("lista só códigos de fora do sistema, pendentes primeiro", async () => {
+    const { codigosNaoIdentificados } = await import("./usos-cupom");
+    const u = (codigo: string, nome: string, usado_em = "2026-10-01") => ({ codigo, nome, empresa: "", whatsapp: "", situacao: "Pago", turma: "07/10", usado_em });
+    const origem = (c: string) => (c.toLowerCase() === "convidados_x_01" ? { tipo: "pacote" as const, quem: "X", dono: "X" } : { tipo: "fora" as const, quem: "", dono: "" });
+    const l = codigosNaoIdentificados(
+      [u("SCOPO100", "A"), u("scopo100", "B"), u("Convidados_X_01", "C"), u("WEEVO100", "D", "2026-10-05"), u("COLINA50", "E")],
+      origem,
+      [{ codigo: "weevo100", situacao: "ignorado", anfitriao_id: null, motivo: "genérico", resolvido_em: "", resolvido_por: null }],
+    );
+    expect(l.map((x) => [x.codigo, x.usos.length, !!x.resolvido])).toEqual([["SCOPO100", 2, false], ["COLINA50", 1, false], ["WEEVO100", 1, true]]);
+  });
+});

@@ -227,6 +227,8 @@ export function erroAmigavel(e: unknown) {
   if (/quantidade_invalida/.test(m)) return "A quantidade precisa ser de 1 a 20.";
   if (/so_admin/.test(m)) return "Só o admin pode fazer isso.";
   if (/texto_vazio/.test(m)) return "O texto não pode ficar vazio.";
+  if (/anfitriao_nao_encontrado/.test(m)) return "Não achei esse anfitrião. Recarregue a página.";
+  if (/codigo_invalido/.test(m)) return "Código inválido.";
   if (/e_anfitriao/.test(m)) return "Essa pessoa é anfitriã cadastrada. Para tirar, mude a situação dela na ficha do parceiro.";
   if (/comissao_precisa_ser_aprovada/.test(m)) return "Aprove a comissão antes de marcar como paga.";
   if (/so_operacao|row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso.";

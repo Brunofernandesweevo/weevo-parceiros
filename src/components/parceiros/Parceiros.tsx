@@ -4,11 +4,12 @@ import { useState } from "react";
 import type { Ctx } from "./Crm";
 import Anfitrioes from "./Anfitrioes";
 import PontosContato from "./PontosContato";
+import NaoIdentificados from "./NaoIdentificados";
 
-// Aba Parceiros: duas seções. Pontos de contato (o time, que convida a própria carteira) e
-// anfitriões (parceiros cadastrados, que dão códigos aos clientes deles).
+// Aba Parceiros: três seções. Pontos de contato (o time, que convida a própria carteira), anfitriões (parceiros
+// cadastrados, que dão códigos aos clientes deles) e anfitriões não identificados (cupons de fora do sistema).
 export default function Parceiros(ctx: Ctx) {
-  const [secao, setSecao] = useState<"pontos" | "anfitrioes">("pontos");
+  const [secao, setSecao] = useState<"pontos" | "anfitrioes" | "nao_identificados">("pontos");
   return (
     <>
       <div className="secoes" role="group" aria-label="Seção da aba Parceiros">
@@ -18,8 +19,11 @@ export default function Parceiros(ctx: Ctx) {
         <button type="button" className={secao === "anfitrioes" ? "ativa" : ""} aria-pressed={secao === "anfitrioes"} onClick={() => setSecao("anfitrioes")}>
           Anfitriões ({ctx.d.anfitrioes.length})
         </button>
+        <button type="button" className={secao === "nao_identificados" ? "ativa" : ""} aria-pressed={secao === "nao_identificados"} onClick={() => setSecao("nao_identificados")}>
+          Anfitriões não identificados
+        </button>
       </div>
-      {secao === "pontos" ? <PontosContato {...ctx} /> : <Anfitrioes {...ctx} />}
+      {secao === "pontos" ? <PontosContato {...ctx} /> : secao === "anfitrioes" ? <Anfitrioes {...ctx} /> : <NaoIdentificados {...ctx} />}
     </>
   );
 }

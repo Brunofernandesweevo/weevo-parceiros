@@ -192,7 +192,18 @@ export type PessoaWorkshop = {
   // confirmada = entrou na sala (aba "Acessos ao workshop") ou marcada como presente (participou = true) no diagnóstico.
   presenca: "confirmada" | "nao_confirmada" | "faltou";
   situacao?: string; // como no admin/dash: Pago, Inscrito direto, Boleto gerado...
+  cupom?: string; // "Cupom utilizado" no admin/dash (registra quem usou cada código)
+  quando?: string; // "Quando" no admin/dash ("13/10 10:57"): hora da inscrição
 };
+
+// "13/10 10:57" (sem ano) -> "13/10/2026, 10:57", no formato do CSV do admin/dash. Ano de hoje, ou o anterior se cair no futuro.
+export function quandoDoDash(quando: string, hoje: string): string {
+  const m = (quando || "").trim().match(/^(\d{2})\/(\d{2})(?:\/(\d{4}))?,?\s+(\d{2}):(\d{2})/);
+  if (!m) return "";
+  let ano = m[3] ? Number(m[3]) : Number(hoje.slice(0, 4));
+  if (!m[3] && `${ano}-${m[2]}-${m[1]}` > hoje) ano--;
+  return `${m[1]}/${m[2]}/${ano}, ${m[4]}:${m[5]}`;
+}
 
 export type ContatoBase = {
   id: string; nome: string; telefone: string; empresa: string; email: string; cargo: string; status: string;

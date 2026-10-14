@@ -140,3 +140,12 @@ describe("mensagem de parceria", () => {
     expect(proximaMensagem({ parceria_audio: "a", parceria_lembrete1: "b", parceria_lembrete2: "c" }, HOJE)).toBeNull();
   });
 });
+
+describe("quando do dash", () => {
+  it("completa o ano", async () => {
+    const { quandoDoDash } = await import("./workshop");
+    expect(quandoDoDash("13/10 10:57", HOJE)).toBe("13/10/2026, 10:57");
+    expect(quandoDoDash("20/12 08:00", HOJE)).toBe("20/12/2025, 08:00");
+    expect(quandoDoDash("—", HOJE)).toBe("");
+  });
+});
