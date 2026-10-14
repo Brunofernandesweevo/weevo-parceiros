@@ -26,19 +26,21 @@ Funciona assim: o workshop que você fez custa R$ 797. Como parceiro, você pode
 
 E se algum desses clientes decidir fazer a nossa imersão depois, você recebe 10% do valor que ele pagar. A imersão custa R$ 3.997, então são cerca de 400 reais por cliente que fechar. Você não precisa vender nada: você faz o convite, e a gente cuida do resto.
 
-Então, resumindo: você presenteia seus clientes, fortalece a relação com eles e ainda é recompensado se algum deles fizer a imersão. Se fizer sentido para você, me responde aqui que eu te explico o próximo passo. É bem simples. Um abraço!'),
+E tem uma outra opção: basta um convidado seu fazer a imersão para você poder escolher, no lugar dos 10% desse cliente, 20% de desconto na sua própria imersão, o que dá cerca de 800 reais. Aí a escolha é sua.
+
+Então, resumindo: você presenteia seus clientes, fortalece a relação com eles e ainda é recompensado se algum deles fizer a imersão, em dinheiro ou com desconto na sua própria imersão. Se fizer sentido para você, me responde aqui que eu te explico o próximo passo. É bem simples. Um abraço!'),
 ('audio_curto', 'Oi, {primeiro_nome}, tudo bem? Aqui é o Bruno, da Weevo. Obrigado por ter vindo no workshop!
 
 Te chamei porque achei que você tem tudo a ver com o nosso Programa de Parceiros. {gancho}
 
 Funciona assim: o workshop custa R$ 797, e como parceiro você pode convidar 3 clientes seus, sem custo para eles. É um presente que você dá, em seu nome.
 
-E se algum deles fizer a nossa imersão depois, você recebe 10% do valor, cerca de 400 reais por cliente, sem precisar vender nada.
+E se algum deles fizer a nossa imersão depois, você recebe 10% do valor, cerca de 400 reais por cliente, sem precisar vender nada. Ou, se preferir, no lugar dos 10% desse cliente, você fica com 20% de desconto na sua própria imersão, cerca de 800 reais. Basta um convidado comprar.
 
 Se fizer sentido, me responde aqui que eu te explico o próximo passo. Abraço!'),
 ('texto', 'Oi, {primeiro_nome}! Te mandei um áudio rapidinho sobre uma ideia que tive depois do workshop. Acho que tem tudo a ver com você.'),
 ('lembrete1', 'Oi, {primeiro_nome}! Conseguiu ouvir o áudio que te mandei? Sei que a rotina é corrida. Se preferir, posso te explicar em 5 minutinhos por ligação. Qual horário fica melhor para você?'),
-('lembrete2', 'Oi, {primeiro_nome}! Não quero te encher de mensagens, então essa é a última sobre o assunto. Só lembrando: você pode presentear 3 clientes seus com o workshop (R$ 797 cada) e recebe 10% do valor de cada imersão que um deles fizer. Se um dia fizer sentido, é só me chamar aqui. Abraço!');
+('lembrete2', 'Oi, {primeiro_nome}! Não quero te encher de mensagens, então essa é a última sobre o assunto. Só lembrando: você pode presentear 3 clientes seus com o workshop (R$ 797 cada) e recebe 10% do valor de cada imersão que um deles fizer, ou, se preferir, 20% de desconto na sua própria imersão a partir do primeiro que comprar. Se um dia fizer sentido, é só me chamar aqui. Abraço!');
 
 -- Edita um dos textos. Admin e Operação.
 create or replace function public.salvar_mensagem_parceria(p_chave text, p_texto text) returns public.mensagens_parceria
