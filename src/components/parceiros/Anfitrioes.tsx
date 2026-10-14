@@ -249,7 +249,12 @@ export function NovoParceiro({ d, sb, recarregar, toast, fechar, abrir, inicial 
   const [motivo, setMotivo] = useState("");
   const [motivacao, setMotivacao] = useState("");
   const [retribuicao, setRetribuicao] = useState("");
-  const [icp, setIcp] = useState({ icp_relacao: false, icp_carteira: false, icp_ganha_ia: false, icp_nao_vende_ia: false, icp_viu_workshop: false });
+  // Começa com o ICP já avaliado no Funil (sugerido pela pesquisa ou confirmado), se houver.
+  const icpDoContato = inicial ? d.porId.get(inicial)?.icp : null;
+  const [icp, setIcp] = useState({
+    icp_relacao: icpDoContato?.icp_relacao === true, icp_carteira: icpDoContato?.icp_carteira === true, icp_ganha_ia: icpDoContato?.icp_ganha_ia === true,
+    icp_nao_vende_ia: icpDoContato?.icp_nao_vende_ia === true, icp_viu_workshop: icpDoContato?.icp_viu_workshop === true,
+  });
   const [regra, setRegra] = useState<Regra>(regraPadrao("parceiro", d.config));
   const [base, setBase] = useState("");
   const [erro, setErro] = useState("");

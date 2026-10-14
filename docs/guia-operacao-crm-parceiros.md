@@ -55,6 +55,23 @@ manual dessa etapa é recusada.
 Datas antigas: o histórico de quem foi ao workshop foi marcado de uma vez em 09/10/2026, sem a data de cada turma.
 Para esses, a data mostrada é a da marcação. As novas vêm da turma do weevoedu.com (ou do dia em que a etapa mudou).
 
+## Participantes do workshop (aba Funil)
+
+Depois de cada turma, a rotina pós-workshop (tarefa agendada no Cowork às 9h30) faz três coisas sozinha:
+
+1. **Avança as etapas** de quem já está no CRM (nunca volta etapa nem mexe nas saídas).
+2. **Cadastra quem esteve no workshop** (presença confirmada: entrou na sala ou foi marcado como presente) e ainda
+   não estava no CRM, na carteira do Bruno Fernandes, com nome, WhatsApp, e-mail, empresa, cargo e data do workshop.
+   Se faltar nome completo, WhatsApp ou empresa, a pessoa fica na coluna **"Faltam dados"**: clique em
+   "Completar dados" no card.
+3. **Pesquisa o ICP** de cada participante e deixa como sugestão. O card mostra "ICP 3/5 · confirmar": clique,
+   leia o resumo e as fontes, corrija o que precisar e clique em **"Confirmar ICP"**.
+
+No Funil, cada card de quem esteve no workshop mostra a data em destaque (verde até 7 dias, amarelo até 21 dias,
+cinza depois), e a linha **"Workshops"** no topo filtra por turma, com quantas pessoas e quantas têm perfil.
+O filtro de ICP mostra só quem tem perfil (3 ou mais critérios), quem está a confirmar ou quem já foi confirmado.
+Quando levar alguém a "Anfitrião ativo", o cadastro de parceiro já vem com o ICP marcado.
+
 ## Passo a passo
 
 1. **Novo parceiro** (aba Parceiros > Anfitriões > "+ Novo parceiro", ou levando o contato até "Anfitrião ativo" no Funil), em 3 passos: **quem é** (da base ou cadastro novo),

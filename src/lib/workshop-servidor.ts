@@ -1,0 +1,75 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { ORIGEM_WORKSHOP, PONTO_WORKSHOP, limparSugestao, planejarImportacao, type ContatoBase, type PessoaWorkshop } from "./workshop";
+
+// Gravações da rotina pós-workshop, feitas pelo servidor com a chave secreta (grava o histórico junto).
+
+const hojeSP = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+
+async function todosContatos(admin: SupabaseClient) {
+  const out: ContatoBase[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await admin.from("contatos")
+      .select("id, nome, telefone, empresa, email, cargo, status, data_workshop, veio_workshop, removido_em").order("id").range(de, de + 999);
+    if (error) throw error;
+    out.push(...((data as ContatoBase[]) || []));
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+export async function importarParticipantes(admin: SupabaseClient, pessoas: PessoaWorkshop[]) {
+  const { acoes, revisar } = planejarImportacao(pessoas, await todosContatos(admin), hojeSP());
+  const criados: { id: string; nome: string; faltando: string[] }[] = [];
+  const mudaramEtapa: { nome: string; de: string; para: string }[] = [];
+  let atualizados = 0;
+  const erros: string[] = [];
+  const agora = new Date().toISOString();
+  for (const a of acoes) {
+    if (a.tipo === "criar") {
+      const { error } = await admin.from("contatos").insert({
+        id: a.id, nome: a.nome, telefone: a.telefone, email: a.email, empresa: a.empresa, cargo: a.cargo, data_workshop: a.data_workshop,
+        veio_workshop: true, tipo: "", status: "Foi ao workshop", status_atualizado_em: agora,
+        ponto_contato: PONTO_WORKSHOP, ponto_contato_original: PONTO_WORKSHOP, origem: "workshop",
+      });
+      if (error) { erros.push(`${a.nome}: ${error.message}`); continue; }
+      await admin.from("eventos").insert({ contato_id: a.id, tipo: "criacao", para: `${a.nome} (esteve no workshop de ${a.data_workshop.split("-").reverse().join("/")})`, usuario_email: ORIGEM_WORKSHOP });
+      criados.push({ id: a.id, nome: a.nome, faltando: a.faltando });
+    } else {
+      const campos = a.para ? { ...a.campos, status_atualizado_em: agora } : a.campos;
+      const { error } = await admin.from("contatos").update(campos).eq("id", a.id);
+      if (error) { erros.push(`${a.nome}: ${error.message}`); continue; }
+      if (a.para) {
+        await admin.from("eventos").insert({ contato_id: a.id, tipo: "status", de: a.de, para: a.para, usuario_email: ORIGEM_WORKSHOP });
+        mudaramEtapa.push({ nome: a.nome, de: a.de!, para: a.para });
+      }
+      atualizados++;
+    }
+  }
+  return { ok: erros.length === 0, criados, atualizados, mudaramEtapa, revisar, erros };
+}
+
+// Quem esteve no workshop e ainda não tem ICP sugerido, do workshop mais recente para o mais antigo.
+export async function pendentesIcp(admin: SupabaseClient, limite: number) {
+  const { data, error } = await admin.from("contatos")
+    .select("id, nome, empresa, cargo, email, telefone, data_workshop, tipo, status")
+    .is("removido_em", null).not("data_workshop", "is", null).is("icp", null)
+    .order("data_workshop", { ascending: false }).limit(limite);
+  if (error) throw error;
+  return data || [];
+}
+
+// Grava a sugestão de ICP. Não sobrescreve o que o Bruno já confirmou.
+export async function salvarSugestoes(admin: SupabaseClient, sugestoes: Record<string, unknown>[]) {
+  const agora = new Date().toISOString();
+  let salvos = 0;
+  const ignorados: string[] = [];
+  for (const s of sugestoes) {
+    const id = typeof s.id === "string" ? s.id : "";
+    if (!id) continue;
+    const icp = limparSugestao(s, agora);
+    const { data, error } = await admin.from("contatos").update({ icp }).eq("id", id).is("icp_confirmado_em", null).select("id");
+    if (error || !data?.length) { ignorados.push(id); continue; }
+    await admin.from("eventos").insert({ contato_id: id, tipo: "icp", para: `ICP sugerido pela pesquisa`, usuario_email: ORIGEM_WORKSHOP });
+    salvos++;
+  }
+  return { ok: true, salvos, ignorados };
+}

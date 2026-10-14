@@ -3,21 +3,30 @@
 import { useMemo, useState } from "react";
 import { ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
+import { hojeSP } from "@/lib/parceiros";
+import { dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosContato } from "@/lib/workshop";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
 import { Ficha, NovoParceiro } from "./Anfitrioes";
+import { ModalDados, ModalIcp } from "./ModalWorkshop";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
+// Quem entrou pelo workshop sem algum dado essencial fica na coluna "Faltam dados" até ser completado.
+const FALTAM = "Faltam dados";
 const COLUNAS = STATUSES.filter((s) => s !== "A contatar");
 const ENCERRADAS = SAIDAS;
 const curto = (s: string) => (s === SEMP ? "Sem perfil" : s);
+const COM_PERFIL = 3; // ICP a partir de 3 de 5 conta como "com perfil"
 
 export default function Funil(ctx: Ctx) {
   const { d, sb, toast, recarregar } = ctx;
+  const hoje = hojeSP();
   const [busca, setBusca] = useState("");
   const [ponto, setPonto] = useState("");
   const [perfil, setPerfil] = useState("");
   const [nota, setNota] = useState(0);
+  const [turma, setTurma] = useState("");
+  const [filtroIcp, setFiltroIcp] = useState("");
   const [verEncerradas, setVerEncerradas] = useState(true);
   const [mudou, setMudou] = useState<Record<string, string>>({}); // mudanças otimistas até recarregar
   const [arrastando, setArrastando] = useState<string | null>(null);
@@ -25,9 +34,15 @@ export default function Funil(ctx: Ctx) {
   const [agradecer, setAgradecer] = useState<ContatoMin | null>(null);
   const [cadastro, setCadastro] = useState<string | null>(null);
   const [ficha, setFicha] = useState<string | null>(null);
+  const [verIcp, setVerIcp] = useState<string | null>(null);
+  const [completar, setCompletar] = useState<string | null>(null);
   const anfFicha = ficha ? d.anfitrioes.find((a) => a.contato_id === ficha) : undefined;
 
   const statusDe = (c: ContatoMin) => mudou[c.id] ?? c.status;
+  // Data do workshop em que a pessoa esteve: a que veio do weevoedu.com ou, para os antigos, a turma do cupom usado.
+  const dataWs = (c: ContatoMin) => c.data_workshop || (ETAPAS_VEIO.includes(statusDe(c)) && c.cupom ? d.turmaDoCupom.get(c.cupom.toLowerCase()) || null : null);
+  const faltam = (c: ContatoMin) => (c.origem === "workshop" ? dadosFaltando(c) : []);
+  const comPerfil = (c: ContatoMin) => icpPontosContato(c.icp) >= COM_PERFIL;
 
   const base = useMemo(() => d.contatos.filter((c) => !c.removido_em && statusDe(c) !== "A contatar"), [d.contatos, mudou]); // eslint-disable-line react-hooks/exhaustive-deps
   const pontos = useMemo(() => [...new Set(base.map((c) => c.ponto_contato || SEM_PONTO))].sort((a, b) => a.localeCompare(b, "pt")), [base]);
@@ -36,18 +51,38 @@ export default function Funil(ctx: Ctx) {
     if (ponto && (c.ponto_contato || SEM_PONTO) !== ponto) return false;
     if (perfil && (c.tipo || "") !== (perfil === SEM_PERFIL ? "" : perfil)) return false;
     if (nota && (c.nota || 0) < nota) return false;
+    if (turma && dataWs(c) !== turma) return false;
+    if (filtroIcp === "perfil" && !comPerfil(c)) return false;
+    if (filtroIcp && filtroIcp !== "perfil" && estadoIcp(c) !== filtroIcp) return false;
     if (busca.trim() && !bateBusca(c as unknown as Contato, busca)) return false;
     return true;
-  }), [base, ponto, perfil, nota, busca]);
+  }), [base, ponto, perfil, nota, turma, filtroIcp, busca]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const colunas = COLUNAS.filter((s) => verEncerradas || !ENCERRADAS.includes(s));
+  // Turmas mais recentes, com quantos estiveram e quantos têm perfil: atalho para filtrar e chamar quem acabou de vir.
+  const turmas = useMemo(() => {
+    const m = new Map<string, { total: number; perfil: number; aConfirmar: number }>();
+    for (const c of base) {
+      const t = dataWs(c);
+      if (!t) continue;
+      const l = m.get(t) || { total: 0, perfil: 0, aConfirmar: 0 };
+      l.total++;
+      if (comPerfil(c)) l.perfil++;
+      if (estadoIcp(c) === "sugerido") l.aConfirmar++;
+      m.set(t, l);
+    }
+    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10);
+  }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const temFaltam = filtrados.some((c) => faltam(c).length > 0);
+  const colunas = [...(temFaltam ? [FALTAM] : []), ...COLUNAS.filter((s) => verEncerradas || !ENCERRADAS.includes(s))];
   const porColuna = (st: string) =>
-    filtrados.filter((c) => statusDe(c) === st)
-      .sort((a, b) => (b.status_atualizado_em || "").localeCompare(a.status_atualizado_em || "") || a.nome.localeCompare(b.nome, "pt"));
+    filtrados.filter((c) => (st === FALTAM ? faltam(c).length > 0 : statusDe(c) === st && !faltam(c).length))
+      .sort((a, b) => (dataWs(b) || "").localeCompare(dataWs(a) || "") || (b.status_atualizado_em || "").localeCompare(a.status_atualizado_em || "") || a.nome.localeCompare(b.nome, "pt"));
 
   async function mover(id: string, st: string) {
     const c = d.porId.get(id);
     if (!c || statusDe(c) === st) return;
+    if (st === FALTAM) return toast("Essa coluna é só de quem está sem algum dado. Use \"Completar dados\" no card.");
     // "Anfitrião ativo" é o parceiro cadastrado e ativo: abre o cadastro (ou a ficha, para ativar).
     // A etapa muda sozinha quando o parceiro fica Ativo.
     if (st === "Anfitrião ativo" && !d.anfitrioes.some((a) => a.contato_id === id && a.situacao === "ativo")) {
@@ -69,9 +104,13 @@ export default function Funil(ctx: Ctx) {
   }
 
   function exportar() {
-    baixarCSV(`funil-${new Date().toISOString().slice(0, 10)}.csv`, ["Etapa", "Nome", "Empresa", "Ponto de contato", "Perfil", "Nota", "Telefone", "Cupom", "Atualizado"],
-      colunas.flatMap((st) => porColuna(st).map((c) => [st, c.nome, cleanEmpresa(c.empresa), c.ponto_contato || SEM_PONTO, rotuloPerfil(c.tipo), c.nota ?? "", c.telefone, c.cupom || "", fmtWhen(c.status_atualizado_em)])));
+    baixarCSV(`funil-${hoje}.csv`, ["Etapa", "Nome", "Empresa", "Cargo", "E-mail", "Ponto de contato", "Perfil", "Nota", "Telefone", "Cupom", "Workshop", "ICP", "Atualizado"],
+      colunas.flatMap((st) => porColuna(st).map((c) => [st, c.nome, cleanEmpresa(c.empresa), c.cargo, c.email, c.ponto_contato || SEM_PONTO, rotuloPerfil(c.tipo), c.nota ?? "", c.telefone, c.cupom || "",
+        dataWs(c)?.split("-").reverse().join("/") || "", estadoIcp(c) === "sem" ? "" : `${icpPontosContato(c.icp)}/5 ${estadoIcp(c) === "confirmado" ? "confirmado" : "sugerido"}`, fmtWhen(c.status_atualizado_em)])));
   }
+
+  const vc = verIcp ? d.porId.get(verIcp) : undefined;
+  const cc = completar ? d.porId.get(completar) : undefined;
 
   return (
     <>
@@ -85,6 +124,13 @@ export default function Funil(ctx: Ctx) {
           <option value="">Todos os perfis</option>
           {PERFIS.map((p) => <option key={p.valor} value={p.valor || SEM_PERFIL}>{p.rotulo}</option>)}
         </select>
+        <select aria-label="ICP" value={filtroIcp} onChange={(e) => setFiltroIcp(e.target.value)}>
+          <option value="">Qualquer ICP</option>
+          <option value="perfil">Com perfil (ICP {COM_PERFIL}+ de 5)</option>
+          <option value="sugerido">ICP sugerido, a confirmar</option>
+          <option value="confirmado">ICP confirmado</option>
+          <option value="sem">Sem ICP</option>
+        </select>
         <select aria-label="Nota mínima" value={nota} onChange={(e) => setNota(Number(e.target.value))}>
           <option value={0}>Qualquer nota</option>
           <option value={3}>Nota 3 ou mais</option>
@@ -92,12 +138,31 @@ export default function Funil(ctx: Ctx) {
           <option value={5}>Só nota 5</option>
         </select>
       </div>
+
+      {turmas.length > 0 && (
+        <div className="ws-turmas" role="group" aria-label="Filtrar por turma do workshop">
+          <span className="sub">Workshops:</span>
+          {turmas.map(([t, n]) => {
+            const e = etiquetaWorkshop(t, hoje);
+            return (
+              <button key={t} type="button" className={`ws-turma ${e.classe} ${turma === t ? "ativa" : ""}`} aria-pressed={turma === t}
+                onClick={() => setTurma(turma === t ? "" : t)}
+                title={`${n.total} estiveram · ${n.perfil} com perfil (ICP ${COM_PERFIL}+) · ${n.aConfirmar} com ICP a confirmar`}>
+                <b>{t.slice(8, 10)}/{t.slice(5, 7)}</b>
+                <span>{n.total} {n.total === 1 ? "pessoa" : "pessoas"}{n.perfil ? ` · ${n.perfil} com perfil` : ""}</span>
+              </button>
+            );
+          })}
+          {turma && <button type="button" className="linkbtn" onClick={() => setTurma("")}>Ver todas</button>}
+        </div>
+      )}
+
       <div className="crm-barra">
         <label className="mini" style={{ fontSize: 14, color: "var(--fg)" }}>
           <input type="checkbox" style={{ width: "auto" }} checked={verEncerradas} onChange={(e) => setVerEncerradas(e.target.checked)} /> Mostrar saídas (faltou, sem interesse e sem perfil)
         </label>
         <button type="button" onClick={exportar}>Baixar CSV</button>
-        <span className="sub">{filtrados.length} de {base.length} contatos já abordados. Arraste o card para mudar a etapa.</span>
+        <span className="sub">{filtrados.length} de {base.length} contatos já abordados. Arraste o card para mudar a etapa. Quem esteve no workshop mais recente aparece primeiro.</span>
       </div>
 
       <div className="kanban" role="list" aria-label="Funil por etapa">
@@ -108,7 +173,7 @@ export default function Funil(ctx: Ctx) {
               key={st}
               role="listitem"
               aria-label={`${curto(st)}: ${cards.length}`}
-              className={`kb-col ${ENCERRADAS.includes(st) ? "encerrada" : ""} ${sobre === st ? "sobre" : ""}`}
+              className={`kb-col ${ENCERRADAS.includes(st) ? "encerrada" : ""} ${st === FALTAM ? "faltam" : ""} ${sobre === st ? "sobre" : ""}`}
               onDragOver={(e) => { e.preventDefault(); setSobre(st); }}
               onDragLeave={() => setSobre((s) => (s === st ? null : s))}
               onDrop={(e) => { e.preventDefault(); setSobre(null); const id = e.dataTransfer.getData("text/plain") || arrastando; if (id) mover(id, st); }}
@@ -116,33 +181,54 @@ export default function Funil(ctx: Ctx) {
               <header className="kb-cab"><span>{curto(st)}</span><b>{cards.length}</b></header>
               <div className="kb-cards">
                 {cards.length === 0 && <p className="sub kb-vazio">Ninguém aqui</p>}
-                {cards.slice(0, 200).map((c) => (
-                  <article
-                    key={c.id}
-                    className={`kb-card ${arrastando === c.id ? "arrastando" : ""}`}
-                    draggable
-                    onDragStart={(e) => { e.dataTransfer.setData("text/plain", c.id); e.dataTransfer.effectAllowed = "move"; setArrastando(c.id); }}
-                    onDragEnd={() => setArrastando(null)}
-                  >
-                    <div className="kb-nome">{c.nome}</div>
-                    {cleanEmpresa(c.empresa) && <div className="kb-emp">{cleanEmpresa(c.empresa)}</div>}
-                    <div className="kb-chips">
-                      {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
-                      {c.nota != null && <span className={`chip n${c.nota}`}>Nota {c.nota}</span>}
-                      {c.veio_workshop && <span className="chip veio">Já veio</span>}
-                    </div>
-                    <div className="kb-meta">{c.ponto_contato || SEM_PONTO}{c.status_atualizado_em ? ` · ${fmtWhen(c.status_atualizado_em)}` : ""}</div>
-                    <select aria-label={`Etapa de ${c.nome}`} value={statusDe(c)} onChange={(e) => mover(c.id, e.target.value)}>
-                      {STATUSES.map((s) => <option key={s} value={s}>{curto(s)}</option>)}
-                    </select>
-                    {ETAPAS_VEIO.includes(statusDe(c)) && c.ponto_contato && (
-                      <button type="button" style={{ marginTop: 6, width: "100%", justifyContent: "center" }} onClick={() => setAgradecer(c)}
-                        title={`Agradecer ${c.ponto_contato} por ter convidado ${c.nome}`}>
-                        Agradecer quem convidou
-                      </button>
-                    )}
-                  </article>
-                ))}
+                {cards.slice(0, 200).map((c) => {
+                  const ws = dataWs(c);
+                  const et = ws ? etiquetaWorkshop(ws, hoje) : null;
+                  const ei = estadoIcp(c);
+                  const falta = faltam(c);
+                  return (
+                    <article
+                      key={c.id}
+                      className={`kb-card ${arrastando === c.id ? "arrastando" : ""} ${et ? et.classe : ""}`}
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.setData("text/plain", c.id); e.dataTransfer.effectAllowed = "move"; setArrastando(c.id); }}
+                      onDragEnd={() => setArrastando(null)}
+                    >
+                      {et && <div className={`ws-data ${et.classe}`} title={`Esteve no workshop de ${ws!.split("-").reverse().join("/")}`}>{et.texto}</div>}
+                      <div className="kb-nome">{c.nome}</div>
+                      {(cleanEmpresa(c.empresa) || c.cargo) && <div className="kb-emp">{[cleanEmpresa(c.empresa), c.cargo].filter(Boolean).join(" · ")}</div>}
+                      <div className="kb-chips">
+                        {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
+                        {c.nota != null && <span className={`chip n${c.nota}`}>Nota {c.nota}</span>}
+                        {c.veio_workshop && !et && <span className="chip veio">Já veio</span>}
+                        {ei !== "sem" && (
+                          <button type="button" className={`chip chip-btn ${ei === "confirmado" ? (comPerfil(c) ? "n5" : "n1") : "n3"}`} onClick={() => setVerIcp(c.id)}
+                            title={ei === "confirmado" ? "ICP confirmado. Clique para ver ou corrigir." : "ICP sugerido pela pesquisa. Clique para conferir e confirmar."}>
+                            ICP {icpPontosContato(c.icp)}/5{ei === "sugerido" ? " · confirmar" : ""}
+                          </button>
+                        )}
+                        {falta.length > 0 && <span className="chip n1">Falta: {falta.join(", ")}</span>}
+                      </div>
+                      <div className="kb-meta">{c.ponto_contato || SEM_PONTO}{c.status_atualizado_em ? ` · ${fmtWhen(c.status_atualizado_em)}` : ""}</div>
+                      {falta.length > 0 ? (
+                        <button type="button" className="primary" style={{ width: "100%", justifyContent: "center" }} onClick={() => setCompletar(c.id)}>Completar dados</button>
+                      ) : (
+                        <select aria-label={`Etapa de ${c.nome}`} value={statusDe(c)} onChange={(e) => mover(c.id, e.target.value)}>
+                          {STATUSES.map((s) => <option key={s} value={s}>{curto(s)}</option>)}
+                        </select>
+                      )}
+                      {ei === "sem" && et && (
+                        <button type="button" style={{ marginTop: 4, width: "100%", justifyContent: "center" }} onClick={() => setVerIcp(c.id)}>Avaliar ICP</button>
+                      )}
+                      {ETAPAS_VEIO.includes(statusDe(c)) && c.ponto_contato && c.origem !== "workshop" && (
+                        <button type="button" style={{ marginTop: 6, width: "100%", justifyContent: "center" }} onClick={() => setAgradecer(c)}
+                          title={`Agradecer ${c.ponto_contato} por ter convidado ${c.nome}`}>
+                          Agradecer quem convidou
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
                 {cards.length > 200 && <p className="sub kb-vazio">e mais {cards.length - 200}. Use os filtros.</p>}
               </div>
             </section>
@@ -155,6 +241,8 @@ export default function Funil(ctx: Ctx) {
           abrir={(id) => { setCadastro(null); setFicha(id); toast("Parceiro cadastrado. Para ir a \"Anfitrião ativo\", complete o ICP, marque Ativo e salve."); }} />
       )}
       {anfFicha && <Ficha {...ctx} a={anfFicha} fechar={() => setFicha(null)} />}
+      {vc && <ModalIcp c={vc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setVerIcp(null)} />}
+      {cc && <ModalDados c={cc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setCompletar(null)} />}
       {agradecer && (
         <ModalAgradecer para={agradecer.ponto_contato} telefone="" texto={msgAgradecimento(agradecer, d.contatos)} toast={toast} fechar={() => setAgradecer(null)} />
       )}

@@ -6,6 +6,7 @@ import { criarClienteNavegador } from "@/lib/supabase/client";
 import type { Anfitriao, Codigo, Comissao, Convidado, CupomAvulso, CupomPonto, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
 import { ETAPAS_VEIO } from "@/lib/regras";
 import { dataDaTurma } from "@/lib/usos-cupom";
+import type { IcpContato } from "@/lib/workshop";
 import Painel from "./Painel";
 import Parceiros from "./Parceiros";
 import Convidados from "./Convidados";
@@ -16,7 +17,11 @@ import Funil from "./Funil";
 export type ContatoMin = {
   id: string; nome: string; empresa: string; telefone: string; tipo: string; status: string; ponto_contato: string; segmento: string;
   nota: number | null; cupom: string | null; cupom_criado_em: string | null; status_atualizado_em: string | null; veio_workshop: boolean; removido_em: string | null;
+  // Migração 0013 (participantes do workshop). Vazios se ela ainda não foi aplicada.
+  email: string; cargo: string; origem: string; data_workshop: string | null; icp: IcpContato | null; icp_confirmado_em: string | null;
 };
+const COLS_CONTATO = "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento, nota, cupom, cupom_criado_em, status_atualizado_em, veio_workshop, removido_em";
+const COLS_0013 = ", email, cargo, origem, data_workshop, icp, icp_confirmado_em";
 export type Config = {
   valor_imersao: number; percentual_comissao: number; prazo_compra_dias: number; cortesias_parceiro: number;
   desconto_parceiro: number; presentes_cliente: number; desconto_cliente: number; capacidade_padrao: number; desconto_extra_parceiro: number;
@@ -91,7 +96,9 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
     try {
       const [anfitrioes, contatos, edicoes, codigos, convidados, comissoes, ea, avulsos, cfg, resp] = await Promise.all([
         todos<Anfitriao>(sb, "anfitrioes"),
-        todos<ContatoMin>(sb, "contatos", "id, nome, empresa, telefone, tipo, status, ponto_contato, segmento, nota, cupom, cupom_criado_em, status_atualizado_em, veio_workshop, removido_em", "id"),
+        todos<ContatoMin>(sb, "contatos", COLS_CONTATO + COLS_0013, "id").catch(() =>
+          todos<ContatoMin>(sb, "contatos", COLS_CONTATO, "id").then((l) =>
+            l.map((c) => ({ ...c, email: "", cargo: "", origem: "", data_workshop: null, icp: null, icp_confirmado_em: null })))),
         todos<Edicao>(sb, "edicoes", "*", "data"),
         todos<Codigo>(sb, "codigos", "*", "numero"),
         todos<Convidado>(sb, "convidados"),

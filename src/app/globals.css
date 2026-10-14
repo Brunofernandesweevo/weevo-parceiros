@@ -265,3 +265,20 @@ button.stat.ativa{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--ac
 .sublista .admin-table td,.sublista .admin-table th{padding:4px 6px}
 .sublista .acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .admin-table td.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* Participantes do workshop no Funil (14/10/2026): data do workshop em destaque, ICP e coluna "Faltam dados". */
+.ws-turmas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.ws-turma{display:inline-grid;gap:0;text-align:left;padding:5px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);line-height:1.25}
+.ws-turma b{font-size:14px}
+.ws-turma span{font-size:11.5px;color:var(--muted)}
+.ws-turma.ws-quente{border-color:var(--ok);background:var(--ok-bg)}
+.ws-turma.ws-morno{border-color:var(--warn);background:var(--warn-bg)}
+.ws-turma.ativa{outline:2px solid var(--accent);outline-offset:1px}
+.ws-data{font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 7px;justify-self:start;background:var(--sunk);color:var(--muted)}
+.ws-data.ws-quente{background:var(--ok-bg);color:var(--ok)}
+.ws-data.ws-morno{background:var(--warn-bg);color:var(--warn)}
+.kb-card.ws-quente{border-left:4px solid var(--ok)}
+.kb-card.ws-morno{border-left:4px solid var(--warn)}
+.kb-col.faltam .kb-cab{color:var(--bad)}
+.chip-btn{border:0;cursor:pointer;font:inherit;font-size:11.5px;font-weight:600}
+.chip-btn:hover{filter:brightness(.95);text-decoration:underline}
