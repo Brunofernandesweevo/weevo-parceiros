@@ -94,6 +94,11 @@ describe("importação", () => {
     expect(r.acoes).toEqual([]);
     expect(r.revisar[0].motivo).toMatch(/mais de um/);
   });
+  it("quem foi excluído no CRM não volta", () => {
+    const excluido = ct({ id: "a", nome: "Ana Lima", telefone: "84999991234", status: "Foi ao workshop", removido_em: "2026-10-14" });
+    expect(planejarImportacao([ps({})], [excluido], HOJE)).toEqual({ acoes: [], revisar: [] });
+    expect(planejarImportacao([ps({ whatsapp: "" })], [excluido], HOJE).acoes).toEqual([]);
+  });
   it("mesma pessoa repetida vira uma, e id novo não repete", () => {
     const { acoes } = planejarImportacao([ps({ turma: "07/10" }), ps({ turma: "13/10" }), ps({ presenca: "nao_confirmada", turma: "14/10" })], [ct({ id: "ana-lima-1234", telefone: "" , nome: "Outra Pessoa"})], HOJE);
     expect(acoes).toHaveLength(1);

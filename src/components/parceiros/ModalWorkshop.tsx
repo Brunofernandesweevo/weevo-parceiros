@@ -229,3 +229,38 @@ export function ModalDados({ c, sb, toast, recarregar, fechar }: Pick<Ctx, "sb" 
     </div>
   );
 }
+
+// Exclui o possível parceiro do CRM (exclusão suave: some das listas, o histórico fica). Admin e Operação.
+export function ModalExcluir({ c, sb, toast, recarregar, fechar }: Pick<Ctx, "sb" | "toast" | "recarregar"> & { c: ContatoMin; fechar: () => void }) {
+  const [motivo, setMotivo] = useState("");
+  const [salvando, setSalvando] = useState(false);
+
+  async function excluir() {
+    setSalvando(true);
+    const { error } = await sb.rpc("excluir_contato", { p_id: c.id, p_motivo: motivo });
+    setSalvando(false);
+    if (error) return toast(erroAmigavel(error));
+    toast(`${c.nome.split(" ")[0]} foi excluído do CRM.`);
+    fechar();
+    await recarregar();
+  }
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="excTitle" onClick={(e) => e.target === e.currentTarget && fechar()}>
+      <div className="modal-in">
+        <h2 id="excTitle">Excluir {c.nome}?</h2>
+        <p className="sub">
+          {[c.empresa, c.cargo].filter(Boolean).join(" · ")}{c.ponto_contato ? ` · carteira de ${c.ponto_contato}` : ""}
+        </p>
+        <p>A pessoa sai do Funil, da página de Convites e das listas, e a rotina pós-workshop não a cadastra de novo. O histórico fica guardado, então dá para desfazer se precisar.</p>
+        <label className="f">Motivo (opcional)
+          <textarea rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: cadastro duplicado, pediu para não ser contatado" />
+        </label>
+        <div className="novo-actions">
+          <button type="button" className="perigo" disabled={salvando} onClick={excluir}>Excluir</button>
+          <button type="button" autoFocus onClick={fechar}>Cancelar</button>
+        </div>
+      </div>
+    </div>
+  );
+}

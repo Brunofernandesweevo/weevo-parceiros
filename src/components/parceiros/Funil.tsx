@@ -8,7 +8,7 @@ import { ROTULO_ENVIO, dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosCont
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
 import { Ficha, NovoParceiro } from "./Anfitrioes";
-import { ModalDados, ModalIcp, ModalParceria } from "./ModalWorkshop";
+import { ModalDados, ModalExcluir, ModalIcp, ModalParceria } from "./ModalWorkshop";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 // Quem entrou pelo workshop sem algum dado essencial fica na coluna "Faltam dados" até ser completado.
@@ -37,6 +37,7 @@ export default function Funil(ctx: Ctx) {
   const [verIcp, setVerIcp] = useState<string | null>(null);
   const [completar, setCompletar] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const [excluir, setExcluir] = useState<string | null>(null);
   const anfFicha = ficha ? d.anfitrioes.find((a) => a.contato_id === ficha) : undefined;
 
   const statusDe = (c: ContatoMin) => mudou[c.id] ?? c.status;
@@ -117,6 +118,8 @@ export default function Funil(ctx: Ctx) {
   const vc = verIcp ? d.porId.get(verIcp) : undefined;
   const cc = completar ? d.porId.get(completar) : undefined;
   const mc = mensagem ? d.porId.get(mensagem) : undefined;
+  const xc = excluir ? d.porId.get(excluir) : undefined;
+  const ehAnfitriao = (id: string) => d.anfitrioes.some((a) => a.contato_id === id);
 
   return (
     <>
@@ -243,6 +246,9 @@ export default function Funil(ctx: Ctx) {
                           Agradecer quem convidou
                         </button>
                       )}
+                      {!ehAnfitriao(c.id) && (
+                        <button type="button" className="linkbtn kb-excluir" onClick={() => setExcluir(c.id)} aria-label={`Excluir ${c.nome}`}>Excluir</button>
+                      )}
                     </article>
                   );
                 })}
@@ -259,6 +265,7 @@ export default function Funil(ctx: Ctx) {
       )}
       {anfFicha && <Ficha {...ctx} a={anfFicha} fechar={() => setFicha(null)} />}
       {vc && <ModalIcp c={vc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setVerIcp(null)} abrirMensagem={() => { setVerIcp(null); setMensagem(vc.id); }} />}
+      {xc && <ModalExcluir c={xc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setExcluir(null)} />}
       {mc && <ModalParceria c={mc} d={d} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setMensagem(null)} />}
       {cc && <ModalDados c={cc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setCompletar(null)} />}
       {agradecer && (

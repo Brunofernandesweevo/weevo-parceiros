@@ -282,3 +282,6 @@ button.stat.ativa{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--ac
 .kb-col.faltam .kb-cab{color:var(--bad)}
 .chip-btn{border:0;cursor:pointer;font:inherit;font-size:11.5px;font-weight:600}
 .chip-btn:hover{filter:brightness(.95);text-decoration:underline}
+.kb-excluir{justify-self:end;font-size:11.5px;color:var(--muted);padding:0;margin-top:2px}
+.kb-excluir:hover{color:var(--bad)}
+button.perigo{background:var(--bad);color:var(--surface);border-color:var(--bad)}

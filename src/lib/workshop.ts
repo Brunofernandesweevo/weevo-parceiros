@@ -244,6 +244,9 @@ export function planejarImportacao(pessoas: PessoaWorkshop[], contatos: ContatoB
   const base = contatos.filter((c) => !c.removido_em);
   const porTel = new Map<string, ContatoBase>();
   for (const c of base) if (telefoneValido(c.telefone) && !porTel.has(so8(c.telefone))) porTel.set(so8(c.telefone), c);
+  // Quem foi excluído no CRM não volta: não é atualizado nem recadastrado.
+  const excluidos = contatos.filter((c) => c.removido_em);
+  const telExcluido = new Set(excluidos.filter((c) => telefoneValido(c.telefone)).map((c) => so8(c.telefone)));
   const usados = new Set(contatos.map((c) => c.id));
 
   // Mesma pessoa mais de uma vez: fica a de presença confirmada e turma mais recente.
@@ -268,6 +271,7 @@ export function planejarImportacao(pessoas: PessoaWorkshop[], contatos: ContatoB
       if (n.ambiguo) { revisar.push({ nome, motivo: "sem WhatsApp e com mais de um contato de nome parecido no CRM" }); continue; }
       c = n.achado || undefined;
     }
+    if (!c && (telefoneValido(p.whatsapp) ? telExcluido.has(so8(p.whatsapp)) : !!casarPorNome(nome, excluidos).achado)) continue;
 
     if (p.presenca === "faltou" && c && PRINCIPAL.indexOf(c.status) >= PRINCIPAL.indexOf("Foi ao workshop"))
       revisar.push({ nome, motivo: `marcado como ausente na turma ${p.turma}, mas está em "${c.status}"` });
