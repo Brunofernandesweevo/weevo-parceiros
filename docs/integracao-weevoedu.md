@@ -26,7 +26,7 @@ O CRM cria quatro tipos. O código é único no sistema todo e nunca é reaprove
 | Convite ao parceiro (etapa 1) | `Convidado_Nome_Sobrenome` | 100% | 1 |
 | Pacote do anfitrião (convidados de um parceiro) | `Convidados_Base_NN` (ex.: `Convidados_Scopo_03`) | % definido por parceiro | normalmente 1 |
 | Cortesia Weevo | `Cortesia_Nome_Sobrenome` | % ou valor em R$ | definido na criação, pode ser ilimitado |
-| Cupom do ponto de contato | `Convidados_Nome_Sobrenome_NN` (ex.: `Convidados_Igor_Freire_01`) | % (padrão 100%) | 1, sem validade |
+| Cupom do ponto de contato (um por pessoa do time) | `Convidados_Nome_Sobrenome` (ex.: `Convidados_Igor_Freire`) | % (padrão 100%) | normalmente sem limite (`maxUsos: null`), sem validade |
 
 Códigos aceitam letras, números, `_` e `-`, de 3 a 40 caracteres. O CRM compara sem diferenciar maiúscula e
 minúscula: o weevoedu.com deve aceitar o código digitado em qualquer caixa.

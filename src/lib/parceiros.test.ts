@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Anfitriao, Codigo, Comissao, Convidado, Edicao, demonstrativo, farol, gatilhoComparecimento, icpPontos, indicadores,
-  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, type CupomPonto,
+  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, codigoParecido, type CupomPonto, type UsoPonto,
 } from "./parceiros";
 
 const anf = (p: Partial<Anfitriao>): Anfitriao => ({
@@ -233,5 +233,39 @@ describe("aba Parceiros: pontos de contato", () => {
     const cv = [{ anfitriao_id: "t", etapa: "Presente", edicao_id: 1 }, { anfitriao_id: "t", etapa: "Ausente", edicao_id: 2 }] as Convidado[];
     expect(ultimoPresente("t", cv, ed)).toBe("2026-09-10");
     expect(ultimoPresente("z", cv, ed)).toBeNull();
+  });
+});
+
+describe("aba Parceiros: cupom único do ponto de contato", () => {
+  const ct = (id: string, ponto: string, status: string, telefone = "") =>
+    ({ id, nome: `Pessoa ${id}`, empresa: "", telefone, status, ponto_contato: ponto, cupom: null, status_atualizado_em: null, removido_em: null });
+  const cupom: CupomPonto = { codigo: "Convidados_Rai_Firmo", ponto_contato: "Rai Firmo", numero: 3, desconto: 100, max_usos: null, contato_id: null, usado_em: null, stripe_criado_em: null, stripe_erro: null, criado_em: "" };
+  const uso = (chave: string, codigo: string, turma: string, whatsapp = ""): UsoPonto =>
+    ({ chave, codigo, nome: `Usou ${chave}`, empresa: "", whatsapp, situacao: "Pago", turma, usado_em: "2026-10-01T10:00:00Z" });
+
+  it("várias pessoas no mesmo cupom, cada uma com a data dela; quem já está na base é achado pelo telefone", () => {
+    const contatos = [ct("a", "Emerson", "Foi ao workshop", "(84) 99999-1111")];
+    const usos = [uso("1", "CONVIDADOS_RAI_FIRMO", "07/10", "84999991111"), uso("2", "convidados_rai_firmo", "2026-10-21")];
+    const rai = linhasPontos(contatos, [cupom], [], new Map(), new Map(), usos).find((l) => l.ponto === "Rai Firmo")!;
+    expect(rai.usosCupom).toBe(2);
+    expect(rai.convidados.map((c) => [c.id, c.data])).toEqual([["a", "2026-10-07"], ["uso:2", "2026-10-21"]]);
+    expect(rai.convidados.every((c) => !c.alerta)).toBe(true);
+  });
+
+  it("código parecido com o nome entra com alerta; código com dono no sistema não", () => {
+    const usos = [uso("1", "Convidados_Rai_Firmo_01", "07/10"), uso("2", "RAIFIRMO", "08/10"), uso("3", "Convidado_Rai_Firmo_Silva", "09/10")];
+    const rai = linhasPontos([], [cupom], [], new Map(), new Map(), usos, new Set(["convidado_rai_firmo_silva"])).find((l) => l.ponto === "Rai Firmo")!;
+    expect(rai.convidados.map((c) => c.cupom)).toEqual(["RAIFIRMO", "Convidados_Rai_Firmo_01"]);
+    expect(rai.convidados[0].alerta).toContain("diferente do cupom Convidados_Rai_Firmo");
+    expect(codigoParecido("Convidados_Alvaro_02", "Álvaro")).toBe(true);
+    expect(codigoParecido("Convidados_Ana_02", "Ana")).toBe(false); // nome curto demais para comparar
+  });
+
+  it("filtro de período conta só quem tem data dentro dele e esconde quem ficou sem ninguém", () => {
+    const usos = [uso("1", "Convidados_Rai_Firmo", "2026-09-10"), uso("2", "Convidados_Rai_Firmo", "2026-10-07")];
+    const l = linhasPontos([ct("x", "Igor", "Aceitou o convite")], [cupom], ["Pedro"], new Map(), new Map(), usos, new Set(), { de: "2026-10-01", ate: "2026-10-31" });
+    expect(l.map((x) => x.ponto)).toEqual(["Rai Firmo"]);
+    expect(l[0].convidados).toHaveLength(1);
+    expect(l[0].usosCupom).toBe(1);
   });
 });

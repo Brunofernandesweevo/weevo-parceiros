@@ -67,13 +67,14 @@ export type CupomAvulso = {
   criado_em: string;
 };
 
-// Cupom numerado no nome do ponto de contato (Convidados_Nome_Sobrenome_NN), que ele repassa a quem quiser convidar.
+// Cupom no nome do ponto de contato (Convidados_Nome_Sobrenome), um só, que ele repassa a quem quiser convidar.
+// (Até 14/10/2026 eram numerados, Convidados_Nome_Sobrenome_NN, um por pessoa: contato_id e usado_em vêm dessa época.)
 export type CupomPonto = {
   codigo: string;
   ponto_contato: string;
   numero: number;
   desconto: number;
-  max_usos: number;
+  max_usos: number | null; // null = sem limite
   contato_id: string | null;
   usado_em: string | null;
   stripe_criado_em: string | null;
@@ -517,7 +518,7 @@ export const TIPOS_CUPOM: { valor: TipoCupom; rotulo: string; explica: string; p
   { valor: "convite_parceiro", rotulo: "Convite ao parceiro", explica: "Cortesia para um potencial parceiro conhecer o workshop", padrao: "Convidado_Nome_Sobrenome" },
   { valor: "pacote", rotulo: "Pacote do anfitrião", explica: "Códigos que o parceiro (ou o cliente que indica) dá aos clientes dele", padrao: "Convidados_Empresa_01" },
   { valor: "cortesia", rotulo: "Cortesia Weevo", explica: "Cupom que a Weevo dá direto a um cliente final, sem parceiro no meio", padrao: "Cortesia_Nome_Sobrenome" },
-  { valor: "ponto", rotulo: "Cupom do ponto de contato", explica: "Cupons numerados no nome do ponto de contato, criados na aba Parceiros do CRM", padrao: "Convidados_Nome_Sobrenome_01" },
+  { valor: "ponto", rotulo: "Cupom do ponto de contato", explica: "Um cupom no nome do ponto de contato, que ele repassa a quem convidar; criado na aba Parceiros do CRM", padrao: "Convidados_Nome_Sobrenome" },
 ];
 // Os cupons do ponto de contato são criados na aba Parceiros do CRM, não na janela "Criar cupom".
 export const TIPOS_CRIAVEIS = TIPOS_CUPOM.filter((t) => t.valor !== "ponto");
@@ -540,9 +541,9 @@ export function catalogoCupons(contatos: ContatoCupom[], codigos: Codigo[], avul
   const linhas: LinhaCupom[] = [];
   for (const c of doPonto) {
     linhas.push({
-      codigo: c.codigo, tipo: "ponto", paraQuem: `Ponto de contato: ${c.ponto_contato}`, desconto: `${c.desconto}%`, usos: String(c.max_usos),
+      codigo: c.codigo, tipo: "ponto", paraQuem: `Ponto de contato: ${c.ponto_contato}`, desconto: `${c.desconto}%`, usos: c.max_usos == null ? "ilimitado" : String(c.max_usos),
       validade: "sem validade", lp: c.stripe_criado_em ? "criado" : c.stripe_erro ? "erro" : "pendente",
-      situacao: c.contato_id ? `usado por ${nomeDe(c.contato_id)}` : "livre", ref: c.ponto_contato,
+      situacao: c.contato_id ? `usado por ${nomeDe(c.contato_id)}` : "ativo", ref: c.ponto_contato,
     });
   }
   for (const c of contatos) {
@@ -578,15 +579,20 @@ export const rotuloNaLP = (tipo: TipoCupom, nome: string) =>
 
 type ContatoPonto = {
   id: string; nome: string; empresa: string; telefone: string; status: string; ponto_contato: string; cupom: string | null;
-  status_atualizado_em: string | null; removido_em: string | null;
+  status_atualizado_em: string | null; removido_em: string | null; data_workshop?: string | null;
 };
+
+// Quem usou um cupom no weevoedu.com (tabela usos_cupom).
+export type UsoPonto = { chave: string; codigo: string; nome: string; empresa: string; whatsapp: string; situacao: string; turma: string; usado_em: string | null };
 
 export type ConvidadoPonto = {
   id: string; nome: string; empresa: string; telefone: string; status: string;
-  cupom: string;      // cupom pessoal ou cupom numerado do ponto de contato que a pessoa usou
-  inscrito: boolean;  // usou o cupom (se inscreveu, foi ou faltou)
-  veio: boolean;      // foi ao workshop
+  cupom: string;       // cupom pessoal, ou o cupom do ponto de contato que a pessoa usou
+  inscrito: boolean;   // usou o cupom (se inscreveu, foi ou faltou)
+  veio: boolean;       // foi ao workshop
   data: string | null; // data do workshop (AAAA-MM-DD), quando se sabe
+  quando: string | null; // data para o filtro de período: o workshop ou, sem ele, o dia em que usou o cupom
+  alerta?: string;     // código usado diferente do cupom do ponto de contato, mas parecido com o nome dele
 };
 
 export type LinhaPonto = {
@@ -596,27 +602,52 @@ export type LinhaPonto = {
   foram: number;
   ultimo: string | null; // workshop mais recente em que um convidado esteve
   cupons: CupomPonto[];
+  usosCupom: number;     // quantas pessoas usaram o cupom do ponto de contato (incluindo os parecidos)
 };
 
 const FORA_DA_LISTA = ["", "Outros", "Verificar"];
 
+// "Convidados_Rai_Firmo_01" -> "convidadosraifirmo01"; "Raí Firmo" -> "raifirmo"
+export const soLetras = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// O código parece ser do ponto de contato (tem o nome dele) sem ser o cupom dele.
+export const codigoParecido = (codigo: string, ponto: string) => soLetras(ponto).length >= 5 && soLetras(codigo).includes(soLetras(ponto));
+
+// "07/10" ou "2026-10-07" -> "2026-10-07" (sem ano, usa o ano do uso).
+function dataDoUso(u: UsoPonto) {
+  const t = u.turma.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return t.slice(0, 10);
+  const m = /^(\d{2})\/(\d{2})(?:\/(\d{4}))?$/.exec(t);
+  if (m) return `${m[3] || (u.usado_em || "").slice(0, 4) || new Date().getFullYear()}-${m[2]}-${m[1]}`;
+  return null;
+}
+
 // Uma linha por ponto de contato, com quem ele convidou. O mais recente a levar alguém ao workshop fica no topo.
-// Convidado = contato da carteira que recebeu cupom ou já aceitou o convite, mais quem usou um cupom numerado do ponto.
+// Convidado = contato da carteira que recebeu cupom ou já aceitou o convite, mais quem usou o cupom do ponto de contato
+// (ou um código parecido com o nome dele, com alerta). Com período (de/até, AAAA-MM-DD), conta só quem tem data nele.
 export function linhasPontos(
   contatos: ContatoPonto[], cuponsPonto: CupomPonto[], responsaveis: string[],
   turmaDoCupom: Map<string, string>, veioEm: Map<string, string>,
+  usos: UsoPonto[] = [], conhecidos: Set<string> = new Set(), periodo: { de?: string; ate?: string } = {},
 ): LinhaPonto[] {
-  const porId = new Map(contatos.map((c) => [c.id, c]));
-  const nomes = new Set([...responsaveis, ...contatos.filter((c) => !c.removido_em).map((c) => c.ponto_contato || ""), ...cuponsPonto.map((c) => c.ponto_contato)]);
+  const vivos = contatos.filter((c) => !c.removido_em);
+  const porId = new Map(vivos.map((c) => [c.id, c]));
+  const porTel = new Map<string, ContatoPonto>();
+  for (const c of vivos) { const t = c.telefone.replace(/\D/g, ""); if (t.length >= 8) porTel.set(t.slice(-8), c); }
+  const nomes = new Set([...responsaveis, ...vivos.map((c) => c.ponto_contato || ""), ...cuponsPonto.map((c) => c.ponto_contato)]);
   const doPonto = new Map<string, CupomPonto>();
   for (const cp of cuponsPonto) if (cp.contato_id) doPonto.set(cp.contato_id, cp);
+  // Códigos que já têm dono no sistema: esses nunca entram como "parecidos".
+  const comDono = new Set([...conhecidos, ...cuponsPonto.map((c) => c.codigo.toLowerCase()), ...vivos.filter((c) => c.cupom).map((c) => c.cupom!.toLowerCase())]);
+  const filtrar = !!(periodo.de || periodo.ate);
+  const noPeriodo = (d: string | null) => !filtrar || (!!d && (!periodo.de || d >= periodo.de) && (!periodo.ate || d <= periodo.ate));
 
   const convidado = (c: ContatoPonto, cupom: string): ConvidadoPonto => {
     const veio = ETAPAS_VEIO.includes(c.status);
     const turma = cupom ? turmaDoCupom.get(cupom.toLowerCase()) || null : null;
-    const data = veio ? turma || veioEm.get(c.id)?.slice(0, 10) || c.status_atualizado_em?.slice(0, 10) || null : turma;
+    const data = veio ? c.data_workshop || turma || veioEm.get(c.id)?.slice(0, 10) || c.status_atualizado_em?.slice(0, 10) || null : turma;
     return {
-      id: c.id, nome: c.nome, empresa: c.empresa, telefone: c.telefone, status: c.status, cupom, veio, data,
+      id: c.id, nome: c.nome, empresa: c.empresa, telefone: c.telefone, status: c.status, cupom, veio, data, quando: data,
       inscrito: veio || ETAPAS_INSCRITO.includes(c.status) || c.status === FALTOU || !!turma,
     };
   };
@@ -624,23 +655,48 @@ export function linhasPontos(
   const linhas: LinhaPonto[] = [];
   for (const ponto of nomes) {
     if (FORA_DA_LISTA.includes(ponto)) continue;
+    const meusCodigos = new Set(cuponsPonto.filter((c) => c.ponto_contato === ponto).map((c) => c.codigo.toLowerCase()));
+    const principal = cuponsPonto.filter((c) => c.ponto_contato === ponto).sort((a, b) => b.numero - a.numero)[0]?.codigo;
     const lista = new Map<string, ConvidadoPonto>();
-    for (const c of contatos) {
-      if (c.removido_em || c.ponto_contato !== ponto) continue;
+    for (const c of vivos) {
+      if (c.ponto_contato !== ponto) continue;
       if (!c.cupom && !ETAPAS_INTERESSE.includes(c.status) && c.status !== FALTOU && !doPonto.has(c.id)) continue;
       lista.set(c.id, convidado(c, doPonto.get(c.id)?.codigo || c.cupom || ""));
     }
     for (const cp of cuponsPonto) {
       const c = cp.contato_id && cp.ponto_contato === ponto ? porId.get(cp.contato_id) : undefined;
-      if (c && !c.removido_em && !lista.has(c.id)) lista.set(c.id, convidado(c, cp.codigo));
+      if (c && !lista.has(c.id)) lista.set(c.id, convidado(c, cp.codigo));
     }
-    const convidados = [...lista.values()].sort((a, b) =>
+    // Quem usou o cupom do ponto de contato (ou um código parecido com o nome dele).
+    let usosCupom = 0;
+    for (const u of usos) {
+      const cod = u.codigo.toLowerCase();
+      const exato = meusCodigos.has(cod);
+      if (!exato && (comDono.has(cod) || !codigoParecido(u.codigo, ponto))) continue;
+      const tel = u.whatsapp.replace(/\D/g, "");
+      const c = tel.length >= 8 ? porTel.get(tel.slice(-8)) : undefined;
+      const usadoEm = dataDoUso(u) || u.usado_em?.slice(0, 10) || null;
+      // O cupom é compartilhado: a data vem do uso de cada pessoa, não do código.
+      const cv = c ? convidado(c, "") : null;
+      const base: ConvidadoPonto = cv
+        ? { ...cv, cupom: u.codigo, inscrito: true, data: c!.data_workshop || dataDoUso(u) || (cv.veio ? cv.data : null) }
+        : { id: `uso:${u.chave}`, nome: u.nome || "Sem nome", empresa: u.empresa, telefone: u.whatsapp, status: `Usou o cupom${u.situacao ? ` (${u.situacao})` : ""}`,
+            cupom: u.codigo, inscrito: true, veio: false, data: dataDoUso(u), quando: null };
+      base.quando = base.data || usadoEm;
+      if (!exato) base.alerta = `Usou o código ${u.codigo}${principal ? `, diferente do cupom ${principal}` : ""}. O nome é parecido: provavelmente é convite de ${ponto}.`;
+      const ja = lista.get(base.id);
+      lista.set(base.id, ja ? { ...ja, inscrito: true, cupom: u.codigo, quando: ja.quando || base.quando, alerta: ja.alerta || base.alerta } : base);
+      usosCupom++;
+    }
+    const convidados = [...lista.values()].filter((c) => noPeriodo(c.quando)).sort((a, b) =>
       Number(b.veio) - Number(a.veio) || (b.data || "").localeCompare(a.data || "") || Number(b.inscrito) - Number(a.inscrito) || a.nome.localeCompare(b.nome, "pt"));
+    if (filtrar && !convidados.length) continue;
     const foram = convidados.filter((c) => c.veio);
     linhas.push({
       ponto, convidados, inscritos: convidados.filter((c) => c.inscrito).length, foram: foram.length,
       ultimo: foram.reduce<string | null>((m, c) => (c.data && (!m || c.data > m) ? c.data : m), null),
-      cupons: cuponsPonto.filter((c) => c.ponto_contato === ponto).sort((a, b) => a.numero - b.numero),
+      cupons: cuponsPonto.filter((c) => c.ponto_contato === ponto).sort((a, b) => b.numero - a.numero),
+      usosCupom: filtrar ? convidados.filter((c) => meusCodigos.has(c.cupom.toLowerCase()) || c.alerta).length : usosCupom,
     });
   }
   return linhas.sort((a, b) =>

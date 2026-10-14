@@ -17,7 +17,7 @@ Nunca use "Amigos" em código. É sempre "convidado de fulano".
 | Convite ao parceiro | Potencial parceiro conhecer o workshop | `Convidado_Nome_Sobrenome` | 100%, 1 uso |
 | Pacote do anfitrião | Clientes do parceiro (ou do cliente que indica) | `Convidados_Empresa_NN` | Pela regra do parceiro |
 | Cortesia Weevo | Cliente final, sem parceiro no meio | `Cortesia_Nome_Sobrenome` | 100%, 50% ou livre (em % ou R$) |
-| Cupom do ponto de contato | Quem o ponto de contato quiser convidar (criado na aba Parceiros > Pontos de contato > "Criar cupom") | `Convidados_Nome_Sobrenome_NN` | 100% (editável), 1 uso, sem validade |
+| Cupom do ponto de contato | Quem o ponto de contato quiser convidar (criado na aba Parceiros > Pontos de contato > "Criar cupom") | `Convidados_Nome_Sobrenome` (um só por pessoa) | 100% (editável), sem limite de usos (ou com limite), sem validade |
 
 O código é sempre gerado no padrão a partir do nome. Código livre só o admin cria, e precisa de motivo.
 Códigos do mês valem até o último dia do mês. Os livres expiram na virada; os usados ficam no histórico.
@@ -39,12 +39,17 @@ e manda para ele no WhatsApp.
 Duas seções:
 
 - **Pontos de contato:** cada pessoa do time, com quem ela convidou (contatos da carteira que receberam cupom ou
-  aceitaram o convite, mais quem usou um cupom numerado dela), quantos usaram o cupom e quantos foram ao workshop.
+  aceitaram o convite, mais quem usou o cupom dela), quantos usaram o cupom e quantos foram ao workshop.
   Quem levou alguém ao workshop mais recente fica no topo. Clique na linha para ver os convidados; marque quem entra
-  no agradecimento e use **"Agradecer"** para mandar uma mensagem só, com todos. **"Criar cupom"** cria cupons
-  numerados no nome dela (`Convidados_Igor_Freire_01`, `_02`...), que vão na hora para o weevoedu.com. Quando alguém
-  se inscreve com um deles, o CRM liga o cupom à pessoa (acha pelo telefone ou cadastra na carteira do ponto de
-  contato) e a leva para "Se inscreveu no workshop".
+  no agradecimento e use **"Agradecer"** para mandar uma mensagem só, com todos. **"Criar cupom"** cria **um cupom
+  só** no nome dela (`Convidados_Igor_Freire`), usado por todos que ela convidar. Ele vai na hora para o weevoedu.com;
+  enquanto a criação automática não estiver ligada, o CRM mostra os campos para criar à mão em weevoedu.com/cupom.
+  Quando alguém se inscreve com ele, o CRM acha a pessoa (telefone, e-mail ou nome na carteira; se não achar,
+  cadastra na carteira do ponto de contato) e a leva para "Se inscreveu no workshop".
+  **Código diferente:** se alguém usou um código que não é de ninguém no sistema mas tem o nome do ponto de contato
+  (ex.: `Convidados_Igor_Freire_01`), a pessoa aparece com o alerta "código diferente".
+  **Período:** o filtro (este mês, mês passado, 30 ou 90 dias, este ano ou datas escolhidas) mostra quantos
+  convidados cada um teve no período, pela data do workshop ou, sem ela, pelo dia em que usou o cupom.
 - **Anfitriões:** os parceiros cadastrados, também do mais recente para o mais antigo (pelo último convidado
   presente). A seta abre os convidados com a mesma escolha para o agradecimento; clicar na linha abre a ficha.
 

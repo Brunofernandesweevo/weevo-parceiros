@@ -58,34 +58,43 @@ export async function registrarConvidadoPorCodigo(admin: SupabaseClient, codigo:
   return { ok: true as const, acao: "convidado_criado", convidado_id: novo.id as string };
 }
 
-// Cupom de ponto de contato (Convidados_Nome_Sobrenome_NN) usado na landing page: liga o cupom ao contato que usou
-// (pelo telefone; se não estiver na base, entra na carteira do ponto de contato) e leva o contato a "Se inscreveu no workshop".
-// Devolve null se o código não é de ponto de contato.
+// Cupom de ponto de contato (Convidados_Nome_Sobrenome, um só por pessoa do time, usado por várias pessoas) usado
+// na landing page: acha quem usou na base (telefone ou e-mail; se não estiver, entra na carteira do ponto de contato)
+// e leva o contato a "Se inscreveu no workshop". Quem usou fica em usos_cupom. Devolve null se o código não é de ponto de contato.
 export async function registrarContatoPorCupomPonto(admin: SupabaseClient, codigo: string, b: DadosInscricao, origem = "automático (landing page)") {
   const { data: cp } = await admin.from("cupons_ponto").select("codigo, ponto_contato, contato_id").ilike("codigo", escaparLike(codigo)).maybeSingle();
   if (!cp) return null;
+  // Cupons numerados antigos (um por pessoa) guardavam quem usou no próprio cupom.
   let contatoId = cp.contato_id as string | null;
   const dig = b.whatsapp.replace(/\D/g, "");
   if (!contatoId && dig.length >= 8) {
     const { data: achados } = await admin.from("contatos").select("id, telefone").is("removido_em", null).ilike("telefone", `%${dig.slice(-4)}%`);
     contatoId = (achados || []).find((c) => c.telefone.replace(/\D/g, "").slice(-8) === dig.slice(-8))?.id ?? null;
   }
+  const email = b.email.trim().toLowerCase();
+  if (!contatoId && email) {
+    const { data: porEmail } = await admin.from("contatos").select("id").is("removido_em", null).ilike("email", escaparLike(email)).limit(1);
+    contatoId = porEmail?.[0]?.id ?? null;
+  }
+  const nome = b.nome.trim() || "Sem nome";
   if (!contatoId) {
-    const nome = b.nome.trim() || "Sem nome";
+    // Sem telefone e sem e-mail: a busca automática repete os mesmos leads, então procura pelo nome na carteira.
+    const { data: porNome } = await admin.from("contatos").select("id").is("removido_em", null)
+      .eq("ponto_contato", cp.ponto_contato).ilike("nome", escaparLike(nome)).limit(1);
+    contatoId = porNome?.[0]?.id ?? null;
+  }
+  if (!contatoId) {
     const id = `cupom-${nome.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "")}-${Date.now()}`;
     const { error } = await admin.from("contatos").insert({
-      id, nome, empresa: b.empresa.trim(), telefone: b.whatsapp.trim(), tipo: "Cliente", ponto_contato: cp.ponto_contato,
+      id, nome, empresa: b.empresa.trim(), telefone: b.whatsapp.trim(), email, tipo: "Cliente", ponto_contato: cp.ponto_contato,
       ponto_contato_original: cp.ponto_contato, origem: "indicacao", status: "A contatar",
     });
     if (error) return { ok: false as const, erro: error.message };
     await admin.from("eventos").insert({ contato_id: id, tipo: "criacao", para: `${nome} (usou o cupom ${cp.codigo} de ${cp.ponto_contato})`, usuario_email: origem });
     contatoId = id;
   }
-  if (!cp.contato_id) {
-    // Se foi usado, o cupom existe na landing page.
-    await admin.from("cupons_ponto").update({ contato_id: contatoId, usado_em: new Date().toISOString() }).eq("codigo", cp.codigo);
-    await admin.from("cupons_ponto").update({ stripe_criado_em: new Date().toISOString() }).eq("codigo", cp.codigo).is("stripe_criado_em", null);
-  }
+  // Se foi usado, o cupom existe na landing page.
+  await admin.from("cupons_ponto").update({ stripe_criado_em: new Date().toISOString(), stripe_erro: null }).eq("codigo", cp.codigo).is("stripe_criado_em", null);
   const { data: contato } = await admin.from("contatos").select("id, status").eq("id", contatoId).maybeSingle();
   const i = contato ? ORDEM.indexOf(contato.status) : -1;
   if (contato && i >= 0 && i < ORDEM.indexOf("Se inscreveu no workshop")) {

@@ -75,7 +75,7 @@ export async function sincronizarCodigos(admin: SupabaseClient) {
   const { data: doPonto } = await admin.from("cupons_ponto").select("codigo, ponto_contato, desconto, max_usos")
     .is("stripe_criado_em", null).order("codigo");
   for (const c of doPonto || []) {
-    const r = await criarNaLP({ codigo: c.codigo, parceiro: rotuloNaLP("ponto", c.ponto_contato), desconto: c.desconto, maxUsos: c.max_usos ?? 1, expiraEm: null });
+    const r = await criarNaLP({ codigo: c.codigo, parceiro: rotuloNaLP("ponto", c.ponto_contato), desconto: c.desconto, maxUsos: c.max_usos ?? null, expiraEm: null });
     if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
     if (r.ok) {
       r.jaExistia ? res.ja_existiam++ : res.criados++;
