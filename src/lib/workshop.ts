@@ -4,7 +4,7 @@
 
 import { STATUSES, semAcento } from "./regras";
 
-export const PONTO_WORKSHOP = "Bruno Fernandes";
+export const PONTO_WORKSHOP = "Walter Danilo"; // decisão do Bruno em 14/10/2026 (antes: Bruno Fernandes)
 export const ORIGEM_WORKSHOP = "automático (rotina pós-workshop)";
 
 // ---------- ICP do contato (os mesmos 5 critérios do cadastro de parceiro) ----------

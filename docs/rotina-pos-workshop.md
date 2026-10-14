@@ -21,7 +21,7 @@ Abra https://weevo-parceiro-atualizado.vercel.app/parceiros (já logado). Nessa 
   await (await fetch('/api/workshop/importar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pessoas }) })).json()
 Cada pessoa: { nome, whatsapp, email, empresa, cargo, turma: "DD/MM", presenca: "confirmada" | "nao_confirmada" | "faltou", situacao: "Pago" | "Inscrito direto" | ... }.
 O CRM decide sozinho, com as regras do Bruno:
-   - Presença confirmada e turma já realizada → "Foi ao workshop", com a data da turma. Se a pessoa não está no CRM, é cadastrada na carteira do Bruno Fernandes com os dados preenchidos; se faltar sobrenome, WhatsApp ou empresa, ela aparece na coluna "Faltam dados" do Funil.
+   - Presença confirmada e turma já realizada → "Foi ao workshop", com a data da turma. Se a pessoa não está no CRM, é cadastrada na carteira do Walter Danilo com os dados preenchidos; se faltar sobrenome, WhatsApp ou empresa, ela aparece na coluna "Faltam dados" do Funil.
    - Sem presença confirmada: Pago/Inscrito direto → "Se inscreveu no workshop"; Boleto/Checkout/Aguardando/Lead → "Aceitou o convite". Essas pessoas não são cadastradas se ainda não estiverem no CRM.
    - Nunca volta etapa e nunca mexe em "Faltou ao workshop", "Não tem interesse" ou "Sem perfil" (só devolve em "revisar").
 A resposta traz: criados (com o que falta), atualizados, mudaramEtapa, revisar e erros. Guarde para o relatório.

@@ -66,7 +66,7 @@ Depois de cada turma, a rotina pós-workshop (tarefa agendada no Cowork às 9h30
 
 1. **Avança as etapas** de quem já está no CRM (nunca volta etapa nem mexe nas saídas).
 2. **Cadastra quem esteve no workshop** (presença confirmada: entrou na sala ou foi marcado como presente) e ainda
-   não estava no CRM, na carteira do Bruno Fernandes, com nome, WhatsApp, e-mail, empresa, cargo e data do workshop.
+   não estava no CRM, na carteira do Walter Danilo, com nome, WhatsApp, e-mail, empresa, cargo e data do workshop.
    Se faltar nome completo, WhatsApp ou empresa, a pessoa fica na coluna **"Faltam dados"**: clique em
    "Completar dados" no card.
 3. **Pesquisa o ICP** de cada participante e deixa como sugestão. O card mostra "ICP 3/5 · confirmar": clique,
