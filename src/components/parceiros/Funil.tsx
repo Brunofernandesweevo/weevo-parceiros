@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import { ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
 import { hojeSP } from "@/lib/parceiros";
-import { dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosContato } from "@/lib/workshop";
+import { ROTULO_ENVIO, dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosContato, proximaMensagem, temPerfilParceiro } from "@/lib/workshop";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
 import { Ficha, NovoParceiro } from "./Anfitrioes";
-import { ModalDados, ModalIcp } from "./ModalWorkshop";
+import { ModalDados, ModalIcp, ModalParceria } from "./ModalWorkshop";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 // Quem entrou pelo workshop sem algum dado essencial fica na coluna "Faltam dados" até ser completado.
@@ -36,6 +36,7 @@ export default function Funil(ctx: Ctx) {
   const [ficha, setFicha] = useState<string | null>(null);
   const [verIcp, setVerIcp] = useState<string | null>(null);
   const [completar, setCompletar] = useState<string | null>(null);
+  const [mensagem, setMensagem] = useState<string | null>(null);
   const anfFicha = ficha ? d.anfitrioes.find((a) => a.contato_id === ficha) : undefined;
 
   const statusDe = (c: ContatoMin) => mudou[c.id] ?? c.status;
@@ -43,6 +44,9 @@ export default function Funil(ctx: Ctx) {
   const dataWs = (c: ContatoMin) => c.data_workshop || (ETAPAS_VEIO.includes(statusDe(c)) && c.cupom ? d.turmaDoCupom.get(c.cupom.toLowerCase()) || null : null);
   const faltam = (c: ContatoMin) => (c.origem === "workshop" ? dadosFaltando(c) : []);
   const comPerfil = (c: ContatoMin) => icpPontosContato(c.icp) >= COM_PERFIL;
+  // Régua da mensagem de parceria: o que mandar agora (ou em quantos dias) para quem tem perfil de parceiro.
+  const regua = (c: ContatoMin) => (temPerfilParceiro(c) ? proximaMensagem(d.envios.get(c.id) || {}, hoje) : undefined);
+  const mandarHoje = (c: ContatoMin) => { const r = regua(c); return !!r && r.dias === 0; };
 
   const base = useMemo(() => d.contatos.filter((c) => !c.removido_em && statusDe(c) !== "A contatar"), [d.contatos, mudou]); // eslint-disable-line react-hooks/exhaustive-deps
   const pontos = useMemo(() => [...new Set(base.map((c) => c.ponto_contato || SEM_PONTO))].sort((a, b) => a.localeCompare(b, "pt")), [base]);
@@ -53,7 +57,8 @@ export default function Funil(ctx: Ctx) {
     if (nota && (c.nota || 0) < nota) return false;
     if (turma && dataWs(c) !== turma) return false;
     if (filtroIcp === "perfil" && !comPerfil(c)) return false;
-    if (filtroIcp && filtroIcp !== "perfil" && estadoIcp(c) !== filtroIcp) return false;
+    if (filtroIcp === "mandar" && !mandarHoje(c)) return false;
+    if (filtroIcp && !["perfil", "mandar"].includes(filtroIcp) && estadoIcp(c) !== filtroIcp) return false;
     if (busca.trim() && !bateBusca(c as unknown as Contato, busca)) return false;
     return true;
   }), [base, ponto, perfil, nota, turma, filtroIcp, busca]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -111,6 +116,7 @@ export default function Funil(ctx: Ctx) {
 
   const vc = verIcp ? d.porId.get(verIcp) : undefined;
   const cc = completar ? d.porId.get(completar) : undefined;
+  const mc = mensagem ? d.porId.get(mensagem) : undefined;
 
   return (
     <>
@@ -130,6 +136,7 @@ export default function Funil(ctx: Ctx) {
           <option value="sugerido">ICP sugerido, a confirmar</option>
           <option value="confirmado">ICP confirmado</option>
           <option value="sem">Sem ICP</option>
+          <option value="mandar">Mensagem de parceria para mandar hoje ({base.filter(mandarHoje).length})</option>
         </select>
         <select aria-label="Nota mínima" value={nota} onChange={(e) => setNota(Number(e.target.value))}>
           <option value={0}>Qualquer nota</option>
@@ -217,6 +224,16 @@ export default function Funil(ctx: Ctx) {
                           {STATUSES.map((s) => <option key={s} value={s}>{curto(s)}</option>)}
                         </select>
                       )}
+                      {(() => {
+                        const r = regua(c);
+                        if (r === undefined) return null;
+                        const rot = r === null ? "Mensagens de parceria enviadas" : r.tipo === "parceria_audio" ? "Mensagem de parceria" :
+                          r.dias === 0 ? `Mandar ${ROTULO_ENVIO[r.tipo]} hoje` : `${ROTULO_ENVIO[r.tipo].replace(/^./, (x) => x.toUpperCase())} em ${r.dias} ${r.dias === 1 ? "dia" : "dias"}`;
+                        return (
+                          <button type="button" className={r && r.dias === 0 ? "primary" : ""} style={{ marginTop: 4, width: "100%", justifyContent: "center" }}
+                            onClick={() => setMensagem(c.id)}>{rot}</button>
+                        );
+                      })()}
                       {ei === "sem" && et && (
                         <button type="button" style={{ marginTop: 4, width: "100%", justifyContent: "center" }} onClick={() => setVerIcp(c.id)}>Avaliar ICP</button>
                       )}
@@ -241,7 +258,8 @@ export default function Funil(ctx: Ctx) {
           abrir={(id) => { setCadastro(null); setFicha(id); toast("Parceiro cadastrado. Para ir a \"Anfitrião ativo\", complete o ICP, marque Ativo e salve."); }} />
       )}
       {anfFicha && <Ficha {...ctx} a={anfFicha} fechar={() => setFicha(null)} />}
-      {vc && <ModalIcp c={vc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setVerIcp(null)} />}
+      {vc && <ModalIcp c={vc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setVerIcp(null)} abrirMensagem={() => { setVerIcp(null); setMensagem(vc.id); }} />}
+      {mc && <ModalParceria c={mc} d={d} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setMensagem(null)} />}
       {cc && <ModalDados c={cc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setCompletar(null)} />}
       {agradecer && (
         <ModalAgradecer para={agradecer.ponto_contato} telefone="" texto={msgAgradecimento(agradecer, d.contatos)} toast={toast} fechar={() => setAgradecer(null)} />

@@ -38,15 +38,25 @@ São os participantes (presença confirmada) ainda sem ICP, do workshop mais rec
    - perfil: "Parceiro" se atende donos de PME de forma recorrente; "Cliente" se é dono/gestor de empresa que se beneficiaria da imersão e não tem carteira de donos; "" se não deu para saber.
    - resumo: 1 a 3 frases sobre o que a pessoa e a empresa fazem e por que tem (ou não) perfil.
    - fontes: até 5 links que você usou.
+   - gancho (para a mensagem de parceria em áudio que o Bruno grava): 1 ou 2 frases, faladas pelo Bruno direto para a pessoa, na 2ª pessoa ("você..."), dizendo por que ela tem perfil de parceira com base no que você encontrou. Concreta e verdadeira, sem elogio vazio e sem prometer resultado. Ex.: "Você acompanha todo mês os escritórios de contabilidade que atende, e eles são exatamente o público que mais aproveita o que a gente mostrou lá." Escreva o gancho só para quem tem perfil "Parceiro" ou 3 ou mais critérios true; para os outros, deixe "".
+   - momento: algo que a pessoa disse ou fez no workshop (respostas do diagnóstico, perguntas feitas na sala), escrito para completar a frase "Principalmente quando ...". Ex.: "você comentou que perde muito tempo com a rotina dos clientes". Só preencha com evidência real do workshop; sem evidência, deixe "".
+   Regras dos textos: sem emoji, sem travessão, sem a palavra "gratuito", sem "não é X, é Y". A Weevo ensina IA (nunca "instala").
 Depois mande tudo de uma vez:
   await (await fetch('/api/workshop/icp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sugestoes }) })).json()
-Cada sugestão: { id, icp_relacao, icp_carteira, icp_ganha_ia, icp_nao_vende_ia, motivos: { icp_relacao: "...", ... }, perfil, resumo, fontes: [...] }.
+Cada sugestão: { id, icp_relacao, icp_carteira, icp_ganha_ia, icp_nao_vende_ia, motivos: { icp_relacao: "...", ... }, perfil, resumo, fontes: [...], gancho, momento }.
 O CRM guarda como "ICP sugerido" e o Bruno confirma no Funil. Nunca sobrescreve um ICP que o Bruno já confirmou.
+Quando o Bruno confirma um ICP com perfil de parceiro, o CRM mostra a mensagem de parceria (roteiro do áudio, texto e lembretes) usando o gancho e o momento.
+
+## Passo 3b — Completar o gancho de quem já tem ICP
+Na mesma aba: const { pendentes: semGancho } = await (await fetch('/api/workshop/icp?faltando=gancho&limite=25')).json()
+São pessoas com perfil de parceiro (pela pesquisa ou pelo Bruno) ainda sem gancho. O campo "icp" de cada uma já traz resumo, motivos e fontes: use isso (e, se precisar, uma busca rápida) para escrever gancho e momento com as mesmas regras acima. Mande só esses dois campos:
+  await (await fetch('/api/workshop/icp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sugestoes: semGancho.map(...) }) })).json()
+Cada item: { id, gancho, momento } (sem os campos icp_*, para não mexer no ICP).
 
 ## Relatório
 Feche as abas que você abriu. Responda ao Bruno com:
 - turma(s) processadas;
 - quantas pessoas novas entraram no CRM (nomes, e quem ficou em "Faltam dados" e o que falta);
 - quantos contatos mudaram para cada etapa (nomes dos que foram para "Foi ao workshop");
-- ICP pesquisado: quantos, e os que parecem ter perfil de parceiro (3 ou mais critérios), em destaque;
+- ICP pesquisado: quantos, e os que parecem ter perfil de parceiro (3 ou mais critérios), em destaque, com o gancho que você escreveu;
 - casos para revisar (lista "revisar" do CRM, pessoas com participou = false, pagos da turma de ontem sem presença confirmada, nomes ambíguos, erros).

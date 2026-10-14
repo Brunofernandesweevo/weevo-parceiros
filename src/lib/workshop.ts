@@ -25,6 +25,10 @@ export type IcpContato = Partial<Record<CampoIcp, boolean | null>> & {
   fontes?: string[];
   nota?: string;
   sugerido_em?: string;
+  // Para a mensagem de parceria: por que a pessoa tem perfil (frase para o Bruno falar, na 2ª pessoa)
+  // e, se houver evidência, algo que ela disse ou fez no workshop ("você comentou sobre...").
+  gancho?: string;
+  momento?: string;
 };
 
 export const icpPontosContato = (icp: IcpContato | null | undefined) => ICP_CRITERIOS.filter((i) => icp?.[i.campo] === true).length;
@@ -46,8 +50,88 @@ export function limparSugestao(s: Record<string, unknown>, agora: string): IcpCo
   out.perfil = s.perfil === "Parceiro" || s.perfil === "Cliente" ? s.perfil : "";
   out.resumo = typeof s.resumo === "string" ? s.resumo.slice(0, 800) : "";
   out.fontes = Array.isArray(s.fontes) ? s.fontes.filter((f) => typeof f === "string" && /^https?:\/\//.test(f)).slice(0, 5).map((f) => String(f).slice(0, 300)) : [];
-  return out;
+  return { ...out, ...limparMensagem(s) };
 }
+
+// Só a parte da mensagem de parceria (gancho e momento), para completar quem já tem ICP.
+export function limparMensagem(s: Record<string, unknown>): Pick<IcpContato, "gancho" | "momento"> {
+  const txt = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  return { gancho: txt(s.gancho, 400), momento: txt(s.momento, 250).replace(/^principalmente quando\s+/i, "").replace(/[.!]+$/, "") };
+}
+
+// ---------- mensagem de parceria ----------
+
+export const MENSAGENS = [
+  { chave: "audio_longo", rotulo: "Áudio (versão longa)", dica: "Para quem você conversou mais no workshop ou pareceu muito interessado.", envio: "parceria_audio" },
+  { chave: "audio_curto", rotulo: "Áudio (versão curta)", dica: "Para quem você conhece menos ou é mais objetivo. Cerca de 40 segundos.", envio: "parceria_audio" },
+  { chave: "texto", rotulo: "Texto junto com o áudio", dica: "Mande logo depois do áudio.", envio: null },
+  { chave: "lembrete1", rotulo: "1º lembrete", dica: "2 ou 3 dias depois do áudio, se não responder.", envio: "parceria_lembrete1" },
+  { chave: "lembrete2", rotulo: "2º lembrete (o último)", dica: "Uns 5 dias depois do 1º lembrete.", envio: "parceria_lembrete2" },
+] as const;
+export type ChaveMensagem = (typeof MENSAGENS)[number]["chave"];
+export type TipoEnvio = "parceria_audio" | "parceria_lembrete1" | "parceria_lembrete2";
+
+// Usado enquanto a migração 0014 não estiver no banco (lá os textos são editáveis).
+export const MENSAGENS_PADRAO: Record<ChaveMensagem, string> = {
+  audio_longo: `Oi, {primeiro_nome}, tudo bem? Aqui é o Bruno, da Weevo. Antes de tudo, obrigado por ter vindo no workshop, foi muito bom ter você lá.
+
+Te mandei esse áudio porque fiquei com a sensação de que você tem muito o perfil de um projeto que a gente tem aqui, o nosso Programa de Parceiros. {gancho}[[ Principalmente quando {momento}.]]
+
+Funciona assim: o workshop que você fez custa R$ 797. Como parceiro, você pode convidar 3 clientes seus para participar, como um presente seu, sem custo para eles. Quem faz o convite é você, em seu nome. Você chega para o seu cliente com um presente de quase 800 reais, e isso fortalece muito a relação de vocês, porque o cliente sente que você lembrou dele.
+
+E se algum desses clientes decidir fazer a nossa imersão depois, você recebe 10% do valor que ele pagar. A imersão custa R$ 3.997, então são cerca de 400 reais por cliente que fechar. Você não precisa vender nada: você faz o convite, e a gente cuida do resto.
+
+Então, resumindo: você presenteia seus clientes, fortalece a relação com eles e ainda é recompensado se algum deles fizer a imersão. Se fizer sentido para você, me responde aqui que eu te explico o próximo passo. É bem simples. Um abraço!`,
+  audio_curto: `Oi, {primeiro_nome}, tudo bem? Aqui é o Bruno, da Weevo. Obrigado por ter vindo no workshop!
+
+Te chamei porque achei que você tem tudo a ver com o nosso Programa de Parceiros. {gancho}
+
+Funciona assim: o workshop custa R$ 797, e como parceiro você pode convidar 3 clientes seus, sem custo para eles. É um presente que você dá, em seu nome.
+
+E se algum deles fizer a nossa imersão depois, você recebe 10% do valor, cerca de 400 reais por cliente, sem precisar vender nada.
+
+Se fizer sentido, me responde aqui que eu te explico o próximo passo. Abraço!`,
+  texto: "Oi, {primeiro_nome}! Te mandei um áudio rapidinho sobre uma ideia que tive depois do workshop. Acho que tem tudo a ver com você.",
+  lembrete1: "Oi, {primeiro_nome}! Conseguiu ouvir o áudio que te mandei? Sei que a rotina é corrida. Se preferir, posso te explicar em 5 minutinhos por ligação. Qual horário fica melhor para você?",
+  lembrete2: "Oi, {primeiro_nome}! Não quero te encher de mensagens, então essa é a última sobre o assunto. Só lembrando: você pode presentear 3 clientes seus com o workshop (R$ 797 cada) e recebe 10% do valor de cada imersão que um deles fizer. Se um dia fizer sentido, é só me chamar aqui. Abraço!",
+};
+
+export const GANCHO_PADRAO = "Você conversa com muita gente que poderia aproveitar o que a gente mostrou lá.";
+
+const primeiroNome = (nome: string) => {
+  const p = nome.trim().split(/\s+/)[0] || "";
+  return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
+};
+
+// Troca {primeiro_nome}, {gancho} e {momento}. Trecho entre [[ ]] some se algo dentro dele ficou vazio.
+export function montarMensagem(texto: string, c: { nome: string; icp: IcpContato | null }) {
+  const vars: Record<string, string> = {
+    primeiro_nome: primeiroNome(c.nome),
+    gancho: c.icp?.gancho?.trim() || GANCHO_PADRAO,
+    momento: c.icp?.momento?.trim() || "",
+  };
+  const trocar = (t: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m));
+  return trocar(texto.replace(/\[\[([\s\S]*?)\]\]/g, (_, dentro: string) => {
+    const usados = [...dentro.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    return usados.some((k) => k in vars && !vars[k]) ? "" : dentro;
+  })).replace(/[ \t]+\n/g, "\n").trim();
+}
+
+// Quem recebe a mensagem: ICP confirmado com perfil de parceiro (marcado como Parceiro ou 3+ critérios).
+export const temPerfilParceiro = (c: { tipo: string; icp: IcpContato | null; icp_confirmado_em: string | null }) =>
+  !!c.icp_confirmado_em && (c.tipo === "Parceiro" || icpPontosContato(c.icp) >= 3);
+
+export type Envios = Partial<Record<TipoEnvio, string>>; // data (ISO) em que cada mensagem foi marcada como enviada
+
+// Próximo passo da régua de parceria: áudio, 1º lembrete 2 dias depois, 2º lembrete 5 dias depois do 1º.
+export function proximaMensagem(envios: Envios, hoje: string): { tipo: TipoEnvio; dias: number } | null {
+  if (!envios.parceria_audio) return { tipo: "parceria_audio", dias: 0 };
+  if (!envios.parceria_lembrete1) return { tipo: "parceria_lembrete1", dias: Math.max(0, 2 - diasDesde(envios.parceria_audio, hoje)) };
+  if (!envios.parceria_lembrete2) return { tipo: "parceria_lembrete2", dias: Math.max(0, 5 - diasDesde(envios.parceria_lembrete1, hoje)) };
+  return null;
+}
+
+export const ROTULO_ENVIO: Record<TipoEnvio, string> = { parceria_audio: "áudio", parceria_lembrete1: "1º lembrete", parceria_lembrete2: "2º lembrete" };
 
 // ---------- dados que faltam ----------
 

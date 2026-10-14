@@ -72,6 +72,13 @@ cinza depois), e a linha **"Workshops"** no topo filtra por turma, com quantas p
 O filtro de ICP mostra só quem tem perfil (3 ou mais critérios), quem está a confirmar ou quem já foi confirmado.
 Quando levar alguém a "Anfitrião ativo", o cadastro de parceiro já vem com o ICP marcado.
 
+**Mensagem de parceria.** Ao confirmar um ICP com perfil de parceiro (marcado como Parceiro ou 3 ou mais critérios),
+abre a mensagem personalizada: roteiro do áudio (versão longa ou curta), o texto que vai junto e os 2 lembretes.
+Grave o áudio lendo o roteiro, mande o texto e clique em **"Marcar áudio como enviado"**. O card passa a mostrar
+o próximo passo ("1º lembrete em 2 dias", depois "Mandar 1º lembrete hoje") e o filtro de ICP tem a opção
+"Mensagem de parceria para mandar hoje". Os números do programa (3 convites, 10%) estão no texto: para mudar,
+use **"Editar texto padrão"** na própria janela.
+
 ## Passo a passo
 
 1. **Novo parceiro** (aba Parceiros > Anfitriões > "+ Novo parceiro", ou levando o contato até "Anfitrião ativo" no Funil), em 3 passos: **quem é** (da base ou cadastro novo),

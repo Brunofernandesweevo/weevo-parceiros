@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ORIGEM_WORKSHOP, PONTO_WORKSHOP, limparSugestao, planejarImportacao, type ContatoBase, type PessoaWorkshop } from "./workshop";
+import { ORIGEM_WORKSHOP, PONTO_WORKSHOP, icpPontosContato, limparMensagem, limparSugestao, type IcpContato, planejarImportacao, type ContatoBase, type PessoaWorkshop } from "./workshop";
 
 // Gravações da rotina pós-workshop, feitas pelo servidor com a chave secreta (grava o histórico junto).
 
@@ -57,7 +57,19 @@ export async function pendentesIcp(admin: SupabaseClient, limite: number) {
   return data || [];
 }
 
+// Quem tem ICP com cara de parceiro (sugerido como Parceiro, marcado como Parceiro ou 3+ critérios) e ainda está sem o
+// gancho da mensagem de parceria: a rotina escreve só o gancho e o momento, sem refazer a pesquisa.
+export async function pendentesGancho(admin: SupabaseClient, limite: number) {
+  const { data, error } = await admin.from("contatos")
+    .select("id, nome, empresa, cargo, email, telefone, data_workshop, tipo, status, icp")
+    .is("removido_em", null).not("icp", "is", null).is("icp->>gancho", null)
+    .order("data_workshop", { ascending: false, nullsFirst: false }).limit(1000);
+  if (error) throw error;
+  return (data || []).filter((c) => c.tipo === "Parceiro" || (c.icp as IcpContato)?.perfil === "Parceiro" || icpPontosContato(c.icp as IcpContato) >= 3).slice(0, limite);
+}
+
 // Grava a sugestão de ICP. Não sobrescreve o que o Bruno já confirmou.
+// Item só com gancho e momento (sem os critérios) completa a mensagem de parceria de quem já tem ICP, mesmo confirmado.
 export async function salvarSugestoes(admin: SupabaseClient, sugestoes: Record<string, unknown>[]) {
   const agora = new Date().toISOString();
   let salvos = 0;
@@ -65,6 +77,14 @@ export async function salvarSugestoes(admin: SupabaseClient, sugestoes: Record<s
   for (const s of sugestoes) {
     const id = typeof s.id === "string" ? s.id : "";
     if (!id) continue;
+    if (!Object.keys(s).some((k) => k.startsWith("icp_"))) {
+      const { data: atual } = await admin.from("contatos").select("icp").eq("id", id).maybeSingle();
+      const msg = limparMensagem(s);
+      if (!atual?.icp || !msg.gancho) { ignorados.push(id); continue; }
+      const { error } = await admin.from("contatos").update({ icp: { ...(atual.icp as IcpContato), ...msg } }).eq("id", id);
+      if (error) ignorados.push(id); else salvos++;
+      continue;
+    }
     const icp = limparSugestao(s, agora);
     const { data, error } = await admin.from("contatos").update({ icp }).eq("id", id).is("icp_confirmado_em", null).select("id");
     if (error || !data?.length) { ignorados.push(id); continue; }

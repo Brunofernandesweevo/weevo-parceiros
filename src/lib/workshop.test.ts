@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  dadosFaltando, dataDaTurmaWorkshop, estadoIcp, etiquetaWorkshop, icpPontosContato, limparSugestao, planejarImportacao,
+  GANCHO_PADRAO, MENSAGENS_PADRAO, dadosFaltando, dataDaTurmaWorkshop, estadoIcp, etiquetaWorkshop, icpPontosContato, limparMensagem, limparSugestao,
+  montarMensagem, planejarImportacao, proximaMensagem, temPerfilParceiro,
   telefoneValido, type ContatoBase, type PessoaWorkshop,
 } from "./workshop";
 
@@ -97,5 +98,40 @@ describe("importação", () => {
     const { acoes } = planejarImportacao([ps({ turma: "07/10" }), ps({ turma: "13/10" }), ps({ presenca: "nao_confirmada", turma: "14/10" })], [ct({ id: "ana-lima-1234", telefone: "" , nome: "Outra Pessoa"})], HOJE);
     expect(acoes).toHaveLength(1);
     expect(acoes[0]).toMatchObject({ tipo: "criar", id: "ana-lima-1234-2", data_workshop: "2026-10-13" });
+  });
+});
+
+describe("mensagem de parceria", () => {
+  const icp = (o: Record<string, unknown> = {}) => ({ icp_relacao: true, icp_carteira: true, icp_ganha_ia: true, ...o });
+  it("personaliza com primeiro nome, gancho e momento", () => {
+    const t = montarMensagem("Oi, {primeiro_nome}! {gancho}[[ Principalmente quando {momento}.]] Fim.", { nome: "ana carolina lima", icp: icp({ gancho: "Você atende escritórios.", momento: "você falou da equipe" }) });
+    expect(t).toBe("Oi, Ana! Você atende escritórios. Principalmente quando você falou da equipe. Fim.");
+  });
+  it("sem momento, o trecho opcional some; sem gancho, usa o padrão", () => {
+    const t = montarMensagem("{gancho}[[ Principalmente quando {momento}.]]", { nome: "Ana", icp: null });
+    expect(t).toBe(GANCHO_PADRAO);
+  });
+  it("textos padrão seguem as regras de comunicação", () => {
+    for (const t of Object.values(MENSAGENS_PADRAO)) {
+      expect(t).not.toMatch(/gratuit|de graça|—|–/i);
+      expect(t).not.toMatch(/\p{Extended_Pictographic}/u);
+    }
+  });
+  it("limpa gancho e momento vindos da rotina", () => {
+    expect(limparMensagem({ gancho: "  Você  atende contadores. ", momento: "Principalmente quando você citou a Arena Moov." }))
+      .toEqual({ gancho: "Você atende contadores.", momento: "você citou a Arena Moov" });
+  });
+  it("só quem tem ICP confirmado com perfil recebe", () => {
+    expect(temPerfilParceiro({ tipo: "", icp: icp(), icp_confirmado_em: "x" })).toBe(true);
+    expect(temPerfilParceiro({ tipo: "", icp: icp(), icp_confirmado_em: null })).toBe(false);
+    expect(temPerfilParceiro({ tipo: "Parceiro", icp: {}, icp_confirmado_em: "x" })).toBe(true);
+    expect(temPerfilParceiro({ tipo: "Cliente", icp: { icp_relacao: true }, icp_confirmado_em: "x" })).toBe(false);
+  });
+  it("régua: áudio, lembrete 1 em 2 dias, lembrete 2 em 5 dias", () => {
+    expect(proximaMensagem({}, HOJE)).toEqual({ tipo: "parceria_audio", dias: 0 });
+    expect(proximaMensagem({ parceria_audio: "2026-10-13T12:00:00Z" }, HOJE)).toEqual({ tipo: "parceria_lembrete1", dias: 1 });
+    expect(proximaMensagem({ parceria_audio: "2026-10-10T12:00:00Z" }, HOJE)).toEqual({ tipo: "parceria_lembrete1", dias: 0 });
+    expect(proximaMensagem({ parceria_audio: "2026-10-01", parceria_lembrete1: "2026-10-12" }, HOJE)).toEqual({ tipo: "parceria_lembrete2", dias: 3 });
+    expect(proximaMensagem({ parceria_audio: "a", parceria_lembrete1: "b", parceria_lembrete2: "c" }, HOJE)).toBeNull();
   });
 });

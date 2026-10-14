@@ -2,11 +2,121 @@
 
 import { useState } from "react";
 import { PERFIS, phoneDigits } from "@/lib/regras";
-import { ICP_CRITERIOS, dadosFaltando, icpPontosContato, type CampoIcp } from "@/lib/workshop";
+import { copyText } from "@/lib/navegador";
+import { hojeSP } from "@/lib/parceiros";
+import {
+  GANCHO_PADRAO, ICP_CRITERIOS, MENSAGENS, ROTULO_ENVIO, dadosFaltando, icpPontosContato, montarMensagem, proximaMensagem,
+  type CampoIcp, type ChaveMensagem,
+} from "@/lib/workshop";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 
+const dataCurta = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+
+// Mensagem de parceria personalizada: roteiro do áudio (longo ou curto), texto que vai junto e os 2 lembretes.
+// O texto pode ser ajustado antes de copiar; "Editar texto padrão" muda o modelo para todo mundo (Admin e Operação).
+export function ModalParceria({ c, d, sb, toast, recarregar, fechar }: Pick<Ctx, "d" | "sb" | "toast" | "recarregar"> & { c: ContatoMin; fechar: () => void }) {
+  const envios = d.envios.get(c.id) || {};
+  const prox = proximaMensagem(envios, hojeSP());
+  const inicial: ChaveMensagem = prox?.tipo === "parceria_lembrete1" ? "lembrete1" : prox?.tipo === "parceria_lembrete2" ? "lembrete2" : "audio_longo";
+  const [aba, setAba] = useState<ChaveMensagem>(inicial);
+  const [editados, setEditados] = useState<Partial<Record<ChaveMensagem, string>>>({});
+  const [modelo, setModelo] = useState<string | null>(null); // editando o texto padrão
+  const [salvando, setSalvando] = useState(false);
+  const m = MENSAGENS.find((x) => x.chave === aba)!;
+  const texto = editados[aba] ?? montarMensagem(d.mensagens[aba], c);
+  const ehAudio = aba.startsWith("audio");
+  const ph = phoneDigits(c.telefone);
+  const semGancho = !c.icp?.gancho;
+
+  async function marcarEnviado() {
+    if (!m.envio) return;
+    setSalvando(true);
+    const { error } = await sb.rpc("registrar_parceria", { p_id: c.id, p_tipo: m.envio });
+    setSalvando(false);
+    if (error) return toast(erroAmigavel(error));
+    toast(`${ROTULO_ENVIO[m.envio]} marcado como enviado para ${c.nome.split(" ")[0]}.`);
+    await recarregar();
+  }
+
+  async function salvarModelo() {
+    if (modelo == null) return;
+    setSalvando(true);
+    const { error } = await sb.rpc("salvar_mensagem_parceria", { p_chave: aba, p_texto: modelo });
+    setSalvando(false);
+    if (error) return toast(erroAmigavel(error));
+    toast("Texto padrão salvo. Vale para todos os próximos.");
+    setModelo(null);
+    setEditados((e) => { const n = { ...e }; delete n[aba]; return n; });
+    await recarregar();
+  }
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="parcTitle" onClick={(e) => e.target === e.currentTarget && fechar()}>
+      <div className="modal-in largo">
+        <h2 id="parcTitle">Mensagem de parceria para {c.nome}</h2>
+        <p className="sub">
+          {[c.empresa, c.cargo].filter(Boolean).join(" · ")}{ph ? ` · ${c.telefone}` : ""}
+          {" · "}
+          {(["parceria_audio", "parceria_lembrete1", "parceria_lembrete2"] as const)
+            .map((t) => envios[t] ? `${ROTULO_ENVIO[t]} enviado em ${dataCurta(envios[t]!)}` : null).filter(Boolean).join(" · ") || "nada enviado ainda"}
+          {prox && prox.tipo !== "parceria_audio" && (prox.dias > 0 ? ` · ${ROTULO_ENVIO[prox.tipo]} em ${prox.dias} ${prox.dias === 1 ? "dia" : "dias"}` : ` · ${ROTULO_ENVIO[prox.tipo]}: hoje`)}
+        </p>
+        {semGancho && (
+          <div className="alert">A pesquisa ainda não escreveu por que {c.nome.split(" ")[0]} tem perfil. Usei a frase padrão; ajuste no texto abaixo ou espere a próxima rodada da rotina.</div>
+        )}
+        <div className="abas" role="tablist" aria-label="Mensagens">
+          {MENSAGENS.map((x) => (
+            <button key={x.chave} type="button" role="tab" aria-selected={aba === x.chave} className={aba === x.chave ? "ativa" : ""}
+              onClick={() => { setAba(x.chave); setModelo(null); }}>
+              {x.rotulo}
+            </button>
+          ))}
+        </div>
+        <p className="sub">{m.dica}{ehAudio ? " Leia em voz alta e grave o áudio no WhatsApp." : ""}</p>
+        {modelo == null ? (
+          <textarea rows={ehAudio ? 14 : 5} value={texto} aria-label={m.rotulo} onChange={(e) => setEditados({ ...editados, [aba]: e.target.value })} />
+        ) : (
+          <>
+            <p className="sub">Texto padrão (vale para todos). Use {"{primeiro_nome}"}, {"{gancho}"} (por que a pessoa tem perfil) e {"{momento}"} (o que ela disse no workshop). O que estiver entre [[ ]] some quando não houver momento.</p>
+            <textarea rows={14} value={modelo} aria-label="Texto padrão" onChange={(e) => setModelo(e.target.value)} />
+          </>
+        )}
+        <div className="novo-actions">
+          {modelo == null ? (
+            <>
+              <button type="button" className="primary"
+                onClick={async () => toast((await copyText(texto)) ? (ehAudio ? "Roteiro copiado." : "Texto copiado. Cole no WhatsApp.") : "Não deu para copiar. Tente de novo.")}>
+                {ehAudio ? "Copiar roteiro" : "Copiar texto"}
+              </button>
+              {!ehAudio && (
+                <a className="btn" href={`https://wa.me/${ph}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener">Abrir WhatsApp com o texto</a>
+              )}
+              {m.envio && (
+                <button type="button" disabled={salvando} onClick={marcarEnviado}>
+                  {envios[m.envio] ? `Enviado em ${dataCurta(envios[m.envio]!)}. Marcar de novo` : `Marcar ${ROTULO_ENVIO[m.envio]} como enviado`}
+                </button>
+              )}
+              <button type="button" className="linkbtn" onClick={() => setModelo(d.mensagens[aba])}>Editar texto padrão</button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="primary" disabled={salvando} onClick={salvarModelo}>Salvar texto padrão</button>
+              <button type="button" onClick={() => setModelo(null)}>Cancelar</button>
+            </>
+          )}
+          <button type="button" onClick={fechar}>Fechar</button>
+        </div>
+        {(c.icp?.gancho || c.icp?.momento) && (
+          <p className="sub">Da pesquisa: {c.icp?.gancho || GANCHO_PADRAO}{c.icp?.momento ? ` No workshop: ${c.icp.momento}.` : ""}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ICP sugerido pela pesquisa da rotina pós-workshop: o Bruno confere, corrige e confirma.
-export function ModalIcp({ c, sb, toast, recarregar, fechar }: Pick<Ctx, "sb" | "toast" | "recarregar"> & { c: ContatoMin; fechar: () => void }) {
+// Com perfil de parceiro (marcado como Parceiro ou 3+ critérios), segue direto para a mensagem de parceria.
+export function ModalIcp({ c, sb, toast, recarregar, fechar, abrirMensagem }: Pick<Ctx, "sb" | "toast" | "recarregar"> & { c: ContatoMin; fechar: () => void; abrirMensagem: () => void }) {
   const icp = c.icp || {};
   const [marcados, setMarcados] = useState<Record<CampoIcp, boolean>>(
     Object.fromEntries(ICP_CRITERIOS.map((i) => [i.campo, i.campo === "icp_viu_workshop" ? icp[i.campo] !== false : icp[i.campo] === true])) as Record<CampoIcp, boolean>,
@@ -21,8 +131,12 @@ export function ModalIcp({ c, sb, toast, recarregar, fechar }: Pick<Ctx, "sb" | 
     const { error } = await sb.rpc("confirmar_icp", { p_id: c.id, p_icp: { ...marcados, nota }, p_tipo: tipo });
     setSalvando(false);
     if (error) return toast(erroAmigavel(error));
-    toast(`ICP de ${c.nome.split(" ")[0]} confirmado (${total}/5).`);
     await recarregar();
+    if (tipo === "Parceiro" || total >= 3) {
+      toast(`ICP de ${c.nome.split(" ")[0]} confirmado (${total}/5). Aqui está a mensagem de parceria.`);
+      return abrirMensagem();
+    }
+    toast(`ICP de ${c.nome.split(" ")[0]} confirmado (${total}/5).`);
     fechar();
   }
 

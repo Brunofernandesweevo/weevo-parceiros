@@ -6,7 +6,7 @@ import { criarClienteNavegador } from "@/lib/supabase/client";
 import type { Anfitriao, Codigo, Comissao, Convidado, CupomAvulso, CupomPonto, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
 import { ETAPAS_VEIO } from "@/lib/regras";
 import { dataDaTurma } from "@/lib/usos-cupom";
-import type { IcpContato } from "@/lib/workshop";
+import { MENSAGENS_PADRAO, type ChaveMensagem, type Envios, type IcpContato, type TipoEnvio } from "@/lib/workshop";
 import Painel from "./Painel";
 import Parceiros from "./Parceiros";
 import Convidados from "./Convidados";
@@ -41,6 +41,9 @@ export type Dados = {
   turmaDoCupom: Map<string, string>;
   // Primeira vez que cada contato chegou a "Foi ao workshop" (ou adiante), pelo histórico.
   veioEm: Map<string, string>;
+  // Mensagem de parceria (migração 0014): textos editáveis e quando cada mensagem foi enviada a cada contato.
+  mensagens: Record<ChaveMensagem, string>;
+  envios: Map<string, Envios>;
   config: Config | null;
   responsaveis: string[];
 };
@@ -109,11 +112,18 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
       ]);
       // Dados da aba Parceiros. Se ainda não existirem no banco (migração 0012), o resto do CRM continua funcionando.
-      const [cuponsPonto, usos, veio] = await Promise.all([
+      const [cuponsPonto, usos, veio, textos, enviados] = await Promise.all([
         todos<CupomPonto>(sb, "cupons_ponto", "*", "codigo").catch(() => []),
         todos<{ codigo: string; turma: string; usado_em: string | null }>(sb, "usos_cupom", "codigo, turma, usado_em", "id").catch(() => []),
         todos<{ contato_id: string; em: string }>(sb, "eventos", "contato_id, em", "id", (q) => q.eq("tipo", "status").in("para", ETAPAS_VEIO)).catch(() => []),
+        todos<{ chave: ChaveMensagem; texto: string }>(sb, "mensagens_parceria", "chave, texto", "chave").catch(() => []),
+        todos<{ contato_id: string; tipo: TipoEnvio; em: string }>(sb, "eventos", "contato_id, tipo, em", "id",
+          (q) => q.in("tipo", ["parceria_audio", "parceria_lembrete1", "parceria_lembrete2"])).catch(() => []),
       ]);
+      const mensagens = { ...MENSAGENS_PADRAO };
+      for (const t of textos) mensagens[t.chave] = t.texto;
+      const envios = new Map<string, Envios>();
+      for (const e of enviados) envios.set(e.contato_id, { ...envios.get(e.contato_id), [e.tipo]: e.em });
       const turmaDoCupom = new Map<string, string>();
       for (const u of usos) {
         const t = dataDaTurma(u.turma, u.turma, u.usado_em);
@@ -123,7 +133,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
       for (const e of veio) if (!veioEm.has(e.contato_id) || e.em < veioEm.get(e.contato_id)!) veioEm.set(e.contato_id, e.em);
       setD({
         anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
-        cuponsPonto, turmaDoCupom, veioEm,
+        cuponsPonto, turmaDoCupom, veioEm, mensagens, envios,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
       });
       setErro("");
@@ -216,6 +226,7 @@ export function erroAmigavel(e: unknown) {
   if (/ponto_invalido/.test(m)) return "Escolha um ponto de contato.";
   if (/quantidade_invalida/.test(m)) return "A quantidade precisa ser de 1 a 20.";
   if (/so_admin/.test(m)) return "Só o admin pode fazer isso.";
+  if (/texto_vazio/.test(m)) return "O texto não pode ficar vazio.";
   if (/comissao_precisa_ser_aprovada/.test(m)) return "Aprove a comissão antes de marcar como paga.";
   if (/so_operacao|row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso.";
   return "Não consegui salvar. Tente de novo.";
