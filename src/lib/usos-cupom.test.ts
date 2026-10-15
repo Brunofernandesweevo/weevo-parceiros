@@ -125,3 +125,39 @@ describe("anfitriões não identificados", () => {
     expect(l.map((x) => [x.codigo, x.usos.length, !!x.resolvido])).toEqual([["SCOPO100", 2, false], ["COLINA50", 1, false], ["WEEVO100", 1, true]]);
   });
 });
+
+describe("quem indicou", () => {
+  const mk = async () => {
+    const { quemIndicou } = await import("./usos-cupom");
+    const origem = (c: string) => {
+      const k = c.toLowerCase();
+      if (k === "convidados_scopo_01") return { tipo: "pacote" as const, quem: "Grupo Scopo", dono: "" };
+      if (k === "convidado_ana_lima") return { tipo: "convite_parceiro" as const, quem: "Igor Freire", dono: "" };
+      return { tipo: "fora" as const, quem: "", dono: "" };
+    };
+    const usosPorTel = new Map([
+      ["99991234", [{ codigo: "CONVIDADO_IGOR", whatsapp: "84999991234" }]],
+      ["88887777", [{ codigo: "Convidados_Scopo_01", whatsapp: "84988887777" }]],
+      ["77776666", [{ codigo: "CARBONE100", whatsapp: "x" }]],
+      ["66665555", [{ codigo: "SCOPO100", whatsapp: "x" }]],
+    ]);
+    const ctx = { usosPorTel, origem, pontoDoContato: new Map([["p", "Cassio Maia"]]), externos: new Map([["scopo100", "anf1"]]),
+      responsaveis: ["Igor Freire", "Cassio Maia", "Pedro Galvão"], nomeDe: (id: string) => (id === "anf1" ? "Grupo Scopo" : id) };
+    return (c: { id: string; telefone?: string; cupom?: string | null; ponto_contato?: string; origem?: string }) =>
+      quemIndicou({ telefone: "", cupom: null, ponto_contato: "", origem: "workshop", ...c }, ctx);
+  };
+  it("pelo cupom usado", async () => {
+    const q = await mk();
+    expect(q({ id: "a", telefone: "(84) 99999-1234" })).toEqual({ quem: "Igor Freire", como: "cupom CONVIDADO_IGOR" });
+    expect(q({ id: "b", telefone: "84988887777" })).toEqual({ quem: "Grupo Scopo", como: "cupom do anfitrião CONVIDADOS_SCOPO_01" });
+    expect(q({ id: "c", telefone: "84977776666" })).toEqual({ quem: "CARBONE100", como: "cupom de fora do sistema" });
+    expect(q({ id: "d", telefone: "84966665555" })).toEqual({ quem: "Grupo Scopo", como: "cupom SCOPO100" });
+  });
+  it("cupom do ponto, convite ao parceiro e carteira", async () => {
+    const q = await mk();
+    expect(q({ id: "p" })?.quem).toBe("Cassio Maia");
+    expect(q({ id: "e", cupom: "Convidado_Ana_Lima", ponto_contato: "Igor Freire", origem: "planilha" })?.quem).toBe("Igor Freire");
+    expect(q({ id: "f", ponto_contato: "Pedro Galvão", origem: "planilha" })).toEqual({ quem: "Pedro Galvão", como: "ponto de contato" });
+    expect(q({ id: "g", ponto_contato: "Walter Danilo", origem: "workshop" })).toBeNull();
+  });
+});

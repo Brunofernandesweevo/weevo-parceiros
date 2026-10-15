@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
+import { origemDoCodigo, quemIndicou, type Indicacao } from "@/lib/usos-cupom";
 import { hojeSP } from "@/lib/parceiros";
 import { ROTULO_ENVIO, dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosContato, proximaMensagem, temPerfilParceiro } from "@/lib/workshop";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
@@ -16,6 +17,7 @@ const FALTAM = "Faltam dados";
 const COLUNAS = STATUSES.filter((s) => s !== "A contatar");
 const ENCERRADAS = SAIDAS;
 const curto = (s: string) => (s === SEMP ? "Sem perfil" : s);
+const SEM_INDICACAO = "__sem";
 const COM_PERFIL = 3; // ICP a partir de 3 de 5 conta como "com perfil"
 
 export default function Funil(ctx: Ctx) {
@@ -27,6 +29,7 @@ export default function Funil(ctx: Ctx) {
   const [nota, setNota] = useState(0);
   const [turma, setTurma] = useState("");
   const [filtroIcp, setFiltroIcp] = useState("");
+  const [indicador, setIndicador] = useState("");
   const [verEncerradas, setVerEncerradas] = useState(true);
   const [mudou, setMudou] = useState<Record<string, string>>({}); // mudanças otimistas até recarregar
   const [arrastando, setArrastando] = useState<string | null>(null);
@@ -49,8 +52,24 @@ export default function Funil(ctx: Ctx) {
   const regua = (c: ContatoMin) => (temPerfilParceiro(c) ? proximaMensagem(d.envios.get(c.id) || {}, hoje) : undefined);
   const mandarHoje = (c: ContatoMin) => { const r = regua(c); return !!r && r.dias === 0; };
 
+  // Quem indicou cada contato (cupom usado no weevoedu.com, cupom do ponto de contato, convite ao parceiro ou carteira).
+  const indicacoes = useMemo(() => {
+    const origem = origemDoCodigo(d.contatos, d.codigos, d.avulsos, ctx.nomeDe, d.cuponsPonto);
+    const pontoDoContato = new Map(d.cuponsPonto.filter((p) => p.contato_id).map((p) => [p.contato_id!, p.ponto_contato]));
+    const m = new Map<string, Indicacao | null>();
+    for (const c of d.contatos) if (!c.removido_em)
+      m.set(c.id, quemIndicou(c, { usosPorTel: d.usosPorTel, origem, pontoDoContato, externos: d.externos, responsaveis: d.responsaveis, nomeDe: ctx.nomeDe }));
+    return m;
+  }, [d, ctx.nomeDe]);
+  const indicadoPor = (c: ContatoMin) => indicacoes.get(c.id) || null;
+
   const base = useMemo(() => d.contatos.filter((c) => !c.removido_em && statusDe(c) !== "A contatar"), [d.contatos, mudou]); // eslint-disable-line react-hooks/exhaustive-deps
   const pontos = useMemo(() => [...new Set(base.map((c) => c.ponto_contato || SEM_PONTO))].sort((a, b) => a.localeCompare(b, "pt")), [base]);
+  const indicadores = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of base) { const q = indicadoPor(c)?.quem; if (q) m.set(q, (m.get(q) || 0) + 1); }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "pt"));
+  }, [base, indicacoes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtrados = useMemo(() => base.filter((c) => {
     if (ponto && (c.ponto_contato || SEM_PONTO) !== ponto) return false;
@@ -60,9 +79,10 @@ export default function Funil(ctx: Ctx) {
     if (filtroIcp === "perfil" && !comPerfil(c)) return false;
     if (filtroIcp === "mandar" && !mandarHoje(c)) return false;
     if (filtroIcp && !["perfil", "mandar"].includes(filtroIcp) && estadoIcp(c) !== filtroIcp) return false;
-    if (busca.trim() && !bateBusca(c as unknown as Contato, busca)) return false;
+    if (indicador === SEM_INDICACAO ? !!indicadoPor(c) : indicador && indicadoPor(c)?.quem !== indicador) return false;
+    if (busca.trim() && !bateBusca(c as unknown as Contato, busca) && !(indicadoPor(c)?.quem || "").toLowerCase().includes(busca.trim().toLowerCase())) return false;
     return true;
-  }), [base, ponto, perfil, nota, turma, filtroIcp, busca]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [base, ponto, perfil, nota, turma, filtroIcp, indicador, busca, indicacoes]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Turmas mais recentes, com quantos estiveram e quantos têm perfil: atalho para filtrar e chamar quem acabou de vir.
   const turmas = useMemo(() => {
@@ -110,8 +130,8 @@ export default function Funil(ctx: Ctx) {
   }
 
   function exportar() {
-    baixarCSV(`funil-${hoje}.csv`, ["Etapa", "Nome", "Empresa", "Cargo", "E-mail", "Ponto de contato", "Perfil", "Nota", "Telefone", "Cupom", "Workshop", "ICP", "Atualizado"],
-      colunas.flatMap((st) => porColuna(st).map((c) => [st, c.nome, cleanEmpresa(c.empresa), c.cargo, c.email, c.ponto_contato || SEM_PONTO, rotuloPerfil(c.tipo), c.nota ?? "", c.telefone, c.cupom || "",
+    baixarCSV(`funil-${hoje}.csv`, ["Etapa", "Nome", "Empresa", "Cargo", "E-mail", "Indicado por", "Ponto de contato", "Perfil", "Nota", "Telefone", "Cupom", "Workshop", "ICP", "Atualizado"],
+      colunas.flatMap((st) => porColuna(st).map((c) => [st, c.nome, cleanEmpresa(c.empresa), c.cargo, c.email, indicadoPor(c)?.quem || "", c.ponto_contato || SEM_PONTO, rotuloPerfil(c.tipo), c.nota ?? "", c.telefone, c.cupom || "",
         dataWs(c)?.split("-").reverse().join("/") || "", estadoIcp(c) === "sem" ? "" : `${icpPontosContato(c.icp)}/5 ${estadoIcp(c) === "confirmado" ? "confirmado" : "sugerido"}`, fmtWhen(c.status_atualizado_em)])));
   }
 
@@ -140,6 +160,11 @@ export default function Funil(ctx: Ctx) {
           <option value="confirmado">ICP confirmado</option>
           <option value="sem">Sem ICP</option>
           <option value="mandar">Mensagem de parceria para mandar hoje ({base.filter(mandarHoje).length})</option>
+        </select>
+        <select aria-label="Indicado por" value={indicador} onChange={(e) => setIndicador(e.target.value)}>
+          <option value="">Indicado por qualquer pessoa</option>
+          {indicadores.map(([q, n]) => <option key={q} value={q}>{q} ({n})</option>)}
+          <option value={SEM_INDICACAO}>Sem indicação registrada</option>
         </select>
         <select aria-label="Nota mínima" value={nota} onChange={(e) => setNota(Number(e.target.value))}>
           <option value={0}>Qualquer nota</option>
@@ -207,6 +232,12 @@ export default function Funil(ctx: Ctx) {
                       {et && <div className={`ws-data ${et.classe}`} title={`Esteve no workshop de ${ws!.split("-").reverse().join("/")}`}>{et.texto}</div>}
                       <div className="kb-nome">{c.nome}</div>
                       {(cleanEmpresa(c.empresa) || c.cargo) && <div className="kb-emp">{[cleanEmpresa(c.empresa), c.cargo].filter(Boolean).join(" · ")}</div>}
+                      {(() => {
+                        const ind = indicadoPor(c);
+                        return ind
+                          ? <div className="kb-indicou" title={`Como: ${ind.como}`}>Indicado por <b>{ind.quem}</b></div>
+                          : c.origem === "workshop" ? <div className="kb-indicou sem">Indicação não registrada</div> : null;
+                      })()}
                       <div className="kb-chips">
                         {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
                         {c.nota != null && <span className={`chip n${c.nota}`}>Nota {c.nota}</span>}

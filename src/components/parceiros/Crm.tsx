@@ -44,6 +44,9 @@ export type Dados = {
   // Mensagem de parceria (migração 0014): textos editáveis e quando cada mensagem foi enviada a cada contato.
   mensagens: Record<ChaveMensagem, string>;
   envios: Map<string, Envios>;
+  // Cupons usados no weevoedu.com por WhatsApp (8 últimos dígitos) e códigos de fora ligados a anfitriões (migração 0016).
+  usosPorTel: Map<string, { codigo: string; whatsapp: string; usado_em: string | null }[]>;
+  externos: Map<string, string>;
   config: Config | null;
   responsaveis: string[];
 };
@@ -112,14 +115,22 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
       ]);
       // Dados da aba Parceiros. Se ainda não existirem no banco (migração 0012), o resto do CRM continua funcionando.
-      const [cuponsPonto, usos, veio, textos, enviados] = await Promise.all([
+      const [cuponsPonto, usos, veio, textos, enviados, ext] = await Promise.all([
         todos<CupomPonto>(sb, "cupons_ponto", "*", "codigo").catch(() => []),
-        todos<{ codigo: string; turma: string; usado_em: string | null }>(sb, "usos_cupom", "codigo, turma, usado_em", "id").catch(() => []),
+        todos<{ codigo: string; turma: string; usado_em: string | null; whatsapp: string }>(sb, "usos_cupom", "codigo, turma, usado_em, whatsapp", "id").catch(() => []),
         todos<{ contato_id: string; em: string }>(sb, "eventos", "contato_id, em", "id", (q) => q.eq("tipo", "status").in("para", ETAPAS_VEIO)).catch(() => []),
         todos<{ chave: ChaveMensagem; texto: string }>(sb, "mensagens_parceria", "chave, texto", "chave").catch(() => []),
         todos<{ contato_id: string; tipo: TipoEnvio; em: string }>(sb, "eventos", "contato_id, tipo, em", "id",
           (q) => q.in("tipo", ["parceria_audio", "parceria_lembrete1", "parceria_lembrete2"])).catch(() => []),
+        todos<{ codigo: string; anfitriao_id: string | null }>(sb, "codigos_externos", "codigo, anfitriao_id", "codigo").catch(() => []),
       ]);
+      // Quem usou cada cupom, pelos 8 últimos dígitos do WhatsApp (para mostrar quem indicou cada contato).
+      const usosPorTel = new Map<string, { codigo: string; whatsapp: string; usado_em: string | null }[]>();
+      for (const u of usos) {
+        const k = (u.whatsapp || "").replace(/\D/g, "").slice(-8);
+        if (k.length === 8) usosPorTel.set(k, [...(usosPorTel.get(k) || []), u]);
+      }
+      const externos = new Map(ext.filter((e) => e.anfitriao_id).map((e) => [e.codigo.toLowerCase(), e.anfitriao_id!]));
       const mensagens = { ...MENSAGENS_PADRAO };
       for (const t of textos) mensagens[t.chave] = t.texto;
       const envios = new Map<string, Envios>();
@@ -133,7 +144,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
       for (const e of veio) if (!veioEm.has(e.contato_id) || e.em < veioEm.get(e.contato_id)!) veioEm.set(e.contato_id, e.em);
       setD({
         anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
-        cuponsPonto, turmaDoCupom, veioEm, mensagens, envios,
+        cuponsPonto, turmaDoCupom, veioEm, mensagens, envios, usosPorTel, externos,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
       });
       setErro("");

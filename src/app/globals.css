@@ -288,3 +288,6 @@ button.perigo{background:var(--bad);color:var(--surface);border-color:var(--bad)
 .chip.alerta{background:var(--warn-bg);color:var(--warn)}
 .acoes-linha{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .acoes-linha select,.acoes-linha input{width:auto;max-width:240px;font-size:13px}
+.kb-indicou{font-size:12px;color:var(--fg)}
+.kb-indicou b{color:var(--gold)}
+.kb-indicou.sem{color:var(--muted);font-style:italic}

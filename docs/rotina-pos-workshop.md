@@ -19,6 +19,7 @@ C) Presença de cada pessoa (campo "presenca"):
 ## Passo 2 — Mandar para o CRM (uma chamada só)
 Abra https://weevo-parceiro-atualizado.vercel.app/parceiros (já logado). Nessa aba, rode no console (javascript_tool) um fetch com TODAS as pessoas de TODAS as turmas já realizadas (repetir não duplica nada):
   await (await fetch('/api/workshop/importar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pessoas }) })).json()
+   Antes de mandar alguém da sala que não casou com o admin, confira se já existe no CRM alguém com o mesmo nome e empresa (busca da tela https://weevo-parceiro-atualizado.vercel.app/). Se existir, NÃO mande essa pessoa com outro telefone (isso cria card duplicado): coloque o caso em "revisar" no relatório.
 Cada pessoa: { nome, whatsapp, email, empresa, cargo, turma: "DD/MM", presenca: "confirmada" | "nao_confirmada" | "faltou", situacao: "Pago" | "Inscrito direto" | ..., cupom, quando: "DD/MM HH:MM" }.
 O CRM decide sozinho, com as regras do Bruno:
    - Presença confirmada e turma já realizada → "Foi ao workshop", com a data da turma. Se a pessoa não está no CRM, é cadastrada na carteira do Walter Danilo com os dados preenchidos; se faltar sobrenome, WhatsApp ou empresa, ela aparece na coluna "Faltam dados" do Funil.
@@ -61,4 +62,4 @@ Feche as abas que você abriu. Responda ao Bruno com:
 - quantos contatos mudaram para cada etapa (nomes dos que foram para "Foi ao workshop");
 - ICP pesquisado: quantos, e os que parecem ter perfil de parceiro (3 ou mais critérios), em destaque, com o gancho que você escreveu;
 - cupons novos de fora do sistema (anfitriões não identificados), se houver;
-- casos para revisar (lista "revisar" do CRM, pessoas com participou = false, pagos da turma de ontem sem presença confirmada, nomes ambíguos, erros).
+- casos para revisar (lista "revisar" do CRM, pessoas com participou = false, pagos da turma de ontem sem presença confirmada, nomes ambíguos, possíveis duplicados, erros).

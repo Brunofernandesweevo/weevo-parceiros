@@ -186,3 +186,50 @@ export function codigosNaoIdentificados(usos: UsoExterno[], origem: (codigo: str
   return [...m.values()].sort((a, b) => Number(!!a.resolvido) - Number(!!b.resolvido) || b.usos.length - a.usos.length
     || (b.ultimo || "").localeCompare(a.ultimo || "") || a.codigo.localeCompare(b.codigo));
 }
+
+// ---------- quem indicou cada contato ----------
+
+const so8x = (t: string | null | undefined) => (t || "").replace(/\D/g, "").slice(-8);
+const semAc = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+// Pessoa do time cujo nome bate com o do código: "Igor" -> "Igor Freire", "Cassio Maia" -> "Cassio Maia" (só se for único).
+export function responsavelDoNome(nome: string, responsaveis: string[]) {
+  const p = semAc(nome).split(/\s+/).filter(Boolean);
+  if (!p.length) return null;
+  const achados = responsaveis.filter((r) => { const q = semAc(r).split(/\s+/); return p.every((x) => q.includes(x)); });
+  return achados.length === 1 ? achados[0] : null;
+}
+
+export type Indicacao = { quem: string; como: string };
+
+type ContatoIndicado = { id: string; telefone: string; cupom: string | null; ponto_contato: string; origem?: string };
+type UsoIndicado = { codigo: string; whatsapp: string; usado_em?: string | null };
+
+// Quem indicou o contato, na ordem: cupom numerado de um ponto de contato ligado a ele; convite ao parceiro
+// (cupom pessoal, quem convidou é o ponto de contato); cupom que ele usou no weevoedu.com (pelo WhatsApp);
+// e, para quem não veio pelo workshop, o próprio ponto de contato da carteira.
+export function quemIndicou(
+  c: ContatoIndicado,
+  ctx: { usosPorTel: Map<string, UsoIndicado[]>; origem: (codigo: string) => Origem; pontoDoContato: Map<string, string>;
+    externos: Map<string, string>; responsaveis: string[]; nomeDe: (id: string) => string },
+): Indicacao | null {
+  const ponto = ctx.pontoDoContato.get(c.id);
+  if (ponto) return { quem: ponto, como: "cupom do ponto de contato" };
+  if (c.cupom && c.ponto_contato && c.origem !== "workshop") return { quem: c.ponto_contato, como: `convite ao parceiro (${c.cupom})` };
+  const usos = [...(ctx.usosPorTel.get(so8x(c.telefone)) || [])].sort((a, b) => (b.usado_em || "").localeCompare(a.usado_em || ""));
+  for (const u of usos) {
+    const o = ctx.origem(u.codigo);
+    const cod = u.codigo.toUpperCase();
+    if (o.tipo === "convite_parceiro" || o.tipo === "ponto") return { quem: o.quem, como: `cupom ${cod}` };
+    if (o.tipo === "pacote") return { quem: o.quem, como: `cupom do anfitrião ${cod}` };
+    if (o.tipo === "cortesia") return { quem: "Cortesia Weevo", como: `cupom ${cod}` };
+    const anf = ctx.externos.get(u.codigo.toLowerCase());
+    if (anf) return { quem: ctx.nomeDe(anf), como: `cupom ${cod}` };
+    const resp = responsavelDoNome(nomeDoCodigo(u.codigo), ctx.responsaveis);
+    if (resp) return { quem: resp, como: `cupom ${cod}` };
+    return { quem: cod, como: "cupom de fora do sistema" };
+  }
+  if (c.origem !== "workshop" && c.ponto_contato && !["Sem ponto de contato", "Outros", "Verificar"].includes(c.ponto_contato))
+    return { quem: c.ponto_contato, como: "ponto de contato" };
+  return null;
+}
