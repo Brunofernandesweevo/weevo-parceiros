@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   convidadosInforma, datasDaMensagem, lerListaColada, linhasDePresenca, mensagemInforma, mesmoTelefone, nomeCurto, podeEnviar, proximasAbertas, quandoTurma,
-  statusDaTurma, leadDeConvidado, conflitosDeCarteira, contagemInforma, filtrarPorTurmas, turmaPadrao, turmasDoFiltro, type Lead, type Presenca, type Turma,
+  statusDaTurma, leadDeConvidado, leadsDoPonto, conflitosDeCarteira, contagemInforma, filtrarPorTurmas, turmaPadrao, turmasDoFiltro, type Lead, type Presenca, type Turma,
 } from "./turmas";
 
 const agora = new Date("2026-10-16T15:00:00-03:00");
@@ -211,5 +211,19 @@ describe("Agradecer / Informar do anfitrião", () => {
     ], [acesso("2026-10-13", "Polyxena", "84999129817")], turmas, agora);
     expect(c).toHaveLength(1);
     expect(c[0].status).toBe("Veio");
+  });
+});
+
+describe("Agradecer / Informar do ponto de contato sem cupom único", () => {
+  it("conta a carteira com cupom pessoal (convite ao parceiro), só quem se inscreveu", () => {
+    const leads = leadsDoPonto([
+      { id: "rafael", nome: "Rafael Rego", telefone: "84988887777", empresa: "Garbos", cupom: "Convidado_Rafael_Rego", inscrito: true, data: "2026-10-15", quando: "2026-10-15" },
+      { id: "lara", nome: "Lara Aguiar", telefone: "84977776666", empresa: "", cupom: "Convidado_Lara_Aguiar", inscrito: true, data: "2026-10-13", quando: "2026-10-13" },
+      { id: "so-cupom", nome: "Fulano Recebeu", telefone: "84966665555", empresa: "", cupom: "Convidado_Fulano", inscrito: false, data: null, quando: null },
+    ]);
+    expect(leads.map((l) => [l.nome, l.turma])).toEqual([["Rafael Rego", "15/10/2026"], ["Lara Aguiar", "13/10/2026"]]);
+    const c = convidadosInforma({ nome: "Tuanne Mariz" }, leads, [acesso("2026-10-15", "Rafael Rego", "84988887777"), acesso("2026-10-13", "Lara", "84977776666")], turmas, agora);
+    expect(contagemInforma(c, "2026-10-16")).toEqual({ vieram: 1, total: 1, turma: "2026-10-15" });
+    expect(turmasDoFiltro(c)).toEqual([{ data: "2026-10-15", vieram: 1, total: 1 }, { data: "2026-10-13", vieram: 1, total: 1 }]);
   });
 });

@@ -188,6 +188,21 @@ export function leadDeConvidado(c: {
   };
 }
 
+// Convidados do ponto de contato (mesma lista da seção Pontos de contato: carteira com cupom pessoal, quem usou o cupom
+// dele, código parecido ou ligado) no formato de inscrição. Só entra quem se inscreveu (usou o cupom, se inscreveu ou
+// foi); quem só recebeu o cupom fica de fora. O WhatsApp do questionário vem da inscrição, quando houver.
+export function leadsDoPonto(
+  convidados: { id: string; nome: string; telefone: string; empresa: string; cupom: string; inscrito: boolean; data: string | null; quando: string | null }[],
+  inscricoes: Lead[] = [],
+): Lead[] {
+  const porChave = new Map(inscricoes.map((l) => [`uso:${l.chave}`, l]));
+  return convidados.filter((c) => c.inscrito).map((c) => ({
+    chave: c.id, codigo: c.cupom, nome: c.nome, whatsapp: c.telefone, empresa: c.empresa,
+    whatsapp_questionario: porChave.get(c.id)?.whatsapp_questionario || "",
+    turma: c.data ? `${diaMes(c.data)}/${c.data.slice(0, 4)}` : "", usado_em: c.quando,
+  }));
+}
+
 // ---------- filtro por turma ----------
 
 // Turma de cada convidado para o filtro: o dia em que esteve na sala ou, sem presença, a turma que marcou.
