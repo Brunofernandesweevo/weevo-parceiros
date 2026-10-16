@@ -230,6 +230,32 @@ describe("uso próprio x convite repassado (cupons com nome de pessoa)", () => {
     expect(l[l.length - 1].codigo).toBe("CORTESIA_NELSON_PEDROZA");
   });
 
+  it("cupom de convite cujo dono não está no CRM aparece como dono desconhecido, com todos os usos", async () => {
+    const m = await import("./usos-cupom");
+    // Contatos parecidos que existem no CRM (mesmo primeiro nome, mesmo sobrenome, nomes de quem usou).
+    const contatos = [
+      { id: "pedro-2828", nome: "Pedro", telefone: "", cupom: "Convidado_Pedro" },
+      { id: "pedro-henrique", nome: "Pedro Henrique", telefone: "", cupom: "Convidado_Pedro_Henrique" },
+      { id: "roniereson", nome: "Roniereson Holanda", telefone: "(84) 98602-4483", cupom: "Convidado_Roniereson_Holanda" },
+      { id: "olinto", nome: "Olinto", telefone: "", cupom: "Convidado_Olinto" },
+      { id: "renato", nome: "Renato Estevam", telefone: "", cupom: "Convidado_Renato_Estevam" },
+    ];
+    const origem = m.origemDoCodigo(contatos.map((c) => ({ ...c, empresa: "", ponto_contato: "Rai Firmo", removido_em: null })), [], [], (id) => id);
+    const cl = m.criarClassificador({ contatos, anfitrioes: new Set(), responsaveis: ["Igor Freire", "Rai Firmo"], origem });
+    const u = (nome: string, turma: string, usado_em: string) => ({ codigo: "CONVIDADO_PEDRO_HOLANDA", nome, whatsapp: "", empresa: "", situacao: "Pago", turma, usado_em });
+    const l = m.codigosNaoIdentificados([
+      u("Daniel Lucas Olinto Mendes", "13/10", "2026-10-10"),
+      u("Rick Alisson Freitas Estevam", "13/10", "2026-10-11"),
+      u("João Vitor Queiroz Arrais", "15/10", "2026-10-13"),
+    ], origem, [], cl);
+    expect(origem("CONVIDADO_PEDRO_HOLANDA").tipo).toBe("fora");
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ codigo: "CONVIDADO_PEDRO_HOLANDA", dono: null, turmas: ["13/10", "15/10"], sugestao: "Pedro Holanda" });
+    expect(l[0].usos.map((x) => x.nome)).toEqual(["Daniel Lucas Olinto Mendes", "Rick Alisson Freitas Estevam", "João Vitor Queiroz Arrais"]);
+    expect(l[0].usos.map((x) => m.rotuloClasse(x.classe ?? null))).toEqual(Array(3).fill("Dono desconhecido"));
+    expect(m.soUsoProprio(l[0])).toBe(false);
+  });
+
   it("Indicado por: nome do dono no convite repassado e nada no uso próprio", async () => {
     const { m, cl, origem, contatos } = await mk();
     const usosPorTel = new Map([
