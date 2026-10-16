@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ETAPAS_ATIVO, ETAPAS_INDICOU, ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
-import { origemDoCodigo, quemIndicou, type Indicacao } from "@/lib/usos-cupom";
+import { criarClassificador, origemDoCodigo, quemIndicou, type Indicacao } from "@/lib/usos-cupom";
 import { hojeSP } from "@/lib/parceiros";
 import { ROTULO_ENVIO, dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosContato, proximaMensagem, temPerfilParceiro } from "@/lib/workshop";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
@@ -59,9 +59,11 @@ export default function Funil(ctx: Ctx) {
   const indicacoes = useMemo(() => {
     const origem = origemDoCodigo(d.contatos, d.codigos, d.avulsos, ctx.nomeDe, d.cuponsPonto);
     const pontoDoContato = new Map(d.cuponsPonto.filter((p) => p.contato_id).map((p) => [p.contato_id!, p.ponto_contato]));
+    // Cupom antigo com o nome da pessoa: uso próprio não indica ninguém; repassado mostra o dono (nunca o código).
+    const classificar = criarClassificador({ contatos: d.contatos, anfitrioes: new Set(d.anfitrioes.map((a) => a.contato_id)), responsaveis: d.responsaveis, origem });
     const m = new Map<string, Indicacao | null>();
     for (const c of d.contatos) if (!c.removido_em)
-      m.set(c.id, quemIndicou(c, { usosPorTel: d.usosPorTel, origem, pontoDoContato, externos: d.externos, responsaveis: d.responsaveis, nomeDe: ctx.nomeDe }));
+      m.set(c.id, quemIndicou(c, { usosPorTel: d.usosPorTel, origem, pontoDoContato, externos: d.externos, responsaveis: d.responsaveis, nomeDe: ctx.nomeDe, classificar }));
     return m;
   }, [d, ctx.nomeDe]);
   const indicadoPor = (c: ContatoMin) => indicacoes.get(c.id) || null;

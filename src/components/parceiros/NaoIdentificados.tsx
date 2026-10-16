@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { codigosNaoIdentificados, origemDoCodigo, type CodigoExterno, type LinhaExterno } from "@/lib/usos-cupom";
+import { codigosNaoIdentificados, criarClassificador, origemDoCodigo, rotuloClasse, soUsoProprio, type CodigoExterno, type LinhaExterno } from "@/lib/usos-cupom";
 import { dataBR } from "@/lib/parceiros";
 import { cleanEmpresa } from "@/lib/regras";
 import { erroAmigavel, type Ctx } from "./Crm";
@@ -18,7 +18,9 @@ export default function NaoIdentificados(ctx: Ctx) {
   const [externos, setExternos] = useState<CodigoExterno[]>([]);
   const [semTabela, setSemTabela] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
-  const [cadastrarPara, setCadastrarPara] = useState<string | null>(null);
+  // Código e, se já existe no CRM, o contato dono dele (o cadastro abre com ele escolhido).
+  const [cadastrarPara, setCadastrarPara] = useState<{ codigo: string; contato?: string } | null>(null);
+  const [verProprio, setVerProprio] = useState(false);
   const [ignorar, setIgnorar] = useState<{ codigo: string; motivo: string } | null>(null);
   const [ligarEm, setLigarEm] = useState<Record<string, string>>({});
   const [verResolvidos, setVerResolvidos] = useState(false);
@@ -40,8 +42,13 @@ export default function NaoIdentificados(ctx: Ctx) {
   useEffect(() => { carregar(); }, [carregar, d]);
 
   const origem = useMemo(() => origemDoCodigo(d.contatos, d.codigos, d.avulsos, nomeDe, d.cuponsPonto), [d, nomeDe]);
-  const linhas = useMemo(() => codigosNaoIdentificados(usos, origem, externos), [usos, origem, externos]);
-  const pendentes = linhas.filter((l) => !l.resolvido);
+  // Uso próprio (cupom antigo com o nome da pessoa), convite repassado (dono no CRM) ou dono desconhecido.
+  const classificar = useMemo(() => criarClassificador({
+    contatos: d.contatos, anfitrioes: new Set(d.anfitrioes.map((a) => a.contato_id)), responsaveis: d.responsaveis, origem,
+  }), [d, origem]);
+  const linhas = useMemo(() => codigosNaoIdentificados(usos, origem, externos, classificar), [usos, origem, externos, classificar]);
+  const nProprio = linhas.filter((l) => !l.resolvido && soUsoProprio(l)).length;
+  const pendentes = linhas.filter((l) => !l.resolvido && (verProprio || !soUsoProprio(l)));
   const resolvidos = linhas.filter((l) => l.resolvido);
   const anfitrioes = useMemo(() => [...d.anfitrioes].sort((a, b) => nomeDe(a.contato_id).localeCompare(nomeDe(b.contato_id), "pt")), [d.anfitrioes, nomeDe]);
 
@@ -66,8 +73,11 @@ export default function NaoIdentificados(ctx: Ctx) {
     await carregar();
   }
 
+  const visiveis = (l: LinhaExterno) => (verProprio || l.resolvido ? l.usos : l.usos.filter((u) => u.classe?.tipo !== "proprio"));
+  const classeDaLinha = (l: LinhaExterno) =>
+    l.dono ? `Repassado por ${l.dono.nome}${l.dono.tipo === "ponto" ? " (ponto de contato)" : ""}` : soUsoProprio(l) ? "Uso próprio (cupom antigo)" : "Dono desconhecido";
   const quem = (l: LinhaExterno) => {
-    const nomes = l.usos.map((u) => u.nome.split(" ").slice(0, 2).join(" "));
+    const nomes = visiveis(l).map((u) => u.nome.split(" ").slice(0, 2).join(" "));
     return nomes.slice(0, 3).join(", ") + (nomes.length > 3 ? ` e mais ${nomes.length - 3}` : "");
   };
 
@@ -75,7 +85,7 @@ export default function NaoIdentificados(ctx: Ctx) {
     <div className="tbl-wrap">
       <table className="admin-table">
         <thead>
-          <tr><th></th><th>Código</th><th>Quem usou</th><th>Turmas</th><th>Último uso</th><th>{resolvida ? "Decisão" : "O que fazer"}</th></tr>
+          <tr><th></th><th>Código</th><th>Quem usou</th><th>Classificação</th><th>Turmas</th><th>Último uso</th><th>{resolvida ? "Decisão" : "O que fazer"}</th></tr>
         </thead>
         <tbody>
           {lista.map((l) => (
@@ -85,8 +95,9 @@ export default function NaoIdentificados(ctx: Ctx) {
                   <button type="button" className="linkbtn" aria-expanded={aberto === l.codigo} aria-label={`Ver quem usou ${l.codigo}`}
                     onClick={() => setAberto(aberto === l.codigo ? null : l.codigo)}>{aberto === l.codigo ? "▾" : "▸"}</button>
                 </td>
-                <td><b className="mono">{l.codigo}</b><br /><span className="sub">{l.usos.length} {l.usos.length === 1 ? "pessoa" : "pessoas"}</span></td>
+                <td><b className="mono">{l.codigo}</b><br /><span className="sub">{visiveis(l).length} {visiveis(l).length === 1 ? "pessoa" : "pessoas"}</span></td>
                 <td>{quem(l)}</td>
+                <td>{classeDaLinha(l)}</td>
                 <td>{l.turmas.join(", ")}</td>
                 <td>{l.ultimo ? dataBR(l.ultimo.slice(0, 10)) : ""}</td>
                 <td>
@@ -104,17 +115,32 @@ export default function NaoIdentificados(ctx: Ctx) {
                     </div>
                   ) : (
                     <div className="acoes-linha">
-                      <button type="button" className="primary" disabled={salvando || semTabela} onClick={() => setCadastrarPara(l.codigo)}>Cadastrar anfitrião</button>
-                      {anfitrioes.length > 0 && (
-                        <>
-                          <select aria-label={`Ligar ${l.codigo} a um anfitrião`} value={ligarEm[l.codigo] || ""} onChange={(e) => setLigarEm({ ...ligarEm, [l.codigo]: e.target.value })}>
-                            <option value="">Ligar a anfitrião já cadastrado…</option>
-                            {anfitrioes.map((a) => <option key={a.contato_id} value={a.contato_id}>{nomeDe(a.contato_id)}</option>)}
-                          </select>
-                          {ligarEm[l.codigo] && <button type="button" disabled={salvando} onClick={() => resolver(l.codigo, ligarEm[l.codigo])}>Ligar</button>}
-                        </>
+                      {soUsoProprio(l) && <span className="sub">Só o próprio dono usou. Não precisa fazer nada.</span>}
+                      {/* Dono no CRM que ainda não é anfitrião: o cadastro abre com ele escolhido (nada é criado sem confirmar). */}
+                      {l.dono?.tipo === "contato" ? (
+                        <button type="button" className="primary" disabled={salvando || semTabela} onClick={() => setCadastrarPara({ codigo: l.codigo, contato: l.dono!.id })}>
+                          Cadastrar {l.dono.nome.split(" ")[0]} como anfitrião e ligar
+                        </button>
+                      ) : !soUsoProprio(l) && (
+                        <button type="button" className={l.dono ? "" : "primary"} disabled={salvando || semTabela} onClick={() => setCadastrarPara({ codigo: l.codigo })}>Cadastrar anfitrião</button>
                       )}
-                      <button type="button" disabled={salvando || semTabela} onClick={() => setIgnorar({ codigo: l.codigo, motivo: "" })}>Não é anfitrião</button>
+                      {anfitrioes.length > 0 && !soUsoProprio(l) && (() => {
+                        // Dono que já é anfitrião vem escolhido; só liga quando o Bruno clica em "Ligar".
+                        const escolhido = ligarEm[l.codigo] ?? (l.dono?.tipo === "anfitriao" ? l.dono.id! : "");
+                        return (
+                          <>
+                            <select aria-label={`Ligar ${l.codigo} a um anfitrião`} value={escolhido} onChange={(e) => setLigarEm({ ...ligarEm, [l.codigo]: e.target.value })}>
+                              <option value="">Ligar a anfitrião já cadastrado…</option>
+                              {anfitrioes.map((a) => <option key={a.contato_id} value={a.contato_id}>{nomeDe(a.contato_id)}</option>)}
+                            </select>
+                            {escolhido && <button type="button" className={l.dono?.tipo === "anfitriao" ? "primary" : ""} disabled={salvando} onClick={() => resolver(l.codigo, escolhido)}>Ligar a {nomeDe(escolhido).split(" ")[0]}</button>}
+                          </>
+                        );
+                      })()}
+                      <button type="button" disabled={salvando || semTabela}
+                        onClick={() => setIgnorar({ codigo: l.codigo, motivo: soUsoProprio(l) ? "Uso próprio (cupom antigo)" : l.dono?.tipo === "ponto" ? `Cupom do ponto de contato ${l.dono.nome}` : "" })}>
+                        Não é anfitrião
+                      </button>
                     </div>
                   )}
                 </td>
@@ -122,10 +148,11 @@ export default function NaoIdentificados(ctx: Ctx) {
               {aberto === l.codigo && (
                 <tr className="sublinha">
                   <td></td>
-                  <td colSpan={5}>
+                  <td colSpan={6}>
                     <ul className="sublista">
-                      {l.usos.map((u, k) => (
+                      {visiveis(l).map((u, k) => (
                         <li key={k}>
+                          <span className={`chip ${u.classe?.tipo === "repassado" ? "parc" : u.classe?.tipo === "proprio" ? "" : "semtag"}`}>{rotuloClasse(u.classe ?? null)}</span>{" "}
                           <b>{u.nome}</b>{cleanEmpresa(u.empresa) ? ` · ${cleanEmpresa(u.empresa)}` : ""}{u.whatsapp ? ` · ${u.whatsapp}` : ""}
                           {u.turma ? ` · turma ${u.turma}` : ""}{u.situacao ? ` · ${u.situacao}` : ""}
                         </li>
@@ -147,9 +174,16 @@ export default function NaoIdentificados(ctx: Ctx) {
         Cupons usados no weevoedu.com que não são de nenhum anfitrião, ponto de contato, convite ao parceiro ou cortesia do sistema.
         Normalmente é alguém que convidou pessoas sem estar cadastrado. Cadastre o anfitrião (ou ligue a um que já existe):
         quem usou o código vira convidado dele, e os próximos usos também. Se não for anfitrião (código genérico da Weevo,
-        convite pessoal), marque como &quot;Não é anfitrião&quot; para sair da lista.
+        convite pessoal), marque como &quot;Não é anfitrião&quot; para sair da lista. Cupom antigo com o nome da pessoa usado por
+        ela mesma é &quot;Uso próprio&quot; e fica escondido; usado por outra pessoa, o dono já vem sugerido para você confirmar.
       </p>
       {semTabela && <div className="alert">Falta aplicar a migração 0016 no banco para registrar as decisões. A lista abaixo já está certa.</div>}
+      {nProprio > 0 && (
+        <label className="mini" style={{ fontSize: 14, color: "var(--fg)" }}>
+          <input type="checkbox" style={{ width: "auto" }} checked={verProprio} onChange={(e) => setVerProprio(e.target.checked)} />
+          Mostrar uso próprio ({nProprio} {nProprio === 1 ? "código usado só pelo próprio dono" : "códigos usados só pelo próprio dono"})
+        </label>
+      )}
       {pendentes.length === 0 ? (
         <p className="sub">Nenhum código pendente. Tudo identificado.</p>
       ) : tabela(pendentes, false)}
@@ -162,8 +196,8 @@ export default function NaoIdentificados(ctx: Ctx) {
         </>
       )}
       {cadastrarPara && (
-        <NovoParceiro {...ctx} fechar={() => setCadastrarPara(null)}
-          abrir={(id) => { const cod = cadastrarPara; setCadastrarPara(null); resolver(cod, id); }} />
+        <NovoParceiro {...ctx} inicial={cadastrarPara.contato} fechar={() => setCadastrarPara(null)}
+          abrir={(id) => { const cod = cadastrarPara.codigo; setCadastrarPara(null); resolver(cod, id); }} />
       )}
     </>
   );

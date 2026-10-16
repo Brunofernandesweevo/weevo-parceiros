@@ -123,6 +123,9 @@ export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: s
   const { data: ext } = await admin.from("codigos_externos").select("anfitriao_id")
     .eq("codigo", codigo.trim().toLowerCase()).eq("situacao", "anfitriao").maybeSingle();
   if (!ext?.anfitriao_id) return null;
+  // O próprio dono usando o código (cupom antigo com o nome dele) não vira convidado dele mesmo.
+  const { data: dono } = await admin.from("contatos").select("telefone").eq("id", ext.anfitriao_id).maybeSingle();
+  if (oito(b.whatsapp).length === 8 && oito(dono?.telefone) === oito(b.whatsapp)) return null;
   const dados = { nome: b.nome.trim() || "Sem nome", whatsapp: b.whatsapp, email: b.email.toLowerCase(), empresa: b.empresa, cargo: b.cargo, funcionarios: b.funcionarios };
   const edicaoId = await edicaoDaData(admin, b.data_evento);
   const { data: doAnf } = await admin.from("convidados").select("*").eq("anfitriao_id", ext.anfitriao_id);

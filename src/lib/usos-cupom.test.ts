@@ -150,7 +150,8 @@ describe("quem indicou", () => {
     const q = await mk();
     expect(q({ id: "a", telefone: "(84) 99999-1234" })).toEqual({ quem: "Igor Freire", como: "cupom CONVIDADO_IGOR" });
     expect(q({ id: "b", telefone: "84988887777" })).toEqual({ quem: "Grupo Scopo", como: "cupom do anfitrião CONVIDADOS_SCOPO_01" });
-    expect(q({ id: "c", telefone: "84977776666" })).toEqual({ quem: "CARBONE100", como: "cupom de fora do sistema" });
+    // Código de fora sem dono: nunca aparece como se fosse uma pessoa.
+    expect(q({ id: "c", telefone: "84977776666" })).toBeNull();
     expect(q({ id: "d", telefone: "84966665555" })).toEqual({ quem: "Grupo Scopo", como: "cupom SCOPO100" });
   });
   it("cupom do ponto, convite ao parceiro e carteira", async () => {
@@ -159,5 +160,85 @@ describe("quem indicou", () => {
     expect(q({ id: "e", cupom: "Convidado_Ana_Lima", ponto_contato: "Igor Freire", origem: "planilha" })?.quem).toBe("Igor Freire");
     expect(q({ id: "f", ponto_contato: "Pedro Galvão", origem: "planilha" })).toEqual({ quem: "Pedro Galvão", como: "ponto de contato" });
     expect(q({ id: "g", ponto_contato: "Walter Danilo", origem: "workshop" })).toBeNull();
+  });
+});
+
+describe("uso próprio x convite repassado (cupons com nome de pessoa)", () => {
+  const mk = async () => {
+    const m = await import("./usos-cupom");
+    const contatos = [
+      { id: "nelson", nome: "Nelson Pedroza Magalhães Alves Viana", telefone: "84998360868", cupom: null },
+      { id: "matheus", nome: "Matheus Soares", telefone: "(84) 99810-9278", cupom: "Convidado_Matheus_Soares" },
+      { id: "antonny", nome: "Antonny G S Souza", telefone: "(84) 99911-1342", cupom: null },
+      { id: "alisson", nome: "Alisson Sampaio de Lima", telefone: "84999393119", cupom: null },
+      { id: "daniel", nome: "Daniel Roger", telefone: "84 9919-8489", cupom: "Cortesias_Daniel_Roger" },
+      { id: "eduarda", nome: "Maria Eduarda Fernandes Camboim", telefone: "84996739460", cupom: null },
+      { id: "miguel", nome: "miguel medeiros de bulhoes", telefone: "84994229898", cupom: null },
+      { id: "fernanda", nome: "Fernanda Barreto", telefone: "(84) 99998-7054", cupom: "Convidado_Fernanda_Barreto" },
+    ];
+    const origem = m.origemDoCodigo(contatos.map((c) => ({ ...c, empresa: "", ponto_contato: "Rai Firmo", removido_em: null })), [], [], (id) => id);
+    const cl = m.criarClassificador({ contatos, anfitrioes: new Set(["fernanda"]), responsaveis: ["Igor Freire", "Rai Firmo"], origem });
+    return { m, cl, origem, contatos };
+  };
+  const uso = (codigo: string, nome: string, whatsapp = "") => ({ codigo, nome, whatsapp });
+
+  it("uso próprio: mesmo WhatsApp ou, sem telefone para comparar, o nome", async () => {
+    const { cl } = await mk();
+    expect(cl(uso("CORTESIA_NELSON_PEDROZA", "Nelson Pedroza Magalhães Alves Viana", "(84) 99836-0868"))).toMatchObject({ tipo: "proprio", dono: { id: "nelson" } });
+    expect(cl(uso("CONVIDADO_ALISSON_SAMPAIO", "Alisson Sampaio de Lima", "(84) 99939-3119"))?.tipo).toBe("proprio");
+    expect(cl(uso("CONVIDADO_DANIEL_ROGER", "Daniel Roger de Andrade Bezerra Freire", "(84) 99919-8489"))?.tipo).toBe("proprio");
+    expect(cl(uso("CONVIDADA_EDUARDA_CAMBOIM", "Maria Eduarda Fernandes Camboim", "(84) 99673-9460"))?.tipo).toBe("proprio");
+    expect(cl(uso("MIGUEL_BULHOES", "miguel medeiros de bulhoes", "(84) 99422-9898"))?.tipo).toBe("proprio");
+    // Dono fora do CRM: apelido no código ("Pri") e sobrenome batendo.
+    expect(cl(uso("CONVITE_PRI_PORCINO", "Priscilla Porcino", "(84) 99925-3752"))).toEqual({ tipo: "proprio", dono: null });
+  });
+
+  it("convite repassado: outra pessoa usou e o dono está no CRM", async () => {
+    const { cl } = await mk();
+    expect(cl(uso("CONVIDADO_NELSON_PEDROZA", "Álvaro Bruno Fernandes de Lima Cruz", "(84) 99847-5421")))
+      .toEqual({ tipo: "repassado", dono: { tipo: "contato", nome: "Nelson Pedroza Magalhães Alves Viana", id: "nelson" } });
+    expect(cl(uso("CONVIDADO_MATHEUS_SOARES", "Antonny G S Souza", "(84) 99911-1342"))).toMatchObject({ tipo: "repassado", dono: { id: "matheus" } });
+    expect(cl(uso("CORTESIA_FERNANDA_BARRETO", "Polyxena Gurgel", "(84) 99912-9817"))).toMatchObject({ tipo: "repassado", dono: { tipo: "anfitriao", id: "fernanda" } });
+    expect(cl(uso("CONVIDADO_IGOR", "Fulano", "84911112222"))).toEqual({ tipo: "repassado", dono: { tipo: "ponto", nome: "Igor Freire" } });
+  });
+
+  it("dono desconhecido e cupons genéricos da Weevo ficam como estão", async () => {
+    const { cl } = await mk();
+    expect(cl(uso("RAYANE01", "Roberto Oziel Rodrigues", "(81) 99672-8302"))).toEqual({ tipo: "desconhecido" });
+    expect(cl(uso("WEEVO100", "Gladson", "84999974675"))).toEqual({ tipo: "desconhecido" });
+    expect(cl(uso("CARBONE100", "Joab", "84994184438"))).toEqual({ tipo: "desconhecido" });
+  });
+
+  it("lista: uso próprio vem marcado, repassado traz o dono sugerido e o cupom pessoal repassado entra", async () => {
+    const { m, cl, origem } = await mk();
+    const u = (codigo: string, nome: string, whatsapp: string) => ({ codigo, nome, whatsapp, empresa: "", situacao: "Pago", turma: "07/10", usado_em: "2026-10-07" });
+    const l = m.codigosNaoIdentificados([
+      u("CORTESIA_NELSON_PEDROZA", "Nelson Pedroza Magalhães Alves Viana", "(84) 99836-0868"),
+      u("CONVIDADO_NELSON_PEDROZA", "Álvaro Bruno Fernandes de Lima Cruz", "(84) 99847-5421"),
+      u("CONVIDADO_MATHEUS_SOARES", "Antonny G S Souza", "(84) 99911-1342"),
+      u("Convidado_Fernanda_Barreto", "Fernanda Barreto", "(84) 99998-7054"),
+      u("WEEVO100", "Gladson", "84999974675"),
+    ], origem, [], cl);
+    const r = Object.fromEntries(l.map((x) => [x.codigo, [m.soUsoProprio(x), x.dono?.id ?? null, m.rotuloClasse(x.usos[0].classe ?? null)]]));
+    expect(r).toEqual({
+      CONVIDADO_NELSON_PEDROZA: [false, "nelson", "Repassado por Nelson Pedroza Magalhães Alves Viana"],
+      CONVIDADO_MATHEUS_SOARES: [false, "matheus", "Repassado por Matheus Soares"],
+      WEEVO100: [false, null, "Dono desconhecido"],
+      CORTESIA_NELSON_PEDROZA: [true, null, "Uso próprio (cupom antigo)"],
+    });
+    // Uso próprio por último.
+    expect(l[l.length - 1].codigo).toBe("CORTESIA_NELSON_PEDROZA");
+  });
+
+  it("Indicado por: nome do dono no convite repassado e nada no uso próprio", async () => {
+    const { m, cl, origem, contatos } = await mk();
+    const usosPorTel = new Map([
+      ["98360868", [{ codigo: "CORTESIA_NELSON_PEDROZA", whatsapp: "(84) 99836-0868" }]],
+      ["99111342", [{ codigo: "CONVIDADO_MATHEUS_SOARES", whatsapp: "(84) 99911-1342" }]],
+    ]);
+    const ctx = { usosPorTel, origem, pontoDoContato: new Map(), externos: new Map(), responsaveis: [], nomeDe: (id: string) => id, classificar: cl };
+    const q = (id: string) => { const c = contatos.find((x) => x.id === id)!; return m.quemIndicou({ ...c, ponto_contato: "Walter Danilo", origem: "workshop" }, ctx); };
+    expect(q("nelson")).toBeNull();
+    expect(q("antonny")).toEqual({ quem: "Matheus Soares", como: "convite repassado (CONVIDADO_MATHEUS_SOARES)" });
   });
 });

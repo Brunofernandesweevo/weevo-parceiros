@@ -160,30 +160,44 @@ export function resumoPorQuem(usos: UsoLido[], origem: (codigo: string) => Orige
 // ---------- anfitriões não identificados ----------
 
 export type CodigoExterno = { codigo: string; situacao: "anfitriao" | "ignorado"; anfitriao_id: string | null; motivo: string; resolvido_em: string; resolvido_por: string | null };
-type UsoExterno = { codigo: string; nome: string; empresa: string; whatsapp: string; situacao: string; turma: string; usado_em: string | null };
-export type LinhaExterno = { codigo: string; usos: UsoExterno[]; turmas: string[]; ultimo: string | null; sugestao: string; resolvido: CodigoExterno | null };
+type UsoExterno = { codigo: string; nome: string; empresa: string; whatsapp: string; situacao: string; turma: string; usado_em: string | null; classe?: ClasseUso | null };
+export type LinhaExterno = {
+  codigo: string; usos: UsoExterno[]; turmas: string[]; ultimo: string | null; sugestao: string; resolvido: CodigoExterno | null;
+  // Dono do código já no CRM, quando outra pessoa usou (convite repassado): sugestão para ligar, nunca ligado sozinho.
+  dono: DonoCodigo | null;
+};
+// Todas as pessoas que usaram o código são o próprio dono (cupom antigo).
+export const soUsoProprio = (l: LinhaExterno) => l.usos.length > 0 && l.usos.every((u) => u.classe?.tipo === "proprio");
 
 // Nome provável do anfitrião a partir do código: SCOPO100 -> "Scopo", CONVIDADO_NELSON_PEDROZA -> "Nelson Pedroza".
 export function nomeDoCodigo(codigo: string) {
-  return codigo.replace(/^(convidad[oa]s?|cortesia|convite|associad[oa])_/i, "").replace(/\d+$/, "").replace(/[_-]+/g, " ").trim()
+  return codigo.replace(/^(convidad[oa]s?|cortesias?|convite|associad[oa])_/i, "").replace(/\d+$/, "").replace(/[_-]+/g, " ").trim()
     .toLowerCase().replace(/(^|\s)\S/g, (l) => l.toUpperCase());
 }
 
 // Códigos usados no weevoedu.com que não são de nenhum anfitrião, ponto de contato, convite ao parceiro ou cortesia do
 // sistema. Pendentes primeiro (mais pessoas e uso mais recente no topo); os já resolvidos vêm marcados.
-export function codigosNaoIdentificados(usos: UsoExterno[], origem: (codigo: string) => Origem, externos: CodigoExterno[]): LinhaExterno[] {
+// Com o classificador, cada uso vem marcado (uso próprio, repassado, dono desconhecido) e o cupom pessoal de um contato
+// também entra quando outra pessoa o usou (convite repassado), já com o dono sugerido.
+export function codigosNaoIdentificados(usos: UsoExterno[], origem: (codigo: string) => Origem, externos: CodigoExterno[], classificar?: Classificador): LinhaExterno[] {
   const resolvidos = new Map(externos.map((e) => [e.codigo.toLowerCase(), e]));
   const m = new Map<string, LinhaExterno>();
-  for (const u of usos) {
-    const k = u.codigo.toLowerCase();
-    if (origem(u.codigo).tipo !== "fora" && !resolvidos.has(k)) continue;
-    const l = m.get(k) || { codigo: u.codigo.toUpperCase(), usos: [], turmas: [], ultimo: null, sugestao: nomeDoCodigo(u.codigo), resolvido: resolvidos.get(k) || null };
+  for (const u0 of usos) {
+    const k = u0.codigo.toLowerCase();
+    const tipo = origem(u0.codigo).tipo;
+    const classe = classificar ? classificar(u0) : null;
+    const repassado = tipo === "convite_parceiro" && classe?.tipo === "repassado";
+    if (tipo !== "fora" && !repassado && !resolvidos.has(k)) continue;
+    const u = { ...u0, classe };
+    const l = m.get(k) || { codigo: u.codigo.toUpperCase(), usos: [], turmas: [], ultimo: null, sugestao: nomeDoCodigo(u.codigo), resolvido: resolvidos.get(k) || null, dono: null };
+    if (!l.dono && classe?.tipo === "repassado") l.dono = classe.dono;
     l.usos.push(u);
     if (u.turma && !l.turmas.includes(u.turma)) l.turmas.push(u.turma);
     if (u.usado_em && (!l.ultimo || u.usado_em > l.ultimo)) l.ultimo = u.usado_em;
     m.set(k, l);
   }
-  return [...m.values()].sort((a, b) => Number(!!a.resolvido) - Number(!!b.resolvido) || b.usos.length - a.usos.length
+  return [...m.values()].sort((a, b) => Number(!!a.resolvido) - Number(!!b.resolvido) || Number(soUsoProprio(a)) - Number(soUsoProprio(b))
+    || b.usos.length - a.usos.length
     || (b.ultimo || "").localeCompare(a.ultimo || "") || a.codigo.localeCompare(b.codigo));
 }
 
@@ -202,7 +216,7 @@ export function responsavelDoNome(nome: string, responsaveis: string[]) {
 
 export type Indicacao = { quem: string; como: string };
 
-type ContatoIndicado = { id: string; telefone: string; cupom: string | null; ponto_contato: string; origem?: string };
+type ContatoIndicado = { id: string; nome?: string; telefone: string; cupom: string | null; ponto_contato: string; origem?: string };
 type UsoIndicado = { codigo: string; whatsapp: string; usado_em?: string | null };
 
 // Quem indicou o contato, na ordem: cupom numerado de um ponto de contato ligado a ele; convite ao parceiro
@@ -211,7 +225,7 @@ type UsoIndicado = { codigo: string; whatsapp: string; usado_em?: string | null 
 export function quemIndicou(
   c: ContatoIndicado,
   ctx: { usosPorTel: Map<string, UsoIndicado[]>; origem: (codigo: string) => Origem; pontoDoContato: Map<string, string>;
-    externos: Map<string, string>; responsaveis: string[]; nomeDe: (id: string) => string },
+    externos: Map<string, string>; responsaveis: string[]; nomeDe: (id: string) => string; classificar?: Classificador },
 ): Indicacao | null {
   const ponto = ctx.pontoDoContato.get(c.id);
   if (ponto) return { quem: ponto, como: "cupom do ponto de contato" };
@@ -220,16 +234,101 @@ export function quemIndicou(
   for (const u of usos) {
     const o = ctx.origem(u.codigo);
     const cod = u.codigo.toUpperCase();
+    // O uso achado pelo telefone é do próprio contato.
+    const cl = ctx.classificar?.({ codigo: u.codigo, nome: c.nome || "", whatsapp: u.whatsapp });
+    if (o.tipo === "fora") {
+      const anf = ctx.externos.get(u.codigo.toLowerCase());
+      if (anf) return { quem: ctx.nomeDe(anf), como: `cupom ${cod}` };
+    }
+    // Usou o próprio cupom antigo: não diz quem indicou (o convite ao parceiro continua sendo do ponto de contato).
+    if (cl?.tipo === "proprio") { if (o.tipo === "convite_parceiro") return { quem: o.quem, como: `convite ao parceiro (${cod})` }; continue; }
+    if (cl?.tipo === "repassado") return { quem: cl.dono.nome, como: `convite repassado (${cod})` };
     if (o.tipo === "convite_parceiro" || o.tipo === "ponto") return { quem: o.quem, como: `cupom ${cod}` };
     if (o.tipo === "pacote") return { quem: o.quem, como: `cupom do anfitrião ${cod}` };
     if (o.tipo === "cortesia") return { quem: "Cortesia Weevo", como: `cupom ${cod}` };
-    const anf = ctx.externos.get(u.codigo.toLowerCase());
-    if (anf) return { quem: ctx.nomeDe(anf), como: `cupom ${cod}` };
     const resp = responsavelDoNome(nomeDoCodigo(u.codigo), ctx.responsaveis);
     if (resp) return { quem: resp, como: `cupom ${cod}` };
-    return { quem: cod, como: "cupom de fora do sistema" };
+    // Código de fora sem dono conhecido: nunca mostra o código como se fosse uma pessoa.
   }
   if (c.origem !== "workshop" && c.ponto_contato && !["Sem ponto de contato", "Outros", "Verificar"].includes(c.ponto_contato))
     return { quem: c.ponto_contato, como: "ponto de contato" };
   return null;
 }
+
+// ---------- uso próprio x convite repassado (cupons com nome de pessoa) ----------
+// Metodologia antiga: cada pessoa recebia um cupom com o próprio nome (CONVIDADO_X, CONVIDADA_X, CORTESIA_X, CONVITE_X
+// ou só NOME_SOBRENOME). Usar o próprio cupom não faz de ninguém parceiro. Pedido do Bruno em 16/10/2026.
+
+export type DonoCodigo = { tipo: "contato" | "anfitriao" | "ponto"; nome: string; id?: string };
+export type ClasseUso =
+  | { tipo: "proprio"; dono: DonoCodigo | null }
+  | { tipo: "repassado"; dono: DonoCodigo }
+  | { tipo: "desconhecido" };
+
+const PREFIXO_PESSOAL = /^(convidad[oa]s?|cortesias?|convite|associad[oa])_/i;
+
+// Código com nome de pessoa: tem o prefixo dos convites pessoais ou é NOME_SOBRENOME (sem números). Códigos genéricos
+// da Weevo (WEEVO100, CARBONE100, RAYANE01...) não são.
+export const codigoPessoal = (codigo: string) =>
+  PREFIXO_PESSOAL.test(codigo) || /^[A-Za-zÀ-ÿ]{2,}(_[A-Za-zÀ-ÿ]{2,})+$/.test(codigo);
+
+const palavras = (t: string) => semAc(t).split(/[^a-z0-9]+/).filter(Boolean);
+// O nome da pessoa tem todas as palavras do código (o primeiro nome pode ser apelido: "Pri" -> "Priscilla").
+export function nomeBate(nomePessoa: string, nomeCodigo: string) {
+  const p = palavras(nomePessoa), c = palavras(nomeCodigo);
+  if (!c.length || !p.length) return false;
+  return c.every((x, i) => p.includes(x) || (i === 0 && x.length >= 3 && p.some((w) => w.startsWith(x))));
+}
+
+type ContatoDono = { id: string; nome: string; telefone: string; cupom: string | null; removido_em?: string | null };
+type UsoClassificar = { codigo: string; nome: string; whatsapp: string };
+
+// Monta o classificador uma vez (índices por cupom e por nome) e classifica cada uso. Só classifica cupom de fora do
+// sistema ou cupom pessoal de contato (convite ao parceiro); os demais (pacote, ponto, cortesia) devolvem null.
+export function criarClassificador(ctx: {
+  contatos: ContatoDono[]; anfitrioes: Set<string>; responsaveis: string[]; origem: (codigo: string) => Origem;
+}) {
+  const vivos = ctx.contatos.filter((c) => !c.removido_em);
+  const porCupom = new Map(vivos.filter((c) => c.cupom).map((c) => [c.cupom!.toLowerCase(), c]));
+  const comoDono = (c: ContatoDono): DonoCodigo => ({ tipo: ctx.anfitrioes.has(c.id) ? "anfitriao" : "contato", nome: c.nome, id: c.id });
+  const cache = new Map<string, { nome: string; contatos: ContatoDono[]; ponto: string | null }>();
+
+  function donos(codigo: string) {
+    const k = codigo.toLowerCase();
+    if (cache.has(k)) return cache.get(k)!;
+    const nome = nomeDoCodigo(codigo);
+    const doCupom = porCupom.get(k);
+    const r = doCupom
+      ? { nome: doCupom.nome, contatos: [doCupom], ponto: null }
+      : codigoPessoal(codigo)
+        ? { nome, contatos: palavras(nome).length >= 2 ? vivos.filter((c) => nomeBate(c.nome, nome)) : [], ponto: responsavelDoNome(nome, ctx.responsaveis) }
+        : { nome: "", contatos: [], ponto: null };
+    cache.set(k, r);
+    return r;
+  }
+
+  return (u: UsoClassificar): ClasseUso | null => {
+    const o = ctx.origem(u.codigo);
+    if (o.tipo !== "fora" && o.tipo !== "convite_parceiro") return null;
+    const d = donos(u.codigo);
+    if (!d.nome) return { tipo: "desconhecido" };
+    const tel = so8x(u.whatsapp);
+    // 1) Uso próprio: mesmo WhatsApp de um dono possível; sem como comparar telefone, o nome bate.
+    const mesmoTel = tel.length === 8 ? d.contatos.find((c) => so8x(c.telefone) === tel) : undefined;
+    if (mesmoTel) return { tipo: "proprio", dono: comoDono(mesmoTel) };
+    const unico = d.contatos.length === 1 ? d.contatos[0] : null;
+    const semTelefone = tel.length < 8 || !unico || so8x(unico.telefone).length < 8;
+    if (semTelefone && !d.ponto && nomeBate(u.nome, d.nome)) return { tipo: "proprio", dono: unico ? comoDono(unico) : null };
+    // 2) Repassado: outra pessoa usou e o dono está no CRM (um só contato com esse nome, ou um ponto de contato).
+    if (unico) return { tipo: "repassado", dono: comoDono(unico) };
+    const anf = d.contatos.filter((c) => ctx.anfitrioes.has(c.id));
+    if (anf.length === 1) return { tipo: "repassado", dono: comoDono(anf[0]) };
+    if (d.ponto && !d.contatos.length) return { tipo: "repassado", dono: { tipo: "ponto", nome: d.ponto } };
+    // 3) Dono desconhecido.
+    return { tipo: "desconhecido" };
+  };
+}
+export type Classificador = ReturnType<typeof criarClassificador>;
+
+export const rotuloClasse = (c: ClasseUso | null) =>
+  !c || c.tipo === "desconhecido" ? "Dono desconhecido" : c.tipo === "proprio" ? "Uso próprio (cupom antigo)" : `Repassado por ${c.dono.nome}`;
