@@ -5,11 +5,13 @@ import {
   Anfitriao, Codigo, CupomAnfitriao, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
   mesDe, nomeMes, reais, regraPadrao, rotuloNaLP, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista, agradecimentoPendente,
 } from "@/lib/parceiros";
-import { msgAgradecimentoVarios, waHtml } from "@/lib/regras";
+import { waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
 import { erroAmigavel, type Ctx } from "./Crm";
-import ModalAgradecer from "../ModalAgradecer";
 import { NoWeevo } from "./PontosContato";
+import ModalInforma from "./ModalInforma";
+import { useLeads } from "./usarLeads";
+import { contagemInforma, convidadosInforma, diaMes, leadDeConvidado, turmaDaEdicao, type ConvidadoInforma } from "@/lib/turmas";
 
 const linkConvite = (codigo: string) => `https://weevoedu.com/convite-exclusivo?cupom=${encodeURIComponent(codigo)}`;
 // Sugestão do cupom único: "Nelson Pedroza Magalhães" -> "Convidados_Nelson_Pedroza" (o banco confirma e evita repetir).
@@ -47,13 +49,29 @@ export default function Anfitrioes(ctx: Ctx) {
   const [novo, setNovo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [expandido, setExpandido] = useState<string | null>(null);
-  // Convidados marcados para o agradecimento, por anfitrião. Sem escolha: todos os presentes.
-  const [marcados, setMarcados] = useState<Record<string, Set<string>>>({});
   // Cupom único: janela de criação (id do anfitrião) e janela "Criar no weevoedu.com" (criação à mão).
   const [criarCupom, setCriarCupom] = useState<string | null>(null);
   const [noSite, setNoSite] = useState<CupomAnfitriao | null>(null);
-  const [agradecer, setAgradecer] = useState<{ id: string; texto: string } | null>(null);
+  const [informar, setInformar] = useState<string | null>(null);
   const dataEd = useMemo(() => new Map(d.edicoes.map((e) => [e.id, e.data])), [d.edicoes]);
+  const leads = useLeads(sb, d);
+  // Agradecer / Informar: convidados de cada anfitrião (quem usou os cupons dele, o pacote, o cupom único ou um código
+  // de fora ligado a ele, mais os indicados marcados no Funil), com a presença em qualquer turma.
+  const informa = useMemo(() => {
+    const turmas = d.edicoes.map(turmaDaEdicao);
+    const m = new Map<string, ConvidadoInforma[]>();
+    for (const a of d.anfitrioes) {
+      const id = a.contato_id;
+      const cods = new Set([...d.codigos.filter((c) => c.anfitriao_id === id).map((c) => c.codigo.toLowerCase()),
+        ...d.cuponsAnfitriao.filter((c) => c.anfitriao_id === id).map((c) => c.codigo.toLowerCase()),
+        ...[...d.externos].filter(([, anf]) => anf === id).map(([k]) => k)]);
+      const dele = [...leads.filter((u) => cods.has(u.codigo.toLowerCase())),
+        ...d.convidados.filter((c) => c.anfitriao_id === id && c.etapa !== "Desistiu").map((c) => leadDeConvidado(c, c.edicao_id ? dataEd.get(c.edicao_id) || null : null))];
+      const contato = d.porId.get(id);
+      m.set(id, convidadosInforma({ nome: contato?.nome || "", telefone: contato?.telefone }, dele, d.presencas, turmas));
+    }
+    return m;
+  }, [d.edicoes, d.anfitrioes, d.codigos, d.cuponsAnfitriao, d.externos, d.convidados, d.porId, d.presencas, leads, dataEd]);
 
   const linhas = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -82,25 +100,11 @@ export default function Anfitrioes(ctx: Ctx) {
         || nomeDe(x.a.contato_id).localeCompare(nomeDe(y.a.contato_id), "pt"));
   }, [d, busca, fPrograma, fSituacao, nomeDe, mes, hoje, dataEd]);
 
-  type Linha = (typeof linhas)[number];
-  // Sem escolha: os que foram depois do último agradecimento (ou todos os presentes, se não houver novos).
-  const escolhidos = (l: Linha) => {
-    const m = marcados[l.a.contato_id];
-    const novos = new Set(l.agr.novos.map((c) => c.id));
-    return l.meus.filter((c) => foiPresente(c) && (m ? m.has(c.id) : !novos.size || novos.has(c.id)));
-  };
-
   // Guarda o dia do agradecimento: a linha sai do amarelo e só volta 7 dias depois, se houver convidado novo.
   async function registrarAgradecimento(id: string) {
     const { error } = await sb.from("anfitrioes").update({ agradecido_em: hoje }).eq("contato_id", id);
     if (error) return toast(erroAmigavel(error));
-    setMarcados(({ [id]: _, ...m }) => m);
     await recarregar();
-  }
-  function marcar(l: Linha, id: string, sim: boolean) {
-    const atual = new Set(escolhidos(l).map((c) => c.id));
-    if (sim) atual.add(id); else atual.delete(id);
-    setMarcados((m) => ({ ...m, [l.a.contato_id]: atual }));
   }
 
   async function gerarTodos() {
@@ -157,7 +161,7 @@ export default function Anfitrioes(ctx: Ctx) {
             <tbody>
               {linhas.map((l) => {
                 const abre = expandido === l.a.contato_id;
-                const nAgr = escolhidos(l).length;
+                const inf = contagemInforma(informa.get(l.a.contato_id) || [], hoje);
                 return (
                   <Fragment key={l.a.contato_id}>
                     <tr className={`clicavel${l.agr.pendente ? " agr-pendente" : ""}`} onClick={() => setAberto(l.a.contato_id)}
@@ -198,11 +202,9 @@ export default function Anfitrioes(ctx: Ctx) {
                         </div>
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
-                        <button type="button" disabled={nAgr === 0} onClick={() => setAgradecer({ id: l.a.contato_id,
-                          // O texto é montado ao abrir: não muda quando o agradecimento é registrado.
-                          texto: msgAgradecimentoVarios(d.porId.get(l.a.contato_id)?.nome || nomeDe(l.a.contato_id), escolhidos(l), l.presentes, l.livres) })}
-                          title={nAgr ? `Agradecer por ${nAgr} ${nAgr === 1 ? "convidado presente" : "convidados presentes"}` : "Nenhum convidado presente ainda"}>
-                          Agradecer{nAgr ? ` (${nAgr})` : ""}
+                        <button type="button" disabled={inf.total === 0} onClick={() => setInformar(l.a.contato_id)}
+                          title={inf.total ? `Retorno a ${nomeDe(l.a.contato_id)}${inf.turma ? ` sobre a turma de ${diaMes(inf.turma)}` : ""}: ${inf.vieram} de ${inf.total} ${inf.total === 1 ? "convidado veio" : "convidados vieram"}` : "Nenhum convidado ainda"}>
+                          Agradecer / Informar ({inf.vieram}/{inf.total})
                         </button>
                         {l.a.agradecido_em && (
                           <div className="sub" title={l.agr.proximo && l.agr.proximo > hoje ? `Próximo agradecimento a partir de ${dataBR(l.agr.proximo)}` : undefined}>
@@ -216,18 +218,12 @@ export default function Anfitrioes(ctx: Ctx) {
                         <td colSpan={14}>
                           {l.meus.length === 0 ? <p className="sub">Nenhum indicado ainda. No Funil, use o botão "Indicados" no card do parceiro.</p> : (
                             <table className="admin-table">
-                              <thead><tr><th>Agradecer</th><th>Indicado</th><th>Cupom</th><th>Etapa</th><th>Workshop</th></tr></thead>
+                              <thead><tr><th>Indicado</th><th>Cupom</th><th>Etapa</th><th>Workshop</th></tr></thead>
                               <tbody>
                                 {l.meus.map((c) => {
                                   const data = c.edicao_id ? dataEd.get(c.edicao_id) : undefined;
                                   return (
                                     <tr key={c.id}>
-                                      <td>
-                                        {foiPresente(c) && (
-                                          <input type="checkbox" style={{ width: "auto" }} aria-label={`Incluir ${c.nome} no agradecimento`}
-                                            checked={escolhidos(l).some((x) => x.id === c.id)} onChange={(e) => marcar(l, c.id, e.target.checked)} />
-                                        )}
-                                      </td>
                                       <td><b>{c.nome}</b>{c.empresa ? <div className="sub">{c.empresa}</div> : null}</td>
                                       <td className="mono">{c.codigo || <span className="sub">{c.contato_id ? "marcado no Funil" : ""}</span>}</td>
                                       <td>{c.etapa}</td>
@@ -256,15 +252,9 @@ export default function Anfitrioes(ctx: Ctx) {
       {noSite && (
         <NoWeevo {...ctx} cupom={noSite} tipo="anfitriao" parceiro={rotuloNaLP("pacote", nomeDe(noSite.anfitriao_id))} fechar={() => setNoSite(null)} />
       )}
-      {agradecer && (
-        <ModalAgradecer
-          para={nomeDe(agradecer.id)}
-          telefone={d.porId.get(agradecer.id)?.telefone || ""}
-          texto={agradecer.texto}
-          toast={toast}
-          fechar={() => setAgradecer(null)}
-          aoAgradecer={() => registrarAgradecimento(agradecer.id)}
-        />
+      {informar && (
+        <ModalInforma {...ctx} ponto={d.porId.get(informar)?.nome || nomeDe(informar)} convidados={informa.get(informar) || []}
+          telefoneFixo={d.porId.get(informar)?.telefone || ""} aoEnviar={() => registrarAgradecimento(informar)} fechar={() => setInformar(null)} />
       )}
       {novo && <NovoParceiro {...ctx} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
       {aberto && d.anfitrioes.find((a) => a.contato_id === aberto) && (

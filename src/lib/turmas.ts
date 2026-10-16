@@ -176,6 +176,18 @@ export function convidadosInforma(
   })).sort((a, b) => ordem[a.status] - ordem[b.status] || a.nome.localeCompare(b.nome, "pt"));
 }
 
+// Convidado do anfitrião (tabela convidados: pelo cupom dele ou marcado no Funil) no formato de inscrição, para entrar
+// no "Agradecer / Informar" junto com quem usou os cupons dele. A presença continua vindo só da tabela presencas.
+export function leadDeConvidado(c: {
+  id: string; nome: string; whatsapp: string; email?: string; empresa?: string; codigo?: string | null; cupom_usado?: string | null;
+  inscrito_em?: string | null; criado_em?: string | null;
+}, dataTurma: string | null): Lead {
+  return {
+    chave: `convidado:${c.id}`, codigo: c.codigo || c.cupom_usado || "", nome: c.nome, email: c.email || "", whatsapp: c.whatsapp,
+    empresa: c.empresa || "", turma: dataTurma ? `${diaMes(dataTurma)}/${dataTurma.slice(0, 4)}` : "", usado_em: c.inscrito_em || c.criado_em || null,
+  };
+}
+
 // ---------- filtro por turma ----------
 
 // Turma de cada convidado para o filtro: o dia em que esteve na sala ou, sem presença, a turma que marcou.

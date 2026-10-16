@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   convidadosInforma, datasDaMensagem, lerListaColada, linhasDePresenca, mensagemInforma, mesmoTelefone, nomeCurto, podeEnviar, proximasAbertas, quandoTurma,
-  statusDaTurma, conflitosDeCarteira, contagemInforma, filtrarPorTurmas, turmaPadrao, turmasDoFiltro, type Lead, type Presenca, type Turma,
+  statusDaTurma, leadDeConvidado, conflitosDeCarteira, contagemInforma, filtrarPorTurmas, turmaPadrao, turmasDoFiltro, type Lead, type Presenca, type Turma,
 } from "./turmas";
 
 const agora = new Date("2026-10-16T15:00:00-03:00");
@@ -199,5 +199,17 @@ describe("código de fora ligado a ponto de contato", () => {
     // Na carteira do Walter por escolha (não veio da rotina do workshop): pergunta.
     const manual = contatos.map((c) => (c.id === "thelma" ? { ...c, origem: "planilha" } : c));
     expect(conflitosDeCarteira(usos, "convidado_cassio_maia", "Cassio Maia", manual).decidir.map((c) => c.contato_id)).toEqual(["ana", "thelma"]);
+  });
+});
+
+describe("Agradecer / Informar do anfitrião", () => {
+  it("indicado marcado no Funil entra com a turma dele e não duplica quem usou o cupom", () => {
+    const indicado = leadDeConvidado({ id: "1", nome: "Polyxena Gurgel", whatsapp: "(84) 99912-9817", codigo: null, criado_em: "2026-10-10T10:00:00Z" }, "2026-10-13");
+    expect(indicado).toMatchObject({ chave: "convidado:1", turma: "13/10/2026", codigo: "" });
+    const c = convidadosInforma({ nome: "Fernanda Barreto", telefone: "(84) 99998-7054" }, [
+      indicado, lead("Polyxena Gurgel", "5584999129817", "13/10", { codigo: "Convidados_Fernanda_Barreto" }),
+    ], [acesso("2026-10-13", "Polyxena", "84999129817")], turmas, agora);
+    expect(c).toHaveLength(1);
+    expect(c[0].status).toBe("Veio");
   });
 });

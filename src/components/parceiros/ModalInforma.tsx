@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { copyText } from "@/lib/navegador";
 import { cleanEmpresa, phoneDigits } from "@/lib/regras";
 import {
@@ -11,11 +11,12 @@ import { erroAmigavel, type Ctx } from "./Crm";
 
 const CHIP: Record<StatusConvidado, string> = { "Veio": "n5", "Veio em outro dia": "veio", "A confirmar": "n3", "Não veio": "n1" };
 
-// Janela "Agradecer / Informar": retorno ao ponto de contato sobre os convidados dele (quem veio, quem não veio) e as
-// próximas turmas abertas. Só entram os convidados das turmas escolhidas no filtro (a mais recente com presença vem
-// marcada). A mensagem sai pronta e editável; nada é enviado sozinho.
-export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, ponto, convidados, fechar }: Ctx & {
-  ponto: string; convidados: ConvidadoInforma[]; fechar: () => void;
+// Janela "Agradecer / Informar": retorno ao ponto de contato ou ao anfitrião sobre os convidados dele (quem veio, quem
+// não veio) e as próximas turmas abertas. Só entram os convidados das turmas escolhidas no filtro (a mais recente com
+// presença vem marcada). A mensagem sai pronta e editável; nada é enviado sozinho.
+// Anfitrião: o WhatsApp vem do cadastro dele (telefoneFixo) e aoEnviar guarda o dia do agradecimento (uma vez).
+export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, ponto, convidados, fechar, telefoneFixo, aoEnviar }: Ctx & {
+  ponto: string; convidados: ConvidadoInforma[]; fechar: () => void; telefoneFixo?: string; aoEnviar?: () => void;
 }) {
   const proximas = useMemo(() => proximasAbertas(d.edicoes.map(turmaDaEdicao)), [d.edicoes]);
   // "A confirmar" começa fora da mensagem; os demais, dentro.
@@ -28,7 +29,10 @@ export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, 
   const [incluir, setIncluir] = useState(() => new Set(convidados.filter((c) => c.status !== "A confirmar").map((c) => c.id)));
   const [turmasSel, setTurmasSel] = useState(() => new Set(proximas.slice(0, 2).map((t) => t.data)));
   const [editado, setEditado] = useState<string | null>(null);
-  const [telefone, setTelefone] = useState(d.telefonePonto.get(ponto) || "");
+  const fixo = telefoneFixo !== undefined;
+  const [telefone, setTelefone] = useState(fixo ? telefoneFixo : d.telefonePonto.get(ponto) || "");
+  const enviado = useRef(false);
+  const registrar = () => { if (enviado.current || !aoEnviar) return; enviado.current = true; aoEnviar(); };
   const [salvandoTel, setSalvandoTel] = useState(false);
 
   const escolhidos = visiveis.filter((c) => incluir.has(c.id));
@@ -120,22 +124,25 @@ export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, 
         </label>
         {editado !== null && <button type="button" className="linkbtn" onClick={() => setEditado(null)}>Refazer a mensagem com as escolhas acima</button>}
 
+        {!fixo && (
         <div className="ficha-grid" style={{ marginTop: 10 }}>
           <label className="f">WhatsApp de {ponto}
             <input value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(84) 99999-9999" />
           </label>
         </div>
-        {admin && telefone.trim() !== (d.telefonePonto.get(ponto) || "") && (
+        )}
+        {aoEnviar && <p className="sub">Ao copiar ou abrir o WhatsApp, o agradecimento fica registrado com a data de hoje.</p>}
+        {!fixo && admin && telefone.trim() !== (d.telefonePonto.get(ponto) || "") && (
           <button type="button" className="linkbtn" disabled={salvandoTel} onClick={salvarTelefone}>{salvandoTel ? "Salvando…" : "Salvar este WhatsApp"}</button>
         )}
         {!ph && <p className="sub">Sem o WhatsApp de {ponto}, o WhatsApp vai pedir para você escolher a conversa.</p>}
 
         <div className="novo-actions">
           <button type="button" className="primary" disabled={!liberado}
-            onClick={async () => toast((await copyText(texto)) ? "Mensagem copiada. Cole no WhatsApp." : "Não deu para copiar. Tente de novo.")}>
+            onClick={async () => { const ok = await copyText(texto); if (ok) registrar(); toast(ok ? "Mensagem copiada. Cole no WhatsApp." : "Não deu para copiar. Tente de novo."); }}>
             Copiar mensagem
           </button>
-          <button type="button" disabled={!liberado} onClick={() => window.open(`https://wa.me/${ph}?text=${encodeURIComponent(texto)}`, "_blank", "noopener")}>
+          <button type="button" disabled={!liberado} onClick={() => { registrar(); window.open(`https://wa.me/${ph}?text=${encodeURIComponent(texto)}`, "_blank", "noopener"); }}>
             Abrir no WhatsApp
           </button>
           <button type="button" onClick={fechar}>Fechar</button>
