@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Anfitriao, Codigo, Comissao, Convidado, Edicao, demonstrativo, farol, gatilhoComparecimento, icpPontos, indicadores,
-  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, codigoParecido, verificarConsistencia, anfitrioesDaLista, type CupomPonto, type UsoPonto,
+  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, codigoParecido, verificarConsistencia, anfitrioesDaLista, agradecimentoPendente, type CupomPonto, type UsoPonto,
 } from "./parceiros";
 
 const anf = (p: Partial<Anfitriao>): Anfitriao => ({
@@ -233,6 +233,31 @@ describe("aba Parceiros: pontos de contato", () => {
     const cv = [{ anfitriao_id: "t", etapa: "Presente", edicao_id: 1 }, { anfitriao_id: "t", etapa: "Ausente", edicao_id: 2 }] as Convidado[];
     expect(ultimoPresente("t", cv, ed)).toBe("2026-09-10");
     expect(ultimoPresente("z", cv, ed)).toBeNull();
+  });
+
+  it("anfitrião: agradecimento semanal (linha amarela)", () => {
+    const ed = [{ id: 1, data: "2026-09-10" }, { id: 2, data: "2026-10-14" }, { id: 3, data: "2026-10-21" }] as Edicao[];
+    const cv = [
+      { id: "v1", anfitriao_id: "t", etapa: "Presente", edicao_id: 1 },
+      { id: "v2", anfitriao_id: "t", etapa: "Presente", edicao_id: 2 },
+      { id: "v3", anfitriao_id: "t", etapa: "Ausente", edicao_id: 2 },
+      { id: "v4", anfitriao_id: "t", etapa: "Inscrito", edicao_id: 3 },
+    ] as Convidado[];
+    // Nunca agradecido: só conta quem foi na última semana.
+    const nunca = agradecimentoPendente({ contato_id: "t", agradecido_em: null }, cv, ed, "2026-10-16");
+    expect(nunca.pendente).toBe(true);
+    expect(nunca.novos.map((c) => c.id)).toEqual(["v2"]);
+    // Agradecido hoje: some do amarelo.
+    expect(agradecimentoPendente({ contato_id: "t", agradecido_em: "2026-10-16" }, cv, ed, "2026-10-16").pendente).toBe(false);
+    // Outro convidado foi 5 dias depois: só volta a ficar amarelo quando completar 7 dias do agradecimento.
+    const cv2 = [...cv, { id: "v5", anfitriao_id: "t", etapa: "Comprou a imersão", edicao_id: 3 } as Convidado];
+    expect(agradecimentoPendente({ contato_id: "t", agradecido_em: "2026-10-16" }, cv2, ed, "2026-10-21").pendente).toBe(false);
+    const depois = agradecimentoPendente({ contato_id: "t", agradecido_em: "2026-10-16" }, cv2, ed, "2026-10-23");
+    expect(depois.pendente).toBe(true);
+    expect(depois.novos.map((c) => c.id)).toEqual(["v5"]);
+    expect(depois.proximo).toBe("2026-10-23");
+    // 7 dias depois sem convidado novo: não fica amarelo.
+    expect(agradecimentoPendente({ contato_id: "t", agradecido_em: "2026-10-16" }, cv, ed, "2026-10-30").pendente).toBe(false);
   });
 });
 

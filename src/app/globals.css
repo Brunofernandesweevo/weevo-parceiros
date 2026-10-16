@@ -193,6 +193,9 @@ details.admin-sec>summary .resumo{font-size:13.5px;color:var(--muted)}
 .crm-barra .sub{margin:0}
 .admin-table tr.clicavel{cursor:pointer}
 .admin-table tr.clicavel:hover td{background:var(--sunk)}
+.admin-table tr.agr-pendente>td{background:var(--warn-bg)}
+.admin-table tr.agr-pendente.clicavel:hover td{background:var(--warn-bg);filter:brightness(.97)}
+.admin-table tr.agr-pendente>td:first-child{box-shadow:inset 4px 0 0 var(--warn)}
 .admin-table select,.admin-table input{padding:4px 6px;font-size:13px;width:auto;max-width:200px}
 .admin-table.convidados td{vertical-align:top}
 .farol{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--muted)}

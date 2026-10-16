@@ -32,6 +32,7 @@ export type Anfitriao = {
   desconto_extra: number;
   usos_por_codigo: number;
   motivo_parceria: string;
+  agradecido_em?: string | null; // dia do último agradecimento (AAAA-MM-DD)
   criado_em?: string;
 };
 
@@ -711,6 +712,23 @@ export function ultimoPresente(anfitriaoId: string, convidados: Convidado[], edi
   return convidados
     .filter((c) => c.anfitriao_id === anfitriaoId && foiPresente(c) && c.edicao_id)
     .reduce<string | null>((m, c) => { const d = dataEd.get(c.edicao_id!) || null; return d && (!m || d > m) ? d : m; }, null);
+}
+
+// ---------- agradecimento semanal ----------
+
+// O agradecimento ao parceiro é feito no máximo uma vez por semana, para não ficar repetitivo.
+// novos: convidados que foram ao workshop depois do último agradecimento (sem agradecimento ainda: os da última semana).
+// pendente: tem novos e já passaram 7 dias do último agradecimento. É quando a linha fica amarela.
+export const DIAS_AGRADECIMENTO = 7;
+export function agradecimentoPendente(a: Pick<Anfitriao, "contato_id" | "agradecido_em">, convidados: Convidado[], edicoes: Edicao[], hoje = hojeSP()) {
+  const dataEd = new Map(edicoes.map((e) => [e.id, e.data]));
+  const desde = a.agradecido_em || somarDias(hoje, -DIAS_AGRADECIMENTO);
+  const novos = convidados.filter((c) => {
+    const d = c.anfitriao_id === a.contato_id && foiPresente(c) && c.edicao_id ? dataEd.get(c.edicao_id) : undefined;
+    return !!d && d > desde && d <= hoje;
+  });
+  const liberado = !a.agradecido_em || diasEntre(a.agradecido_em, hoje) >= DIAS_AGRADECIMENTO;
+  return { novos, pendente: liberado && novos.length > 0, proximo: a.agradecido_em ? somarDias(a.agradecido_em, DIAS_AGRADECIMENTO) : null };
 }
 
 // ---------- consistência dos anfitriões (Painel) ----------

@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import {
   Anfitriao, Codigo, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
-  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista,
+  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista, agradecimentoPendente,
 } from "@/lib/parceiros";
 import { msgAgradecimentoVarios, waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
@@ -39,7 +39,7 @@ export default function Anfitrioes(ctx: Ctx) {
   const [expandido, setExpandido] = useState<string | null>(null);
   // Convidados marcados para o agradecimento, por anfitrião. Sem escolha: todos os presentes.
   const [marcados, setMarcados] = useState<Record<string, Set<string>>>({});
-  const [agradecer, setAgradecer] = useState<string | null>(null);
+  const [agradecer, setAgradecer] = useState<{ id: string; texto: string } | null>(null);
   const dataEd = useMemo(() => new Map(d.edicoes.map((e) => [e.id, e.data])), [d.edicoes]);
 
   const linhas = useMemo(() => {
@@ -59,18 +59,30 @@ export default function Anfitrioes(ctx: Ctx) {
           presentes: meus.filter(foiPresente).length, compras: meus.filter((c) => c.etapa === "Comprou a imersão").length,
           luz: farol(a, d.convidados, d.codigos, d.edicoes, hoje), ultimo: ultimoPresente(a.contato_id, d.convidados, d.edicoes),
           livres: cods.filter((c) => c.situacao === "livre").length,
+          agr: agradecimentoPendente(a, d.convidados, d.edicoes, hoje),
         };
       })
-      // O anfitrião com convidado presente no workshop mais recente fica no topo.
-      .sort((x, y) => (y.ultimo || "").localeCompare(x.ultimo || "") || Number(y.a.situacao === "ativo") - Number(x.a.situacao === "ativo")
+      // Quem está esperando o agradecimento da semana fica no topo; depois, o do workshop mais recente.
+      .sort((x, y) => Number(y.agr.pendente) - Number(x.agr.pendente)
+        || (y.ultimo || "").localeCompare(x.ultimo || "") || Number(y.a.situacao === "ativo") - Number(x.a.situacao === "ativo")
         || nomeDe(x.a.contato_id).localeCompare(nomeDe(y.a.contato_id), "pt"));
   }, [d, busca, fPrograma, fSituacao, nomeDe, mes, hoje, dataEd]);
 
   type Linha = (typeof linhas)[number];
+  // Sem escolha: os que foram depois do último agradecimento (ou todos os presentes, se não houver novos).
   const escolhidos = (l: Linha) => {
     const m = marcados[l.a.contato_id];
-    return l.meus.filter((c) => foiPresente(c) && (!m || m.has(c.id)));
+    const novos = new Set(l.agr.novos.map((c) => c.id));
+    return l.meus.filter((c) => foiPresente(c) && (m ? m.has(c.id) : !novos.size || novos.has(c.id)));
   };
+
+  // Guarda o dia do agradecimento: a linha sai do amarelo e só volta 7 dias depois, se houver convidado novo.
+  async function registrarAgradecimento(id: string) {
+    const { error } = await sb.from("anfitrioes").update({ agradecido_em: hoje }).eq("contato_id", id);
+    if (error) return toast(erroAmigavel(error));
+    setMarcados(({ [id]: _, ...m }) => m);
+    await recarregar();
+  }
   function marcar(l: Linha, id: string, sim: boolean) {
     const atual = new Set(escolhidos(l).map((c) => c.id));
     if (sim) atual.add(id); else atual.delete(id);
@@ -134,7 +146,8 @@ export default function Anfitrioes(ctx: Ctx) {
                 const nAgr = escolhidos(l).length;
                 return (
                   <Fragment key={l.a.contato_id}>
-                    <tr className="clicavel" onClick={() => setAberto(l.a.contato_id)} title="Abrir a ficha">
+                    <tr className={`clicavel${l.agr.pendente ? " agr-pendente" : ""}`} onClick={() => setAberto(l.a.contato_id)}
+                      title={l.agr.pendente ? `Agradecer esta semana: ${l.agr.novos.length} ${l.agr.novos.length === 1 ? "convidado novo foi" : "convidados novos foram"} ao workshop` : "Abrir a ficha"}>
                       <td className="abre" onClick={(e) => e.stopPropagation()}>
                         <button type="button" aria-expanded={abre} aria-label={`${abre ? "Fechar" : "Ver"} convidados de ${nomeDe(l.a.contato_id)}`}
                           onClick={() => setExpandido(abre ? null : l.a.contato_id)}>{abre ? "▾" : "▸"}</button>
@@ -151,10 +164,17 @@ export default function Anfitrioes(ctx: Ctx) {
                       <td>{l.compras}</td>
                       <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : ""}</td>
                       <td onClick={(e) => e.stopPropagation()}>
-                        <button type="button" disabled={nAgr === 0} onClick={() => setAgradecer(l.a.contato_id)}
+                        <button type="button" disabled={nAgr === 0} onClick={() => setAgradecer({ id: l.a.contato_id,
+                          // O texto é montado ao abrir: não muda quando o agradecimento é registrado.
+                          texto: msgAgradecimentoVarios(d.porId.get(l.a.contato_id)?.nome || nomeDe(l.a.contato_id), escolhidos(l), l.presentes, l.livres) })}
                           title={nAgr ? `Agradecer por ${nAgr} ${nAgr === 1 ? "convidado presente" : "convidados presentes"}` : "Nenhum convidado presente ainda"}>
                           Agradecer{nAgr ? ` (${nAgr})` : ""}
                         </button>
+                        {l.a.agradecido_em && (
+                          <div className="sub" title={l.agr.proximo && l.agr.proximo > hoje ? `Próximo agradecimento a partir de ${dataBR(l.agr.proximo)}` : undefined}>
+                            agradecido em {dataBR(l.a.agradecido_em)}
+                          </div>
+                        )}
                       </td>
                     </tr>
                     {abre && (
@@ -195,19 +215,16 @@ export default function Anfitrioes(ctx: Ctx) {
         </div>
       )}
 
-      {agradecer && (() => {
-        const l = linhas.find((x) => x.a.contato_id === agradecer);
-        if (!l) return null;
-        return (
-          <ModalAgradecer
-            para={nomeDe(l.a.contato_id)}
-            telefone={d.porId.get(l.a.contato_id)?.telefone || ""}
-            texto={msgAgradecimentoVarios(d.porId.get(l.a.contato_id)?.nome || nomeDe(l.a.contato_id), escolhidos(l), l.presentes, l.livres)}
-            toast={toast}
-            fechar={() => setAgradecer(null)}
-          />
-        );
-      })()}
+      {agradecer && (
+        <ModalAgradecer
+          para={nomeDe(agradecer.id)}
+          telefone={d.porId.get(agradecer.id)?.telefone || ""}
+          texto={agradecer.texto}
+          toast={toast}
+          fechar={() => setAgradecer(null)}
+          aoAgradecer={() => registrarAgradecimento(agradecer.id)}
+        />
+      )}
       {novo && <NovoParceiro {...ctx} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
       {aberto && d.anfitrioes.find((a) => a.contato_id === aberto) && (
         <Ficha {...ctx} a={d.anfitrioes.find((a) => a.contato_id === aberto)!} fechar={() => setAberto(null)} />
