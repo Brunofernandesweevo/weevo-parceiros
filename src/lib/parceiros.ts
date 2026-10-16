@@ -2,7 +2,7 @@
 // Base: Manual Anfitriões Weevo v4 (docs/playbook) e decisões do Raí de 02/10/2026 (docs/CONTEXTO.md, seção 13).
 // Funções puras, testadas em parceiros.test.ts.
 
-import { ETAPAS_INSCRITO, ETAPAS_INTERESSE, ETAPAS_VEIO, FALTOU, MAIS_CUPONS, clean, firstName, juntarNomes } from "./regras";
+import { ETAPAS_ATIVO, ETAPAS_INSCRITO, ETAPAS_INTERESSE, ETAPAS_VEIO, FALTOU, MAIS_CUPONS, clean, firstName, juntarNomes } from "./regras";
 
 export type Programa = "parceiro" | "cliente";
 export type Situacao = "candidato" | "treinado" | "ativo" | "pausado" | "inativo";
@@ -85,6 +85,8 @@ export type CupomPonto = {
 export type Convidado = {
   id: string;
   anfitriao_id: string;
+  // Contato do CRM que o parceiro indicou (migração 0018). Vazio para quem veio só pelo cupom e não está na base.
+  contato_id?: string | null;
   codigo: string | null;
   edicao_id: number | null;
   nome: string;
@@ -709,4 +711,29 @@ export function ultimoPresente(anfitriaoId: string, convidados: Convidado[], edi
   return convidados
     .filter((c) => c.anfitriao_id === anfitriaoId && foiPresente(c) && c.edicao_id)
     .reduce<string | null>((m, c) => { const d = dataEd.get(c.edicao_id!) || null; return d && (!m || d > m) ? d : m; }, null);
+}
+
+// ---------- consistência dos anfitriões (Painel) ----------
+
+type ContatoEtapa = { id: string; nome: string; status: string; removido_em?: string | null };
+
+// Anfitriões que aparecem na aba Parceiros > Anfitriões. O contador "Anfitriões (N)" usa esta mesma lista.
+export function anfitrioesDaLista<A extends Pick<Anfitriao, "contato_id">>(anfitrioes: A[], porId: Map<string, { removido_em?: string | null }>) {
+  return anfitrioes.filter((a) => !porId.get(a.contato_id)?.removido_em);
+}
+
+// O que está fora da regra "toda etapa a partir de Anfitrião ativo tem cadastro de anfitrião" (migrações 0017 e 0018):
+// contato em etapa de anfitrião sem cadastro; anfitrião ativo sem nenhum cupom; "Já indicou pessoas" sem indicado ligado.
+export function verificarConsistencia<C extends ContatoEtapa>(
+  contatos: C[], anfitrioes: Anfitriao[], codigos: Pick<Codigo, "anfitriao_id" | "extra">[], convidados: Pick<Convidado, "anfitriao_id" | "etapa">[],
+) {
+  const cadastrados = new Set(anfitrioes.map((a) => a.contato_id));
+  const comCupom = new Set(codigos.filter((c) => !c.extra).map((c) => c.anfitriao_id));
+  const comIndicado = new Set(convidados.filter((c) => c.etapa !== "Desistiu").map((c) => c.anfitriao_id));
+  const vivos = contatos.filter((c) => !c.removido_em);
+  return {
+    semCadastro: vivos.filter((c) => ETAPAS_ATIVO.includes(c.status) && !cadastrados.has(c.id)),
+    semCupom: anfitrioes.filter((a) => a.situacao === "ativo" && !comCupom.has(a.contato_id)),
+    semIndicado: vivos.filter((c) => c.status === "Já indicou pessoas" && !comIndicado.has(c.id)),
+  };
 }

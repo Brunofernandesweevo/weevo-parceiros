@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   Anfitriao, Codigo, Comissao, Convidado, Edicao, demonstrativo, farol, gatilhoComparecimento, icpPontos, indicadores,
-  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, codigoParecido, type CupomPonto, type UsoPonto,
+  kitDoMes, listaD2, pendencias, ranking, relatorioD1, sugerirBase, toqueConvidado, vagasSocio, diasEntre, somarDias, agradecimentoAnfitriao, linhasPontos, ultimoPresente, codigoParecido, verificarConsistencia, anfitrioesDaLista, type CupomPonto, type UsoPonto,
 } from "./parceiros";
 
 const anf = (p: Partial<Anfitriao>): Anfitriao => ({
@@ -267,5 +267,28 @@ describe("aba Parceiros: cupom único do ponto de contato", () => {
     expect(l.map((x) => x.ponto)).toEqual(["Rai Firmo"]);
     expect(l[0].convidados).toHaveLength(1);
     expect(l[0].usosCupom).toBe(1);
+  });
+});
+
+describe("consistência dos anfitriões", () => {
+  const ct = (id: string, status: string, removido_em: string | null = null) => ({ id, nome: id, status, removido_em });
+  it("lista quem está em etapa de anfitrião sem cadastro, anfitrião ativo sem cupom e quem indicou sem indicado ligado", () => {
+    const r = verificarConsistencia(
+      [ct("ricardo", "Já indicou pessoas"), ct("ana", "Foi ao workshop"), ct("bia", "Anfitrião ativo"), ct("caio", "Já indicou pessoas"), ct("sai", "Já indicou pessoas", "2026-10-10")],
+      [anf({ contato_id: "bia" }), anf({ contato_id: "caio" }), anf({ contato_id: "dudu", situacao: "candidato" })],
+      [cod({ anfitriao_id: "caio" }), cod({ anfitriao_id: "bia", extra: true })],
+      [conv({ anfitriao_id: "caio", etapa: "Desistiu" })],
+    );
+    expect(r.semCadastro.map((c) => c.id)).toEqual(["ricardo"]);
+    expect(r.semCupom.map((a) => a.contato_id)).toEqual(["bia"]);
+    expect(r.semIndicado.map((c) => c.id)).toEqual(["ricardo", "caio"]);
+  });
+  it("fica vazia quando tudo está certo", () => {
+    const r = verificarConsistencia([ct("caio", "Já indicou pessoas")], [anf({ contato_id: "caio" })], [cod({ anfitriao_id: "caio" })], [conv({ anfitriao_id: "caio" })]);
+    expect([r.semCadastro, r.semCupom, r.semIndicado].every((l) => l.length === 0)).toBe(true);
+  });
+  it("o contador usa a mesma lista da aba", () => {
+    const porId = new Map([["a1", { removido_em: null }], ["a2", { removido_em: "2026-10-10" }]]);
+    expect(anfitrioesDaLista([anf({ contato_id: "a1" }), anf({ contato_id: "a2" })], porId).map((a) => a.contato_id)).toEqual(["a1"]);
   });
 });

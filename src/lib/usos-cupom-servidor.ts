@@ -31,7 +31,13 @@ export async function registrarConvidadoPorCodigo(admin: SupabaseClient, codigo:
   if (!cod) return null;
   const edicaoId = await edicaoDaData(admin, b.data_evento);
   const dados = { nome: b.nome, whatsapp: b.whatsapp, email: b.email.toLowerCase(), empresa: b.empresa, cargo: b.cargo, funcionarios: b.funcionarios };
-  const { data: atual } = await admin.from("convidados").select("*").eq("codigo", cod.codigo).maybeSingle();
+  let { data: atual } = await admin.from("convidados").select("*").eq("codigo", cod.codigo).maybeSingle();
+  // Indicado já marcado no Funil (sem código) que agora usou o cupom do anfitrião: junta no mesmo convidado.
+  if (!atual && oito(dados.whatsapp).length === 8) {
+    const { data: semCodigo } = await admin.from("convidados").select("*").eq("anfitriao_id", cod.anfitriao_id).is("codigo", null).not("contato_id", "is", null);
+    atual = (semCodigo || []).find((c) => oito(c.whatsapp) === oito(dados.whatsapp)) ?? null;
+    if (atual) await admin.from("convidados").update({ codigo: cod.codigo }).eq("id", atual.id);
+  }
   if (atual) {
     const campos: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(dados)) if (v && !atual[k]) campos[k] = v;

@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import {
   Anfitriao, Codigo, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
-  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio, dataBR, ultimoPresente,
+  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista,
 } from "@/lib/parceiros";
 import { msgAgradecimentoVarios, waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
@@ -44,7 +44,8 @@ export default function Anfitrioes(ctx: Ctx) {
 
   const linhas = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    return d.anfitrioes
+    // Mesma lista do contador "Anfitriões (N)" da aba Parceiros.
+    return anfitrioesDaLista(d.anfitrioes, d.porId)
       .filter((a) => (!fPrograma || a.programa === fPrograma) && (!fSituacao || a.situacao === fSituacao))
       .filter((a) => !q || (nomeDe(a.contato_id) + " " + a.base_codigo).toLowerCase().includes(q))
       .map((a) => {
@@ -53,6 +54,8 @@ export default function Anfitrioes(ctx: Ctx) {
           .sort((x, y) => Number(foiPresente(y)) - Number(foiPresente(x)) || (dataEd.get(y.edicao_id || 0) || "").localeCompare(dataEd.get(x.edicao_id || 0) || ""));
         return {
           a, cods, meus, usados: cods.filter((c) => c.situacao === "enviado" || c.situacao === "usado").length,
+          // Indicados: convidados do parceiro (pelo cupom dele ou marcados no Funil), sem os tirados da lista.
+          indicados: meus.filter((c) => c.etapa !== "Desistiu").length, comCupom: meus.filter((c) => c.codigo).length,
           presentes: meus.filter(foiPresente).length, compras: meus.filter((c) => c.etapa === "Comprou a imersão").length,
           luz: farol(a, d.convidados, d.codigos, d.edicoes, hoje), ultimo: ultimoPresente(a.contato_id, d.convidados, d.edicoes),
           livres: cods.filter((c) => c.situacao === "livre").length,
@@ -85,8 +88,8 @@ export default function Anfitrioes(ctx: Ctx) {
   }
 
   function exportar() {
-    baixarCSV(`parceiros-${hoje}.csv`, ["Parceiro", "Programa", "Situação", "Código base", "Regra", "ICP (de 5)", "Retribuição", "Por que é parceiro", "Convites usados", "Presentes", "Imersões"],
-      linhas.map((l) => [nomeDe(l.a.contato_id), l.a.programa, l.a.situacao, l.a.base_codigo, descRegra(l.a), icpPontos(l.a), rotulo(RETRIBUICOES, l.a.retribuicao), l.a.motivo_parceria, `${l.usados}/${l.cods.length}`, l.presentes, l.compras]));
+    baixarCSV(`parceiros-${hoje}.csv`, ["Parceiro", "Programa", "Situação", "Código base", "Regra", "ICP (de 5)", "Retribuição", "Por que é parceiro", "Cupons do mês usados", "Indicados", "Usaram o cupom", "Foram ao workshop", "Imersões"],
+      linhas.map((l) => [nomeDe(l.a.contato_id), l.a.programa, l.a.situacao, l.a.base_codigo, descRegra(l.a), icpPontos(l.a), rotulo(RETRIBUICOES, l.a.retribuicao), l.a.motivo_parceria, `${l.usados}/${l.cods.length}`, l.indicados, l.comCupom, l.presentes, l.compras]));
   }
 
   return (
@@ -111,12 +114,19 @@ export default function Anfitrioes(ctx: Ctx) {
       </div>
 
       {linhas.length === 0 ? (
-        <div className="empty">Nenhum anfitrião ainda. Clique em &quot;+ Novo parceiro&quot; ou leve o contato até &quot;Anfitrião ativo&quot; no Funil.</div>
+        busca || fPrograma || fSituacao ? (
+          <div className="empty">Nenhum anfitrião com esses filtros.</div>
+        ) : (
+          <div className="empty">
+            Nenhum anfitrião ainda. Quem chega a &quot;Anfitrião ativo&quot;, &quot;Já indicou pessoas&quot; ou &quot;Indicado comprou a imersão&quot; no Funil
+            entra aqui sozinho, já com cupons próprios. Também dá para cadastrar em &quot;+ Novo parceiro&quot;.
+          </div>
+        )
       ) : (
         <div className="tbl-wrap">
           <table className="admin-table">
             <thead>
-              <tr><th></th><th></th><th>Parceiro</th><th>Último workshop</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Convites usados</th><th>Presentes</th><th>Imersões</th><th>Retribuição</th><th></th></tr>
+              <tr><th></th><th></th><th>Parceiro</th><th>Último workshop</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Indicados</th><th>Usaram o cupom</th><th>Foram ao workshop</th><th>Imersões</th><th>Retribuição</th><th></th></tr>
             </thead>
             <tbody>
               {linhas.map((l) => {
@@ -133,9 +143,10 @@ export default function Anfitrioes(ctx: Ctx) {
                       <td><b>{nomeDe(l.a.contato_id)}</b><div className="sub mono">{l.a.base_codigo} · {l.a.programa === "parceiro" ? "Parceiro" : "Cliente que indica"}</div></td>
                       <td>{l.ultimo ? `${dataBR(l.ultimo)}/${l.ultimo.slice(2, 4)}` : <span className="sub">nenhum ainda</span>}</td>
                       <td>{rotulo(SITUACOES, l.a.situacao)}</td>
-                      <td className="sub">{descRegra(l.a)}</td>
+                      <td className="sub">{descRegra(l.a)}<div>{l.cods.length ? `${l.usados}/${l.cods.length} cupons ${l.a.periodicidade === "mensal" ? "do mês " : ""}usados` : "sem cupons"}</div></td>
                       <td>{icpPontos(l.a)}/5</td>
-                      <td>{l.cods.length ? `${l.usados}/${l.cods.length}` : "nenhum"}</td>
+                      <td>{l.indicados}</td>
+                      <td>{l.comCupom}</td>
                       <td>{l.presentes}</td>
                       <td>{l.compras}</td>
                       <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : ""}</td>
@@ -149,9 +160,9 @@ export default function Anfitrioes(ctx: Ctx) {
                     {abre && (
                       <tr className="sublinha">
                         <td colSpan={12}>
-                          {l.meus.length === 0 ? <p className="sub">Nenhum convidado ainda.</p> : (
+                          {l.meus.length === 0 ? <p className="sub">Nenhum indicado ainda. No Funil, use o botão "Indicados" no card do parceiro.</p> : (
                             <table className="admin-table">
-                              <thead><tr><th>Agradecer</th><th>Convidado</th><th>Código</th><th>Etapa</th><th>Workshop</th></tr></thead>
+                              <thead><tr><th>Agradecer</th><th>Indicado</th><th>Cupom</th><th>Etapa</th><th>Workshop</th></tr></thead>
                               <tbody>
                                 {l.meus.map((c) => {
                                   const data = c.edicao_id ? dataEd.get(c.edicao_id) : undefined;
@@ -164,7 +175,7 @@ export default function Anfitrioes(ctx: Ctx) {
                                         )}
                                       </td>
                                       <td><b>{c.nome}</b>{c.empresa ? <div className="sub">{c.empresa}</div> : null}</td>
-                                      <td className="mono">{c.codigo || ""}</td>
+                                      <td className="mono">{c.codigo || <span className="sub">{c.contato_id ? "marcado no Funil" : ""}</span>}</td>
                                       <td>{c.etapa}</td>
                                       <td>{data ? `${dataBR(data)}/${data.slice(2, 4)}` : ""}</td>
                                     </tr>
@@ -571,7 +582,7 @@ export function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fech
         )}
 
         <h3>Convidados ({meus.length})</h3>
-        {meus.length === 0 ? <p className="sub">Nenhum convidado ainda.</p> : (
+        {meus.length === 0 ? <p className="sub">Nenhum indicado ainda. No Funil, use o botão "Indicados" no card do parceiro.</p> : (
           <ul className="hist">
             {meus.map((c) => <li key={c.id}>{c.nome}{c.empresa ? ` (${c.empresa})` : ""} · <b>{c.etapa}</b>{c.codigo ? ` · ${c.codigo}` : ""}</li>)}
           </ul>

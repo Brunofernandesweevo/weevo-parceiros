@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
+import { ETAPAS_ATIVO, ETAPAS_INDICOU, ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
 import { baixarCSV } from "@/lib/navegador";
 import { origemDoCodigo, quemIndicou, type Indicacao } from "@/lib/usos-cupom";
 import { hojeSP } from "@/lib/parceiros";
@@ -10,6 +10,7 @@ import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
 import { Ficha, NovoParceiro } from "./Anfitrioes";
 import { ModalDados, ModalExcluir, ModalIcp, ModalParceria } from "./ModalWorkshop";
+import ModalIndicados from "./ModalIndicados";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 // Quem entrou pelo workshop sem algum dado essencial fica na coluna "Faltam dados" até ser completado.
@@ -23,7 +24,8 @@ const COM_PERFIL = 3; // ICP a partir de 3 de 5 conta como "com perfil"
 export default function Funil(ctx: Ctx) {
   const { d, sb, toast, recarregar } = ctx;
   const hoje = hojeSP();
-  const [busca, setBusca] = useState("");
+  // Vindo do Painel (verificação dos anfitriões), já abre buscando a pessoa.
+  const [busca, setBusca] = useState(ctx.filtroInicial);
   const [ponto, setPonto] = useState("");
   const [perfil, setPerfil] = useState("");
   const [nota, setNota] = useState(0);
@@ -37,6 +39,7 @@ export default function Funil(ctx: Ctx) {
   const [agradecer, setAgradecer] = useState<ContatoMin | null>(null);
   const [cadastro, setCadastro] = useState<string | null>(null);
   const [ficha, setFicha] = useState<string | null>(null);
+  const [indicados, setIndicados] = useState<string | null>(null);
   const [verIcp, setVerIcp] = useState<string | null>(null);
   const [completar, setCompletar] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -124,9 +127,21 @@ export default function Funil(ctx: Ctx) {
       setMudou((m) => { const n = { ...m }; delete n[id]; return n; });
       return toast(erroAmigavel(error));
     }
-    toast(`${c.nome.split(" ")[0]} agora em "${curto(st)}"`);
+    // A partir de "Anfitrião ativo" o banco cria o cadastro de anfitrião e os cupons (migração 0017).
+    const virouAnfitriao = ETAPAS_ATIVO.includes(st) && !d.anfitrioes.some((a) => a.contato_id === id);
+    toast(`${c.nome.split(" ")[0]} agora em "${curto(st)}"${virouAnfitriao ? " e já aparece em Anfitriões, com cupons próprios" : ""}`);
     await recarregar();
     setMudou((m) => { const n = { ...m }; delete n[id]; return n; });
+    // Já indicou: pergunta quem foi indicado, para contar e agradecer na aba Anfitriões.
+    if (st === "Já indicou pessoas") setIndicados(id);
+  }
+
+  // Card em etapa de anfitrião sem cadastro (ex.: etapa mudada antes da migração 0017): cria na hora, sem mexer na etapa.
+  async function criarAnfitriao(c: ContatoMin) {
+    const { error } = await sb.rpc("garantir_anfitriao", { p_contato_id: c.id });
+    if (error) return toast(erroAmigavel(error));
+    toast(`${c.nome.split(" ")[0]} agora aparece em Anfitriões, com cupons próprios.`);
+    await recarregar();
   }
 
   function exportar() {
@@ -140,6 +155,16 @@ export default function Funil(ctx: Ctx) {
   const mc = mensagem ? d.porId.get(mensagem) : undefined;
   const xc = excluir ? d.porId.get(excluir) : undefined;
   const ehAnfitriao = (id: string) => d.anfitrioes.some((a) => a.contato_id === id);
+  const ic = indicados ? d.porId.get(indicados) : undefined;
+  // Indicados de cada parceiro (sem os tirados) e o parceiro que indicou cada contato.
+  const { nIndicados, anfitriaoDe } = useMemo(() => {
+    const n = new Map<string, number>(), de = new Map<string, string>();
+    for (const v of d.convidados) if (v.etapa !== "Desistiu") {
+      n.set(v.anfitriao_id, (n.get(v.anfitriao_id) || 0) + 1);
+      if (v.contato_id) de.set(v.contato_id, v.anfitriao_id);
+    }
+    return { nIndicados: n, anfitriaoDe: de };
+  }, [d.convidados]);
 
   return (
     <>
@@ -238,6 +263,13 @@ export default function Funil(ctx: Ctx) {
                           ? <div className="kb-indicou" title={`Como: ${ind.como}`}>Indicado por <b>{ind.quem}</b></div>
                           : c.origem === "workshop" ? <div className="kb-indicou sem">Indicação não registrada</div> : null;
                       })()}
+                      {ETAPAS_ATIVO.includes(statusDe(c)) && !ehAnfitriao(c.id) && !mudou[c.id] && (
+                        <div className="kb-alerta" role="status">
+                          <span className="chip n1">Sem cadastro de anfitrião</span>
+                          <button type="button" className="primary" style={{ marginTop: 4, width: "100%", justifyContent: "center" }} onClick={() => criarAnfitriao(c)}>Criar anfitrião</button>
+                        </div>
+                      )}
+                      {anfitriaoDe.has(c.id) && <div className="kb-indicou">Anfitrião: <b>{ctx.nomeDe(anfitriaoDe.get(c.id)!)}</b></div>}
                       <div className="kb-chips">
                         {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
                         {c.nota != null && <span className={`chip n${c.nota}`}>Nota {c.nota}</span>}
@@ -277,6 +309,12 @@ export default function Funil(ctx: Ctx) {
                           Agradecer quem convidou
                         </button>
                       )}
+                      {ETAPAS_INDICOU.includes(statusDe(c)) && (
+                        <button type="button" style={{ marginTop: 6, width: "100%", justifyContent: "center" }} onClick={() => setIndicados(c.id)}
+                          title={`Escolher quem ${c.nome.split(" ")[0]} indicou`}>
+                          Indicados ({nIndicados.get(c.id) || 0})
+                        </button>
+                      )}
                       {!ehAnfitriao(c.id) && (
                         <button type="button" className="linkbtn kb-excluir" onClick={() => setExcluir(c.id)} aria-label={`Excluir ${c.nome}`}>Excluir</button>
                       )}
@@ -294,6 +332,7 @@ export default function Funil(ctx: Ctx) {
         <NovoParceiro {...ctx} inicial={cadastro} fechar={() => setCadastro(null)}
           abrir={(id) => { setCadastro(null); setFicha(id); toast("Parceiro cadastrado. Para ir a \"Anfitrião ativo\", complete o ICP, marque Ativo e salve."); }} />
       )}
+      {ic && <ModalIndicados ctx={ctx} c={ic} fechar={() => setIndicados(null)} />}
       {anfFicha && <Ficha {...ctx} a={anfFicha} fechar={() => setFicha(null)} />}
       {vc && <ModalIcp c={vc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setVerIcp(null)} abrirMensagem={() => { setVerIcp(null); setMensagem(vc.id); }} />}
       {xc && <ModalExcluir c={xc} sb={sb} toast={toast} recarregar={recarregar} fechar={() => setExcluir(null)} />}

@@ -228,6 +228,8 @@ export function erroAmigavel(e: unknown) {
   const ja = /telefone_ja_na_base:(\S+)/.exec(m);
   if (ja) return "Esse telefone já está na base. Use a opção \"Já está na base\" e busque pelo nome.";
   if (/nome_vazio/.test(m)) return "Preencha o nome.";
+  if (/whatsapp_invalido/.test(m)) return "Confira o WhatsApp: com DDD, pelo menos 10 números.";
+  if (/sem_anfitriao/.test(m)) return "Não consegui cadastrar essa pessoa como anfitriã. Confira a etapa dela no Funil.";
   if (/cupons_avulsos_pkey|codigo_em_uso/.test(m)) return "Esse código já existe. Escolha outro.";
   if (/cupons_avulsos.*check|codigo_livre/.test(m)) return "Confira desconto e motivo (código livre exige motivo e é só para o admin).";
   if (/base_codigo_check/.test(m)) return "O código base aceita só letras e números, de 2 a 24 caracteres.";

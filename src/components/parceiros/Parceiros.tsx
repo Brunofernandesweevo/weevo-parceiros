@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { anfitrioesDaLista } from "@/lib/parceiros";
 import type { Ctx } from "./Crm";
 import Anfitrioes from "./Anfitrioes";
 import PontosContato from "./PontosContato";
@@ -17,7 +18,7 @@ export default function Parceiros(ctx: Ctx) {
           Pontos de contato
         </button>
         <button type="button" className={secao === "anfitrioes" ? "ativa" : ""} aria-pressed={secao === "anfitrioes"} onClick={() => setSecao("anfitrioes")}>
-          Anfitriões ({ctx.d.anfitrioes.length})
+          Anfitriões ({anfitrioesDaLista(ctx.d.anfitrioes, ctx.d.porId).length})
         </button>
         <button type="button" className={secao === "nao_identificados" ? "ativa" : ""} aria-pressed={secao === "nao_identificados"} onClick={() => setSecao("nao_identificados")}>
           Anfitriões não identificados

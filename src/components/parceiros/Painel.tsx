@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { gatilhoComparecimento, hojeSP, indicadores, mesDe, nomeMes, pendencias, ranking, reais } from "@/lib/parceiros";
+import { gatilhoComparecimento, hojeSP, indicadores, mesDe, nomeMes, pendencias, ranking, reais, verificarConsistencia } from "@/lib/parceiros";
 import type { Ctx } from "./Crm";
 
 const pctTxt = (v: number | null, chave: string) => (v == null ? "sem dados" : chave === "nps" ? String(v) : `${Math.round(v * 100)}%`);
@@ -14,6 +14,8 @@ export default function Painel({ d, nomeDe, irPara }: Ctx) {
   const ind = useMemo(() => indicadores(d.anfitrioes, d.convidados, d.edicoes, hoje), [d, hoje]);
   const pend = useMemo(() => pendencias(d.anfitrioes, d.convidados, d.edicoes, d.codigos, d.ea, d.comissoes, nomeDe, hoje), [d, nomeDe, hoje]);
   const rank = useMemo(() => ranking(d.anfitrioes, d.convidados).slice(0, 10), [d]);
+  const verif = useMemo(() => verificarConsistencia(d.contatos, d.anfitrioes, d.codigos, d.convidados), [d]);
+  const nVerif = verif.semCadastro.length + verif.semCupom.length + verif.semIndicado.length;
   const alerta = useMemo(() => gatilhoComparecimento(d.convidados, d.edicoes, hoje), [d, hoje]);
 
   const ativos = d.anfitrioes.filter((a) => a.situacao === "ativo");
@@ -60,6 +62,37 @@ export default function Painel({ d, nomeDe, irPara }: Ctx) {
         )}
         {pend.length > 15 && (
           <button type="button" className="linkbtn" onClick={() => setVerTodas(!verTodas)}>{verTodas ? "Mostrar menos" : `Mostrar todas (${pend.length})`}</button>
+        )}
+      </section>
+
+      <section className="admin-sec">
+        <h2>Verificação dos anfitriões ({nVerif})</h2>
+        {nVerif === 0 ? (
+          <p className="sub">Tudo certo: quem está em etapa de anfitrião tem cadastro, os anfitriões ativos têm cupom e quem indicou tem indicados ligados.</p>
+        ) : (
+          <ul className="pend">
+            {verif.semCadastro.map((c) => (
+              <li key={"cad" + c.id}>
+                <span className="chip">Sem cadastro</span>
+                <span><b>{c.nome}</b> está em &quot;{c.status}&quot; e não tem cadastro de anfitrião. No card, use &quot;Criar anfitrião&quot;.</span>
+                <button type="button" className="linkbtn" onClick={() => irPara("funil", c.nome)}>Abrir no Funil</button>
+              </li>
+            ))}
+            {verif.semCupom.map((a) => (
+              <li key={"cup" + a.contato_id}>
+                <span className="chip">Sem cupom</span>
+                <span><b>{nomeDe(a.contato_id)}</b> é anfitrião ativo e não tem cupom. Na ficha dele, gere os códigos.</span>
+                <button type="button" className="linkbtn" onClick={() => irPara("anfitrioes")}>Abrir</button>
+              </li>
+            ))}
+            {verif.semIndicado.map((c) => (
+              <li key={"ind" + c.id}>
+                <span className="chip">Sem indicado</span>
+                <span><b>{c.nome}</b> está em &quot;Já indicou pessoas&quot;, mas ninguém está ligado a ele. No card, use &quot;Indicados&quot;.</span>
+                <button type="button" className="linkbtn" onClick={() => irPara("funil", c.nome)}>Abrir no Funil</button>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
