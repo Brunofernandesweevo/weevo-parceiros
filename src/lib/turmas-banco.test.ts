@@ -31,3 +31,17 @@ describe("turmas e presenças (migração 0021)", () => {
     await expect(db.query("insert into public.presencas (chave, data, fonte) values ('x', '2026-10-07', 'questionario')")).rejects.toThrow();
   });
 });
+
+describe("código de fora ligado a ponto de contato (migração 0022)", () => {
+  it("liga ao ponto de contato e troca para anfitrião ou 'não é anfitrião' sem deixar sobra", async () => {
+    await db.query("insert into public.responsaveis (nome) values ('Cassio Maia') on conflict do nothing");
+    const { rows: [v] } = await db.query<{ codigo: string; situacao: string; ponto_contato: string }>(
+      "select codigo, situacao, ponto_contato from public.ligar_codigo_ponto('CONVIDADO_CASSIO_MAIA', 'Cassio Maia')");
+    expect(v).toEqual({ codigo: "convidado_cassio_maia", situacao: "ponto", ponto_contato: "Cassio Maia" });
+    await expect(db.query("select public.ligar_codigo_ponto('CONVIDADO_X', 'Ninguém')")).rejects.toThrow(/ponto_invalido/);
+    const { rows: [i] } = await db.query<{ situacao: string; ponto_contato: string | null }>(
+      "select situacao, ponto_contato from public.resolver_codigo_externo('CONVIDADO_CASSIO_MAIA', null, 'teste')");
+    expect(i).toEqual({ situacao: "ignorado", ponto_contato: null });
+    await expect(db.query("insert into public.codigos_externos (codigo, situacao) values ('abc', 'ponto')")).rejects.toThrow();
+  });
+});

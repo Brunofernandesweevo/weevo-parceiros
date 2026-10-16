@@ -63,7 +63,7 @@ export default function Funil(ctx: Ctx) {
     const classificar = criarClassificador({ contatos: d.contatos, anfitrioes: new Set(d.anfitrioes.map((a) => a.contato_id)), responsaveis: d.responsaveis, origem });
     const m = new Map<string, Indicacao | null>();
     for (const c of d.contatos) if (!c.removido_em)
-      m.set(c.id, quemIndicou(c, { usosPorTel: d.usosPorTel, origem, pontoDoContato, externos: d.externos, responsaveis: d.responsaveis, nomeDe: ctx.nomeDe, classificar }));
+      m.set(c.id, quemIndicou(c, { usosPorTel: d.usosPorTel, origem, pontoDoContato, externos: d.externos, codigosDePonto: d.codigosDePonto, responsaveis: d.responsaveis, nomeDe: ctx.nomeDe, classificar }));
     return m;
   }, [d, ctx.nomeDe]);
   const indicadoPor = (c: ContatoMin) => indicacoes.get(c.id) || null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   convidadosInforma, datasDaMensagem, lerListaColada, linhasDePresenca, mensagemInforma, mesmoTelefone, nomeCurto, podeEnviar, proximasAbertas, quandoTurma,
-  statusDaTurma, type Lead, type Presenca, type Turma,
+  statusDaTurma, conflitosDeCarteira, contagemInforma, filtrarPorTurmas, turmaPadrao, turmasDoFiltro, type Lead, type Presenca, type Turma,
 } from "./turmas";
 
 const agora = new Date("2026-10-16T15:00:00-03:00");
@@ -148,5 +148,53 @@ describe("mensagem Agradecer / Informar", () => {
     expect(podeEnviar(0, 0, "Fala, Rai!")).toBe(false);
     expect(podeEnviar(2, 0, "Fala, Rai!")).toBe(false);
     expect(podeEnviar(2, 2, "Fala, Rai!")).toBe(true);
+  });
+});
+
+describe("filtro por turma no Agradecer / Informar", () => {
+  const conv = () => convidadosInforma(ponto, [
+    lead("Leonardo Teixeira da Cunha", "(84) 99600-3221", "13/10"),
+    lead("Víctor Oliveira Lemos de Farias", "(84) 99918-9964", "13/10"),
+    lead("Manoel Lopes Neto", "(84) 99938-0686", "15/10"),
+    lead("Thelma Freire", "(84) 98643-6254", "15/10"),
+  ], [
+    acesso("2026-10-13", "Leonardo Cunha", "84996003221"),
+    acesso("2026-10-15", "Manoel Lopes", "84999380686"),
+    acesso("2026-10-15", "Victor Farias", "84999189964"),
+  ], turmas, agora);
+
+  it("lista as turmas com quem veio; a mais recente com presença vem marcada", () => {
+    const c = conv();
+    expect(turmasDoFiltro(c)).toEqual([{ data: "2026-10-15", vieram: 2, total: 3 }, { data: "2026-10-13", vieram: 1, total: 1 }]);
+    expect(turmaPadrao(c, "2026-10-16")).toBe("2026-10-15");
+    expect(contagemInforma(c, "2026-10-16")).toEqual({ vieram: 2, total: 3, turma: "2026-10-15" });
+  });
+
+  it("filtrar só 13/10 mostra só quem esteve nessa data", () => {
+    const so13 = filtrarPorTurmas(conv(), new Set(["2026-10-13"]));
+    expect(so13.map((x) => x.nome)).toEqual(["Leonardo Teixeira da Cunha"]);
+    expect(filtrarPorTurmas(conv(), new Set(["2026-10-13", "2026-10-15"]))).toHaveLength(4);
+  });
+});
+
+describe("código de fora ligado a ponto de contato", () => {
+  it("só pede decisão para quem está na carteira de outro ponto de contato", () => {
+    const usos = [
+      { codigo: "CONVIDADO_CASSIO_MAIA", nome: "Leonardo Teixeira da Cunha", whatsapp: "(84) 99600-3221" },
+      { codigo: "CONVIDADO_CASSIO_MAIA", nome: "Thelma Freire", whatsapp: "(84) 98643-6254" },
+      { codigo: "CONVIDADO_CASSIO_MAIA", nome: "Ana Sem Telefone", whatsapp: "" },
+      { codigo: "CONVIDADO_CASSIO_MAIA", nome: "Novo Fulano", whatsapp: "(84) 91111-2222" },
+      { codigo: "OUTRO", nome: "Zé", whatsapp: "(84) 93333-4444" },
+    ];
+    const contatos = [
+      { id: "leo", nome: "Leonardo Teixeira da Cunha", telefone: "84996003221", ponto_contato: "Cassio Maia" },
+      { id: "thelma", nome: "Thelma Freire", telefone: "84986436254", ponto_contato: "Walter Danilo" },
+      { id: "ana", nome: "Ana Sem Telefone", telefone: "", ponto_contato: "Rai Firmo" },
+      { id: "ze", nome: "Zé", telefone: "84933334444", ponto_contato: "Igor Freire" },
+    ];
+    expect(conflitosDeCarteira(usos, "convidado_cassio_maia", "Cassio Maia", contatos)).toEqual([
+      { contato_id: "ana", nome: "Ana Sem Telefone", atual: "Rai Firmo" },
+      { contato_id: "thelma", nome: "Thelma Freire", atual: "Walter Danilo" },
+    ]);
   });
 });

@@ -161,7 +161,10 @@ export function resumoPorQuem(usos: UsoLido[], origem: (codigo: string) => Orige
 
 // ---------- anfitriões não identificados ----------
 
-export type CodigoExterno = { codigo: string; situacao: "anfitriao" | "ignorado"; anfitriao_id: string | null; motivo: string; resolvido_em: string; resolvido_por: string | null };
+export type CodigoExterno = {
+  codigo: string; situacao: "anfitriao" | "ignorado" | "ponto"; anfitriao_id: string | null; ponto_contato?: string | null;
+  motivo: string; resolvido_em: string; resolvido_por: string | null;
+};
 type UsoExterno = { codigo: string; nome: string; empresa: string; whatsapp: string; situacao: string; turma: string; usado_em: string | null; classe?: ClasseUso | null };
 export type LinhaExterno = {
   codigo: string; usos: UsoExterno[]; turmas: string[]; ultimo: string | null; sugestao: string; resolvido: CodigoExterno | null;
@@ -227,7 +230,8 @@ type UsoIndicado = { codigo: string; whatsapp: string; usado_em?: string | null 
 export function quemIndicou(
   c: ContatoIndicado,
   ctx: { usosPorTel: Map<string, UsoIndicado[]>; origem: (codigo: string) => Origem; pontoDoContato: Map<string, string>;
-    externos: Map<string, string>; responsaveis: string[]; nomeDe: (id: string) => string; classificar?: Classificador },
+    externos: Map<string, string>; responsaveis: string[]; nomeDe: (id: string) => string; classificar?: Classificador;
+    codigosDePonto?: Map<string, string> },
 ): Indicacao | null {
   const ponto = ctx.pontoDoContato.get(c.id);
   if (ponto) return { quem: ponto, como: "cupom do ponto de contato" };
@@ -241,6 +245,9 @@ export function quemIndicou(
     if (o.tipo === "fora") {
       const anf = ctx.externos.get(u.codigo.toLowerCase());
       if (anf) return { quem: ctx.nomeDe(anf), como: `cupom ${cod}` };
+      // Código de fora ligado a um ponto de contato (Anfitriões não identificados > Ligar a ponto de contato).
+      const ponto = ctx.codigosDePonto?.get(u.codigo.toLowerCase());
+      if (ponto) return { quem: ponto, como: `cupom ${cod}` };
     }
     // Usou o próprio cupom antigo: não diz quem indicou (o convite ao parceiro continua sendo do ponto de contato).
     if (cl?.tipo === "proprio") { if (o.tipo === "convite_parceiro") return { quem: o.quem, como: `convite ao parceiro (${cod})` }; continue; }

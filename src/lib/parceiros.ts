@@ -645,10 +645,12 @@ function dataDoUso(u: UsoPonto) {
 // Uma linha por ponto de contato, com quem ele convidou. O mais recente a levar alguém ao workshop fica no topo.
 // Convidado = contato da carteira que recebeu cupom ou já aceitou o convite, mais quem usou o cupom do ponto de contato
 // (ou um código parecido com o nome dele, com alerta). Com período (de/até, AAAA-MM-DD), conta só quem tem data nele.
+// ligados: códigos de fora ligados a um ponto de contato (código em minúsculas -> ponto), contados como cupom dele.
 export function linhasPontos(
   contatos: ContatoPonto[], cuponsPonto: CupomPonto[], responsaveis: string[],
   turmaDoCupom: Map<string, string>, veioEm: Map<string, string>,
   usos: UsoPonto[] = [], conhecidos: Set<string> = new Set(), periodo: { de?: string; ate?: string } = {},
+  ligados: Map<string, string> = new Map(),
 ): LinhaPonto[] {
   const vivos = contatos.filter((c) => !c.removido_em);
   const porId = new Map(vivos.map((c) => [c.id, c]));
@@ -658,7 +660,7 @@ export function linhasPontos(
   const doPonto = new Map<string, CupomPonto>();
   for (const cp of cuponsPonto) if (cp.contato_id) doPonto.set(cp.contato_id, cp);
   // Códigos que já têm dono no sistema: esses nunca entram como "parecidos".
-  const comDono = new Set([...conhecidos, ...cuponsPonto.map((c) => c.codigo.toLowerCase()), ...vivos.filter((c) => c.cupom).map((c) => c.cupom!.toLowerCase())]);
+  const comDono = new Set([...conhecidos, ...ligados.keys(), ...cuponsPonto.map((c) => c.codigo.toLowerCase()), ...vivos.filter((c) => c.cupom).map((c) => c.cupom!.toLowerCase())]);
   const filtrar = !!(periodo.de || periodo.ate);
   const noPeriodo = (d: string | null) => !filtrar || (!!d && (!periodo.de || d >= periodo.de) && (!periodo.ate || d <= periodo.ate));
 
@@ -675,7 +677,8 @@ export function linhasPontos(
   const linhas: LinhaPonto[] = [];
   for (const ponto of nomes) {
     if (FORA_DA_LISTA.includes(ponto)) continue;
-    const meusCodigos = new Set(cuponsPonto.filter((c) => c.ponto_contato === ponto).map((c) => c.codigo.toLowerCase()));
+    const meusCodigos = new Set([...cuponsPonto.filter((c) => c.ponto_contato === ponto).map((c) => c.codigo.toLowerCase()),
+      ...[...ligados].filter(([, p]) => p === ponto).map(([k]) => k)]);
     const principal = cuponsPonto.filter((c) => c.ponto_contato === ponto).sort((a, b) => b.numero - a.numero)[0]?.codigo;
     const lista = new Map<string, ConvidadoPonto>();
     for (const c of vivos) {

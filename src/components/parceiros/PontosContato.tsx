@@ -4,10 +4,10 @@ import { Fragment, useMemo, useState } from "react";
 import { codigoParecido, dataBR, linhasPontos, rotuloNaLP, type CupomPonto, type LinhaPonto, type UsoPonto } from "@/lib/parceiros";
 import { cleanEmpresa } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
-import { convidadosInforma, turmaDaEdicao, type ConvidadoInforma } from "@/lib/turmas";
+import { contagemInforma, convidadosInforma, diaMes, turmaDaEdicao, type ConvidadoInforma } from "@/lib/turmas";
 import { erroAmigavel, type Ctx } from "./Crm";
 import { LP_OK, enviarParaLP } from "./Anfitrioes";
-import ModalInforma, { contagemInforma } from "./ModalInforma";
+import ModalInforma from "./ModalInforma";
 import { useLeads } from "./usarLeads";
 
 const dataCurta = (d: string | null) => (d ? `${dataBR(d)}/${d.slice(2, 4)}` : "");
@@ -52,19 +52,20 @@ export default function PontosContato(ctx: Ctx) {
   // nome dele), com a presença em qualquer turma.
   const informa = useMemo(() => {
     const turmas = d.edicoes.map(turmaDaEdicao);
-    const comDono = new Set([...conhecidos, ...d.cuponsPonto.map((c) => c.codigo.toLowerCase()), ...d.contatos.filter((c) => c.cupom && !c.removido_em).map((c) => c.cupom!.toLowerCase())]);
+    const comDono = new Set([...conhecidos, ...d.codigosDePonto.keys(), ...d.cuponsPonto.map((c) => c.codigo.toLowerCase()), ...d.contatos.filter((c) => c.cupom && !c.removido_em).map((c) => c.cupom!.toLowerCase())]);
     const m = new Map<string, ConvidadoInforma[]>();
     const pontos = new Set([...d.responsaveis, ...d.cuponsPonto.map((c) => c.ponto_contato)]);
     for (const ponto of pontos) {
-      const meus = new Set(d.cuponsPonto.filter((c) => c.ponto_contato === ponto).map((c) => c.codigo.toLowerCase()));
+      const meus = new Set([...d.cuponsPonto.filter((c) => c.ponto_contato === ponto).map((c) => c.codigo.toLowerCase()),
+        ...[...d.codigosDePonto].filter(([, p]) => p === ponto).map(([k]) => k)]);
       const dele = leads.filter((u) => { const k = u.codigo.toLowerCase(); return meus.has(k) || (!comDono.has(k) && codigoParecido(u.codigo, ponto)); });
       m.set(ponto, convidadosInforma({ nome: ponto, telefone: d.telefonePonto.get(ponto) }, dele, d.presencas, turmas));
     }
     return m;
-  }, [d.edicoes, d.cuponsPonto, d.contatos, d.responsaveis, d.presencas, d.telefonePonto, conhecidos, leads]);
+  }, [d.edicoes, d.cuponsPonto, d.codigosDePonto, d.contatos, d.responsaveis, d.presencas, d.telefonePonto, conhecidos, leads]);
   const todas = useMemo(
-    () => linhasPontos(d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm, usos, conhecidos, { de: periodo.de, ate: periodo.ate }),
-    [d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm, usos, conhecidos, periodo.de, periodo.ate],
+    () => linhasPontos(d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm, usos, conhecidos, { de: periodo.de, ate: periodo.ate }, d.codigosDePonto),
+    [d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm, usos, conhecidos, periodo.de, periodo.ate, d.codigosDePonto],
   );
   const linhas = useMemo(() => {
     const q = busca.trim().toLowerCase();
@@ -119,7 +120,7 @@ export default function PontosContato(ctx: Ctx) {
             <tbody>
               {linhas.map((l) => {
                 const abre = aberto === l.ponto;
-                const inf = contagemInforma(informa.get(l.ponto) || []);
+                const inf = contagemInforma(informa.get(l.ponto) || [], hoje());
                 const cupom = cupomAtual(l);
                 const alertas = l.convidados.filter((c) => c.alerta).length;
                 return (
@@ -139,7 +140,7 @@ export default function PontosContato(ctx: Ctx) {
                       <td onClick={(e) => e.stopPropagation()}>
                         <div className="acoes" style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
                           <button type="button" disabled={inf.total === 0} onClick={() => setInformar(l.ponto)}
-                            title={inf.total ? `Retorno a ${l.ponto}: ${inf.vieram} de ${inf.total} ${inf.total === 1 ? "convidado veio" : "convidados vieram"} ao workshop` : "Ninguém usou o cupom ainda"}>
+                            title={inf.total ? `Retorno a ${l.ponto}${inf.turma ? ` sobre a turma de ${diaMes(inf.turma)}` : ""}: ${inf.vieram} de ${inf.total} ${inf.total === 1 ? "convidado veio" : "convidados vieram"}` : "Ninguém usou o cupom ainda"}>
                             Agradecer / Informar ({inf.vieram}/{inf.total})
                           </button>
                           {!cupom ? <button type="button" onClick={() => setCriarPara(l.ponto)}>Criar cupom</button>

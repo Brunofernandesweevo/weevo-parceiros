@@ -4,29 +4,34 @@ import { useMemo, useState } from "react";
 import { copyText } from "@/lib/navegador";
 import { cleanEmpresa, phoneDigits } from "@/lib/regras";
 import {
-  VEIO, convidadosInforma, diaMes, mensagemInforma, podeEnviar, proximasAbertas, quandoTurma, turmaDaEdicao,
+  VEIO, diaMes, filtrarPorTurmas, mensagemInforma, podeEnviar, proximasAbertas, quandoTurma, turmaDaEdicao, turmaPadrao, turmasDoFiltro,
   type ConvidadoInforma, type StatusConvidado,
 } from "@/lib/turmas";
 import { erroAmigavel, type Ctx } from "./Crm";
 
 const CHIP: Record<StatusConvidado, string> = { "Veio": "n5", "Veio em outro dia": "veio", "A confirmar": "n3", "Não veio": "n1" };
 
-export const contagemInforma = (c: ConvidadoInforma[]) => ({ vieram: c.filter((x) => VEIO.includes(x.status)).length, total: c.length });
-
 // Janela "Agradecer / Informar": retorno ao ponto de contato sobre os convidados dele (quem veio, quem não veio) e as
-// próximas turmas abertas. A mensagem sai pronta e editável; nada é enviado sozinho.
+// próximas turmas abertas. Só entram os convidados das turmas escolhidas no filtro (a mais recente com presença vem
+// marcada). A mensagem sai pronta e editável; nada é enviado sozinho.
 export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, ponto, convidados, fechar }: Ctx & {
   ponto: string; convidados: ConvidadoInforma[]; fechar: () => void;
 }) {
   const proximas = useMemo(() => proximasAbertas(d.edicoes.map(turmaDaEdicao)), [d.edicoes]);
   // "A confirmar" começa fora da mensagem; os demais, dentro.
+  const turmasFiltro = useMemo(() => turmasDoFiltro(convidados), [convidados]);
+  const [filtro, setFiltro] = useState(() => {
+    const p = turmaPadrao(convidados, new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
+    return new Set(p ? [p] : []);
+  });
+  const visiveis = filtrarPorTurmas(convidados, filtro);
   const [incluir, setIncluir] = useState(() => new Set(convidados.filter((c) => c.status !== "A confirmar").map((c) => c.id)));
   const [turmasSel, setTurmasSel] = useState(() => new Set(proximas.slice(0, 2).map((t) => t.data)));
   const [editado, setEditado] = useState<string | null>(null);
   const [telefone, setTelefone] = useState(d.telefonePonto.get(ponto) || "");
   const [salvandoTel, setSalvandoTel] = useState(false);
 
-  const escolhidos = convidados.filter((c) => incluir.has(c.id));
+  const escolhidos = visiveis.filter((c) => incluir.has(c.id));
   const gerada = mensagemInforma({
     ponto,
     vieram: escolhidos.filter((c) => !c.proprioPonto && VEIO.includes(c.status)).map((c) => c.nome),
@@ -42,6 +47,7 @@ export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, 
   const alternar = <T,>(s: Set<T>, v: T, sim: boolean) => { const n = new Set(s); if (sim) n.add(v); else n.delete(v); return n; };
   const mudarIncluir = (id: string, sim: boolean) => { setIncluir((s) => alternar(s, id, sim)); setEditado(null); };
   const mudarTurma = (data: string, sim: boolean) => { setTurmasSel((s) => alternar(s, data, sim)); setEditado(null); };
+  const mudarFiltro = (data: string, sim: boolean) => { setFiltro((s) => alternar(s, data, sim)); setEditado(null); };
 
   async function salvarTelefone() {
     setSalvandoTel(true);
@@ -58,11 +64,25 @@ export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, 
         <h2 id="infTitle">Agradecer / Informar {ponto}</h2>
         <p className="sub">Escolha quem entra na mensagem e quais turmas oferecer. Nada é enviado sozinho: copie ou abra o WhatsApp.</p>
 
+        {turmasFiltro.length > 0 && (
+          <>
+            <h3>Turmas</h3>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 8 }}>
+              {turmasFiltro.map((t) => (
+                <label key={t.data} className="mini" style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <input type="checkbox" style={{ width: "auto" }} checked={filtro.has(t.data)} onChange={(e) => mudarFiltro(t.data, e.target.checked)} />
+                  {diaMes(t.data)} <span className="sub">({t.vieram}/{t.total})</span>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+        {visiveis.length === 0 ? <p className="sub">Marque pelo menos uma turma para ver os convidados.</p> : (
         <div className="tbl-wrap">
           <table className="admin-table">
             <thead><tr><th>Incluir</th><th>Convidado</th><th>Turma marcada</th><th>Status</th></tr></thead>
             <tbody>
-              {convidados.map((c) => (
+              {visiveis.map((c) => (
                 <tr key={c.id} className={c.status === "A confirmar" ? "agr-pendente" : ""}>
                   <td><input type="checkbox" style={{ width: "auto" }} checked={incluir.has(c.id)} aria-label={`Incluir ${c.nome} na mensagem`} onChange={(e) => mudarIncluir(c.id, e.target.checked)} /></td>
                   <td><b>{c.nome}</b>{c.proprioPonto && <span className="chip"> o próprio ponto de contato</span>}{cleanEmpresa(c.empresa) ? <div className="sub">{cleanEmpresa(c.empresa)}</div> : null}</td>
@@ -73,7 +93,8 @@ export default function ModalInforma({ d, sb, admin, recarregar, toast, irPara, 
             </tbody>
           </table>
         </div>
-        {convidados.some((c) => c.status === "A confirmar") && (
+        )}
+        {visiveis.some((c) => c.status === "A confirmar") && (
           <p className="sub">&quot;A confirmar&quot;: a turma ainda não encerrou ou é anterior ao registro de entrada na sala, sem presença marcada. Se marcar, entra como quem não conseguiu ir.</p>
         )}
 

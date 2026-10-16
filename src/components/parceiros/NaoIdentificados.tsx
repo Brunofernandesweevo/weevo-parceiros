@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { codigosNaoIdentificados, criarClassificador, origemDoCodigo, rotuloClasse, soUsoProprio, type CodigoExterno, type LinhaExterno } from "@/lib/usos-cupom";
 import { dataBR } from "@/lib/parceiros";
 import { cleanEmpresa } from "@/lib/regras";
+import { conflitosDeCarteira } from "@/lib/turmas";
 import { erroAmigavel, type Ctx } from "./Crm";
 import { NovoParceiro } from "./Anfitrioes";
 
@@ -11,7 +12,8 @@ type Uso = { codigo: string; nome: string; empresa: string; whatsapp: string; si
 
 // Seção "Anfitriões não identificados" da aba Parceiros: cupons usados no weevoedu.com que não são de nenhum
 // anfitrião, ponto de contato, convite ao parceiro ou cortesia do sistema. Para cada código: cadastrar o anfitrião,
-// ligar a um anfitrião que já existe (quem usou vira convidado dele) ou marcar que não é anfitrião.
+// ligar a um anfitrião que já existe (quem usou vira convidado dele), ligar a um ponto de contato (quem usou conta como
+// convidado dele) ou marcar que não é anfitrião.
 export default function NaoIdentificados(ctx: Ctx) {
   const { d, sb, toast, nomeDe, recarregar } = ctx;
   const [usos, setUsos] = useState<Uso[]>([]);
@@ -23,6 +25,9 @@ export default function NaoIdentificados(ctx: Ctx) {
   const [verProprio, setVerProprio] = useState(false);
   const [ignorar, setIgnorar] = useState<{ codigo: string; motivo: string } | null>(null);
   const [ligarEm, setLigarEm] = useState<Record<string, string>>({});
+  const [pontoEm, setPontoEm] = useState<Record<string, string>>({});
+  // Depois de ligar a um ponto de contato: quem já estava na carteira de outro ponto, para decidir um a um.
+  const [conflitos, setConflitos] = useState<{ codigo: string; ponto: string; lista: { contato_id: string; nome: string; atual: string }[] } | null>(null);
   const [verResolvidos, setVerResolvidos] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
@@ -66,6 +71,27 @@ export default function NaoIdentificados(ctx: Ctx) {
     await carregar();
   }
 
+  async function ligarPonto(codigo: string, ponto: string) {
+    setSalvando(true);
+    const { error } = await sb.rpc("ligar_codigo_ponto", { p_codigo: codigo, p_ponto: ponto, p_motivo: "" });
+    setSalvando(false);
+    if (error) return toast(/ligar_codigo_ponto/.test(error.message) ? "Falta aplicar a migração 0022 no Supabase." : erroAmigavel(error));
+    const lista = conflitosDeCarteira(usos, codigo, ponto, d.contatos);
+    toast(`${codigo} ligado a ${ponto}. Quem usou o código conta como convidado dele.`);
+    if (lista.length) setConflitos({ codigo, ponto, lista });
+    await recarregar();
+    await carregar();
+  }
+
+  async function trocarCarteira(contatoId: string, ponto: string) {
+    const { error } = await sb.rpc("mudar_ponto", { p_id: contatoId, p_ponto: ponto });
+    if (error) return toast(erroAmigavel(error));
+    setConflitos((c) => (c ? { ...c, lista: c.lista.filter((x) => x.contato_id !== contatoId) } : c));
+    toast(`Passou para a carteira de ${ponto}.`);
+    await recarregar();
+  }
+  const manter = (contatoId: string) => setConflitos((c) => (c ? { ...c, lista: c.lista.filter((x) => x.contato_id !== contatoId) } : c));
+
   async function reabrir(codigo: string) {
     const { error } = await sb.rpc("reabrir_codigo_externo", { p_codigo: codigo });
     if (error) return toast(erroAmigavel(error));
@@ -103,7 +129,9 @@ export default function NaoIdentificados(ctx: Ctx) {
                 <td>
                   {resolvida ? (
                     <>
-                      {l.resolvido!.situacao === "anfitriao" ? <>Ligado a <b>{nomeDe(l.resolvido!.anfitriao_id!)}</b></> : <>Não é anfitrião{l.resolvido!.motivo ? `: ${l.resolvido!.motivo}` : ""}</>}
+                      {l.resolvido!.situacao === "anfitriao" ? <>Ligado a <b>{nomeDe(l.resolvido!.anfitriao_id!)}</b></>
+                        : l.resolvido!.situacao === "ponto" ? <>Ligado ao ponto de contato <b>{l.resolvido!.ponto_contato}</b></>
+                        : <>Não é anfitrião{l.resolvido!.motivo ? `: ${l.resolvido!.motivo}` : ""}</>}
                       {" "}<button type="button" className="linkbtn" onClick={() => reabrir(l.codigo)}>Reabrir</button>
                     </>
                   ) : ignorar?.codigo === l.codigo ? (
@@ -134,6 +162,22 @@ export default function NaoIdentificados(ctx: Ctx) {
                               {anfitrioes.map((a) => <option key={a.contato_id} value={a.contato_id}>{nomeDe(a.contato_id)}</option>)}
                             </select>
                             {escolhido && <button type="button" className={l.dono?.tipo === "anfitriao" ? "primary" : ""} disabled={salvando} onClick={() => resolver(l.codigo, escolhido)}>Ligar a {nomeDe(escolhido).split(" ")[0]}</button>}
+                          </>
+                        );
+                      })()}
+                      {!soUsoProprio(l) && (() => {
+                        // "Repassado por Fulano (ponto de contato)": o ponto vem escolhido; só liga quando o Bruno confirma.
+                        const sugerido = l.dono?.tipo === "ponto" ? l.dono.nome : "";
+                        const escolhido = pontoEm[l.codigo] ?? sugerido;
+                        return (
+                          <>
+                            <select aria-label={`Ligar ${l.codigo} a um ponto de contato`} value={escolhido} onChange={(e) => setPontoEm({ ...pontoEm, [l.codigo]: e.target.value })}>
+                              <option value="">Ligar a ponto de contato…</option>
+                              {d.responsaveis.map((r) => <option key={r} value={r}>{r}</option>)}
+                            </select>
+                            {escolhido && <button type="button" className={sugerido && escolhido === sugerido ? "primary" : ""} disabled={salvando || semTabela} onClick={() => ligarPonto(l.codigo, escolhido)}>
+                              {sugerido && escolhido === sugerido ? `Confirmar: é de ${escolhido.split(" ")[0]}` : `Ligar a ${escolhido.split(" ")[0]}`}
+                            </button>}
                           </>
                         );
                       })()}
@@ -172,7 +216,7 @@ export default function NaoIdentificados(ctx: Ctx) {
     <>
       <p className="sub">
         Cupons usados no weevoedu.com que não são de nenhum anfitrião, ponto de contato, convite ao parceiro ou cortesia do sistema.
-        Normalmente é alguém que convidou pessoas sem estar cadastrado. Cadastre o anfitrião (ou ligue a um que já existe):
+        Normalmente é alguém que convidou pessoas sem estar cadastrado. Cadastre o anfitrião (ou ligue a um que já existe), ou ligue a um ponto de contato quando o código for convite dele (ex.: CONVIDADO_IGOR):
         quem usou o código vira convidado dele, e os próximos usos também. Se não for anfitrião (código genérico da Weevo,
         convite pessoal), marque como &quot;Não é anfitrião&quot; para sair da lista. Cupom antigo com o nome da pessoa usado por
         ela mesma é &quot;Uso próprio&quot; e fica escondido; usado por outra pessoa, o dono já vem sugerido para você confirmar.
@@ -194,6 +238,31 @@ export default function NaoIdentificados(ctx: Ctx) {
           </button>
           {verResolvidos && tabela(resolvidos, true)}
         </>
+      )}
+      {conflitos && conflitos.lista.length > 0 && (
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="confTitle" onClick={(e) => e.target === e.currentTarget && setConflitos(null)}>
+          <div className="modal-in">
+            <h2 id="confTitle">Convidados na carteira de outro ponto de contato</h2>
+            <p className="sub">
+              Estas pessoas usaram {conflitos.codigo} e já estão na carteira de outro ponto de contato. Elas contam como convidados de
+              {" "}{conflitos.ponto} de qualquer jeito; aqui você decide só de quem fica a carteira.
+            </p>
+            <table className="admin-table">
+              <tbody>
+                {conflitos.lista.map((c) => (
+                  <tr key={c.contato_id}>
+                    <td><b>{c.nome}</b><div className="sub">hoje com {c.atual}</div></td>
+                    <td style={{ textAlign: "right" }}>
+                      <button type="button" onClick={() => trocarCarteira(c.contato_id, conflitos.ponto)}>Passar para {conflitos.ponto.split(" ")[0]}</button>{" "}
+                      <button type="button" className="linkbtn" onClick={() => manter(c.contato_id)}>Manter com {c.atual.split(" ")[0]}</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="novo-actions"><button type="button" onClick={() => setConflitos(null)}>Decidir depois</button></div>
+          </div>
+        </div>
       )}
       {cadastrarPara && (
         <NovoParceiro {...ctx} inicial={cadastrarPara.contato} fechar={() => setCadastrarPara(null)}

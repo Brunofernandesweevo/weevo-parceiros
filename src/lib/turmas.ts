@@ -176,6 +176,62 @@ export function convidadosInforma(
   })).sort((a, b) => ordem[a.status] - ordem[b.status] || a.nome.localeCompare(b.nome, "pt"));
 }
 
+// ---------- filtro por turma ----------
+
+// Turma de cada convidado para o filtro: o dia em que esteve na sala ou, sem presença, a turma que marcou.
+export const turmaDoFiltro = (c: Pick<ConvidadoInforma, "status" | "dataPresenca" | "turma">) => (VEIO.includes(c.status) ? c.dataPresenca : c.turma);
+
+// Turmas que aparecem no filtro do "Agradecer / Informar", da mais recente para a mais antiga, com quantos vieram.
+export function turmasDoFiltro(convidados: ConvidadoInforma[]) {
+  const m = new Map<string, { data: string; vieram: number; total: number }>();
+  for (const c of convidados) {
+    const d = turmaDoFiltro(c);
+    if (!d) continue;
+    const t = m.get(d) || { data: d, vieram: 0, total: 0 };
+    t.total++;
+    if (VEIO.includes(c.status)) t.vieram++;
+    m.set(d, t);
+  }
+  return [...m.values()].sort((a, b) => b.data.localeCompare(a.data));
+}
+
+// Turma marcada ao abrir: a mais recente com convidado presente; sem nenhum presente, a mais recente que já aconteceu.
+export function turmaPadrao(convidados: ConvidadoInforma[], hoje: string) {
+  const ts = turmasDoFiltro(convidados);
+  return (ts.find((t) => t.vieram > 0) || ts.find((t) => t.data <= hoje) || ts[ts.length - 1])?.data ?? null;
+}
+
+// Só os convidados das turmas escolhidas.
+export const filtrarPorTurmas = (convidados: ConvidadoInforma[], turmas: Set<string>) =>
+  convidados.filter((c) => { const d = turmaDoFiltro(c); return !!d && turmas.has(d); });
+
+// Contagem do botão "Agradecer / Informar (vieram/total)", com a turma que vem marcada ao abrir.
+export function contagemInforma(convidados: ConvidadoInforma[], hoje: string) {
+  const padrao = turmaPadrao(convidados, hoje);
+  const lista = padrao ? filtrarPorTurmas(convidados, new Set([padrao])) : convidados;
+  return { vieram: lista.filter((c) => VEIO.includes(c.status)).length, total: lista.length, turma: padrao };
+}
+
+// ---------- código de fora ligado a um ponto de contato ----------
+
+const SEM_CARTEIRA = ["", "Outros", "Verificar", "Sem ponto de contato"];
+
+// Quem usou o código e já está na carteira de outro ponto de contato: a carteira não muda sozinha, cada caso é decidido.
+export function conflitosDeCarteira(
+  usos: { codigo: string; nome: string; whatsapp: string }[], codigo: string, ponto: string,
+  contatos: { id: string; nome: string; telefone: string; ponto_contato: string; removido_em?: string | null }[],
+) {
+  const vivos = contatos.filter((c) => !c.removido_em);
+  const out = new Map<string, { contato_id: string; nome: string; atual: string }>();
+  for (const u of usos) {
+    if (u.codigo.toLowerCase() !== codigo.toLowerCase()) continue;
+    const t = oito(u.whatsapp);
+    const c = (t && vivos.find((x) => oito(x.telefone) === t)) || (!t ? vivos.find((x) => mesmoNome(x.nome, u.nome)) : undefined);
+    if (c && !SEM_CARTEIRA.includes(c.ponto_contato) && c.ponto_contato !== ponto) out.set(c.id, { contato_id: c.id, nome: c.nome, atual: c.ponto_contato });
+  }
+  return [...out.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+}
+
 // ---------- mensagem ----------
 
 // Primeiro e último nome, sem símbolos: "daniel lucas olinto mendes" -> "Daniel Mendes".

@@ -51,6 +51,8 @@ export type Dados = {
   // Cupons usados no weevoedu.com por WhatsApp (8 últimos dígitos) e códigos de fora ligados a anfitriões (migração 0016).
   usosPorTel: Map<string, { codigo: string; whatsapp: string; usado_em: string | null }[]>;
   externos: Map<string, string>;
+  // Códigos de fora ligados a um ponto de contato (migração 0022), pelo código em minúsculas.
+  codigosDePonto: Map<string, string>;
   config: Config | null;
   responsaveis: string[];
   // Migração 0021: WhatsApp de cada ponto de contato e quem esteve em cada turma (entrada na sala ou marcada à mão).
@@ -129,7 +131,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         todos<{ chave: ChaveMensagem; texto: string }>(sb, "mensagens_parceria", "chave, texto", "chave").catch(() => []),
         todos<{ contato_id: string; tipo: TipoEnvio; em: string }>(sb, "eventos", "contato_id, tipo, em", "id",
           (q) => q.in("tipo", ["parceria_audio", "parceria_lembrete1", "parceria_lembrete2"])).catch(() => []),
-        todos<{ codigo: string; anfitriao_id: string | null }>(sb, "codigos_externos", "codigo, anfitriao_id", "codigo").catch(() => []),
+        todos<{ codigo: string; anfitriao_id: string | null; ponto_contato?: string | null }>(sb, "codigos_externos", "*", "codigo").catch(() => []),
         todos<CupomAnfitriao>(sb, "cupons_anfitriao", "*", "codigo").catch(() => []),
         todos<Presenca & { id: number }>(sb, "presencas", "id, data, nome, whatsapp, email, fonte", "id").catch(() => []),
         todos<{ nome: string; telefone: string }>(sb, "responsaveis", "nome, telefone", "nome").catch(() => []),
@@ -143,6 +145,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         if (k.length === 8) usosPorTel.set(k, [...(usosPorTel.get(k) || []), u]);
       }
       const externos = new Map(ext.filter((e) => e.anfitriao_id).map((e) => [e.codigo.toLowerCase(), e.anfitriao_id!]));
+      const codigosDePonto = new Map(ext.filter((e) => e.ponto_contato).map((e) => [e.codigo.toLowerCase(), e.ponto_contato!]));
       const mensagens = { ...MENSAGENS_PADRAO };
       for (const t of textos) mensagens[t.chave] = t.texto;
       const envios = new Map<string, Envios>();
@@ -156,7 +159,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
       for (const e of veio) if (!veioEm.has(e.contato_id) || e.em < veioEm.get(e.contato_id)!) veioEm.set(e.contato_id, e.em);
       setD({
         anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
-        cuponsPonto, cuponsAnfitriao, usosPorCodigo, turmaDoCupom, veioEm, mensagens, envios, usosPorTel, externos,
+        cuponsPonto, cuponsAnfitriao, usosPorCodigo, turmaDoCupom, veioEm, mensagens, envios, usosPorTel, externos, codigosDePonto,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
         telefonePonto: new Map(telefones.filter((r) => r.telefone).map((r) => [r.nome, r.telefone])), presencas,
       });
