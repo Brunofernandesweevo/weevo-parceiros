@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ORIGEM_WORKSHOP, PONTO_WORKSHOP, dataDaTurmaWorkshop, quandoDoDash, icpPontosContato, limparMensagem, limparSugestao, type IcpContato, planejarImportacao, type ContatoBase, type PessoaWorkshop } from "./workshop";
 import { registrarLeads } from "./usos-cupom-servidor";
+import { chaveUso, ehCodigo } from "./usos-cupom";
+import { linhasDePresenca, type PresencaRecebida } from "./turmas";
 
 // Gravações da rotina pós-workshop, feitas pelo servidor com a chave secreta (grava o histórico junto).
 
@@ -17,7 +19,25 @@ async function todosContatos(admin: SupabaseClient) {
   }
 }
 
-export async function importarParticipantes(admin: SupabaseClient, pessoas: PessoaWorkshop[]) {
+// Quem entrou na sala em cada dia ("Acessos ao workshop"): vira presença de fonte "acesso". Repetir não duplica.
+export async function registrarAcessos(admin: SupabaseClient, acessos: PresencaRecebida[]) {
+  const linhas = linhasDePresenca(acessos, "acesso", hojeSP(), ORIGEM_WORKSHOP);
+  if (!linhas.length) return { ok: true as const, presencas: 0 };
+  const { error } = await admin.from("presencas").upsert(linhas, { onConflict: "chave", ignoreDuplicates: true });
+  return error ? { ok: false as const, erro: error.message } : { ok: true as const, presencas: linhas.length };
+}
+
+// WhatsApp informado no questionário, guardado no uso do cupom só para reconhecer a pessoa (nunca como presença).
+async function guardarWhatsappQuestionario(admin: SupabaseClient, pessoas: PessoaWorkshop[]) {
+  for (const p of pessoas) {
+    const q = (p?.whatsapp_questionario || "").trim();
+    if (!q || typeof p.cupom !== "string" || !ehCodigo(p.cupom.trim())) continue;
+    await admin.from("usos_cupom").update({ whatsapp_questionario: q }).eq("chave", chaveUso(p.cupom, p.email || "", p.whatsapp || ""));
+  }
+}
+
+export async function importarParticipantes(admin: SupabaseClient, pessoas: PessoaWorkshop[], acessos: PresencaRecebida[] = []) {
+  const presencas = await registrarAcessos(admin, acessos);
   const { acoes, revisar } = planejarImportacao(pessoas, await todosContatos(admin), hojeSP());
   const criados: { id: string; nome: string; faltando: string[] }[] = [];
   const mudaramEtapa: { nome: string; de: string; para: string }[] = [];
@@ -56,7 +76,9 @@ export async function importarParticipantes(admin: SupabaseClient, pessoas: Pess
   }));
   const cupons = leads.length ? await registrarLeads(admin, leads, "importacao", ORIGEM_WORKSHOP) : { ok: true as const, usos: 0, convidados: 0, contatos: 0 };
   if (!cupons.ok) erros.push(`cupons: ${"erro" in cupons ? cupons.erro : ""}`);
-  return { ok: erros.length === 0, criados, atualizados, mudaramEtapa, revisar, cupons, erros };
+  else await guardarWhatsappQuestionario(admin, pessoas);
+  if (!presencas.ok) erros.push(`presenças: ${presencas.erro}`);
+  return { ok: erros.length === 0, criados, atualizados, mudaramEtapa, revisar, cupons, presencas: presencas.ok ? presencas.presencas : 0, erros };
 }
 
 // Quem esteve no workshop e ainda não tem ICP sugerido, do workshop mais recente para o mais antigo.

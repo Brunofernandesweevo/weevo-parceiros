@@ -36,7 +36,11 @@ export type Anfitriao = {
   criado_em?: string;
 };
 
-export type Edicao = { id: number; data: string; horario: string; local: string; capacidade: number; observacoes: string };
+// Turma do workshop (migração 0021: início, modalidade e status; vagas opcional; horario é o texto do início, ex.: "17h").
+export type Edicao = {
+  id: number; data: string; horario: string; local: string; capacidade: number | null; observacoes: string;
+  inicio?: string | null; modalidade?: "presencial" | "online"; status?: "aberta" | "lotada" | "encerrada" | "cancelada";
+};
 
 export type Codigo = {
   codigo: string;
@@ -490,7 +494,7 @@ export function toqueConvidado(tipo: "d5" | "d3" | "d2" | "d0" | "ausente", c: C
     case "d5":
       return `${n}, estamos montando o seu mapa com base no que você respondeu. Traga seu notebook no dia ${dataBR(ed.data)}.\n\nE me conta: qual tarefa você mais quer tirar da sua mão?`;
     case "d3":
-      return `${n}, ${confirmados} dos ${ed.capacidade} lugares de ${dataBR(ed.data)} já estão confirmados.${empresaAnfitriao ? ` A mesa da ${empresaAnfitriao} está montada com o seu nome.` : ""}\n\nLembrete: remarcação só até ${dataBR(somarDias(ed.data, -2))}.`;
+      return `${n}, ${confirmados}${ed.capacidade ? ` dos ${ed.capacidade}` : ""} lugares de ${dataBR(ed.data)} já estão confirmados.${empresaAnfitriao ? ` A mesa da ${empresaAnfitriao} está montada com o seu nome.` : ""}\n\nLembrete: remarcação só até ${dataBR(somarDias(ed.data, -2))}.`;
     case "d2":
       return `${n}, tudo pronto para ${dataBR(ed.data)}:\n\n*Endereço:* ${ed.local || "[endereço]"}\n*Horário:* começamos às ${ed.horario} em ponto. A recepção abre 1 hora antes.\n\nA partir de agora a data está fechada. Te esperamos!`;
     case "d0":

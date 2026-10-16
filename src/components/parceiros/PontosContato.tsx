@@ -1,12 +1,14 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { dataBR, linhasPontos, rotuloNaLP, type CupomPonto, type LinhaPonto, type UsoPonto } from "@/lib/parceiros";
-import { cleanEmpresa, msgAgradecimentoVarios } from "@/lib/regras";
+import { Fragment, useMemo, useState } from "react";
+import { codigoParecido, dataBR, linhasPontos, rotuloNaLP, type CupomPonto, type LinhaPonto, type UsoPonto } from "@/lib/parceiros";
+import { cleanEmpresa } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
+import { convidadosInforma, turmaDaEdicao, type ConvidadoInforma } from "@/lib/turmas";
 import { erroAmigavel, type Ctx } from "./Crm";
 import { LP_OK, enviarParaLP } from "./Anfitrioes";
-import ModalAgradecer from "../ModalAgradecer";
+import ModalInforma, { contagemInforma } from "./ModalInforma";
+import { useLeads } from "./usarLeads";
 
 const dataCurta = (d: string | null) => (d ? `${dataBR(d)}/${d.slice(2, 4)}` : "");
 const PAGINA_CUPOM = "https://weevoedu.com/cupom";
@@ -35,33 +37,31 @@ export default function PontosContato(ctx: Ctx) {
   const { d, sb, toast } = ctx;
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState<string | null>(null);
-  // Convidados marcados para o agradecimento, por ponto de contato. Sem escolha: todos que foram ao workshop.
-  const [marcados, setMarcados] = useState<Record<string, Set<string>>>({});
-  const [agradecer, setAgradecer] = useState<LinhaPonto | null>(null);
+  const [informar, setInformar] = useState<string | null>(null);
   const [criarPara, setCriarPara] = useState<string | null>(null);
   // Cupom aberto na janela "Criar no weevoedu.com" (criação à mão, enquanto a automática não está ligada).
   const [noSite, setNoSite] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState({ qual: "", de: "", ate: "" });
-  const [usos, setUsos] = useState<UsoPonto[]>([]);
-
   // Quem usou cada cupom no weevoedu.com. Recarrega junto com o resto do CRM (botão Atualizar).
-  useEffect(() => {
-    let vivo = true;
-    (async () => {
-      const out: UsoPonto[] = [];
-      for (let de = 0; ; de += 1000) {
-        const { data, error } = await sb.from("usos_cupom").select("chave, codigo, nome, empresa, whatsapp, situacao, turma, usado_em").order("id").range(de, de + 999);
-        if (error) break;
-        out.push(...((data as UsoPonto[]) || []));
-        if (!data || data.length < 1000) break;
-      }
-      if (vivo) setUsos(out);
-    })();
-    return () => { vivo = false; };
-  }, [sb, d]);
+  const leads = useLeads(sb, d);
+  const usos = leads as unknown as UsoPonto[];
 
   // Códigos que já têm dono (anfitriões e cortesias): não entram como "parecidos" com o nome de alguém.
   const conhecidos = useMemo(() => new Set([...d.codigos.map((c) => c.codigo.toLowerCase()), ...d.avulsos.map((c) => c.codigo.toLowerCase())]), [d.codigos, d.avulsos]);
+  // Agradecer / Informar: convidados de cada ponto de contato (inscrições com o cupom dele, ou com código parecido com o
+  // nome dele), com a presença em qualquer turma.
+  const informa = useMemo(() => {
+    const turmas = d.edicoes.map(turmaDaEdicao);
+    const comDono = new Set([...conhecidos, ...d.cuponsPonto.map((c) => c.codigo.toLowerCase()), ...d.contatos.filter((c) => c.cupom && !c.removido_em).map((c) => c.cupom!.toLowerCase())]);
+    const m = new Map<string, ConvidadoInforma[]>();
+    const pontos = new Set([...d.responsaveis, ...d.cuponsPonto.map((c) => c.ponto_contato)]);
+    for (const ponto of pontos) {
+      const meus = new Set(d.cuponsPonto.filter((c) => c.ponto_contato === ponto).map((c) => c.codigo.toLowerCase()));
+      const dele = leads.filter((u) => { const k = u.codigo.toLowerCase(); return meus.has(k) || (!comDono.has(k) && codigoParecido(u.codigo, ponto)); });
+      m.set(ponto, convidadosInforma({ nome: ponto, telefone: d.telefonePonto.get(ponto) }, dele, d.presencas, turmas));
+    }
+    return m;
+  }, [d.edicoes, d.cuponsPonto, d.contatos, d.responsaveis, d.presencas, d.telefonePonto, conhecidos, leads]);
   const todas = useMemo(
     () => linhasPontos(d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm, usos, conhecidos, { de: periodo.de, ate: periodo.ate }),
     [d.contatos, d.cuponsPonto, d.responsaveis, d.turmaDoCupom, d.veioEm, usos, conhecidos, periodo.de, periodo.ate],
@@ -73,16 +73,6 @@ export default function PontosContato(ctx: Ctx) {
   }, [todas, busca]);
   const filtrando = !!(periodo.de || periodo.ate);
   const total = linhas.reduce((s, l) => s + l.convidados.length, 0);
-
-  const escolhidos = (l: LinhaPonto) => {
-    const m = marcados[l.ponto];
-    return l.convidados.filter((c) => c.veio && (!m || m.has(c.id)));
-  };
-  function marcar(l: LinhaPonto, id: string, sim: boolean) {
-    const atual = new Set(escolhidos(l).map((c) => c.id));
-    if (sim) atual.add(id); else atual.delete(id);
-    setMarcados((m) => ({ ...m, [l.ponto]: atual }));
-  }
 
   function exportar() {
     const sufixo = filtrando ? `-${periodo.de || "inicio"}-a-${periodo.ate || hoje()}` : "";
@@ -115,7 +105,7 @@ export default function PontosContato(ctx: Ctx) {
       <p className="sub">
         {filtrando
           ? `De ${periodo.de ? dataCurta(periodo.de) : "o início"} até ${dataCurta(periodo.ate || hoje())}: ${total} ${total === 1 ? "convidado" : "convidados"} de ${linhas.length} ${linhas.length === 1 ? "ponto de contato" : "pontos de contato"}. Conta pela data do workshop ou, sem ela, pelo dia em que usou o cupom.`
-          : "Quem convidou alguém que foi ao workshop mais recentemente aparece primeiro. Clique na linha para ver os convidados e escolher quem entra no agradecimento."}
+          : "Quem convidou alguém que foi ao workshop mais recentemente aparece primeiro. Clique na linha para ver os convidados. O botão Agradecer / Informar mostra quem veio (em qualquer turma) e monta a mensagem."}
       </p>
 
       {linhas.length === 0 ? (
@@ -129,7 +119,7 @@ export default function PontosContato(ctx: Ctx) {
             <tbody>
               {linhas.map((l) => {
                 const abre = aberto === l.ponto;
-                const nAgr = escolhidos(l).length;
+                const inf = contagemInforma(informa.get(l.ponto) || []);
                 const cupom = cupomAtual(l);
                 const alertas = l.convidados.filter((c) => c.alerta).length;
                 return (
@@ -148,9 +138,9 @@ export default function PontosContato(ctx: Ctx) {
                       </td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <div className="acoes" style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
-                          <button type="button" disabled={nAgr === 0} onClick={() => setAgradecer(l)}
-                            title={nAgr ? `Agradecer ${l.ponto} por ${nAgr} ${nAgr === 1 ? "convidado" : "convidados"} que foram ao workshop` : "Nenhum convidado foi ao workshop ainda"}>
-                            Agradecer{nAgr ? ` (${nAgr})` : ""}
+                          <button type="button" disabled={inf.total === 0} onClick={() => setInformar(l.ponto)}
+                            title={inf.total ? `Retorno a ${l.ponto}: ${inf.vieram} de ${inf.total} ${inf.total === 1 ? "convidado veio" : "convidados vieram"} ao workshop` : "Ninguém usou o cupom ainda"}>
+                            Agradecer / Informar ({inf.vieram}/{inf.total})
                           </button>
                           {!cupom ? <button type="button" onClick={() => setCriarPara(l.ponto)}>Criar cupom</button>
                             : !cupom.stripe_criado_em ? <button type="button" onClick={() => setNoSite(cupom.codigo)}>Criar no weevoedu.com</button>
@@ -165,17 +155,11 @@ export default function PontosContato(ctx: Ctx) {
                             {l.convidados.length === 0 ? <p className="sub">Ninguém convidado{filtrando ? " nesse período" : " ainda"}.</p> : (
                               <table className="admin-table">
                                 <thead>
-                                  <tr><th>Agradecer</th><th>Convidado</th><th>Cupom</th><th>Etapa</th><th>Data</th></tr>
+                                  <tr><th>Convidado</th><th>Cupom</th><th>Etapa</th><th>Data</th></tr>
                                 </thead>
                                 <tbody>
                                   {l.convidados.map((c) => (
                                     <tr key={c.id}>
-                                      <td>
-                                        {c.veio && (
-                                          <input type="checkbox" style={{ width: "auto" }} aria-label={`Incluir ${c.nome} no agradecimento`}
-                                            checked={escolhidos(l).some((x) => x.id === c.id)} onChange={(e) => marcar(l, c.id, e.target.checked)} />
-                                        )}
-                                      </td>
                                       <td><b>{c.nome}</b>{cleanEmpresa(c.empresa) ? <div className="sub">{cleanEmpresa(c.empresa)}</div> : null}</td>
                                       <td>
                                         <span className="mono">{c.cupom}</span>
@@ -208,14 +192,8 @@ export default function PontosContato(ctx: Ctx) {
         </div>
       )}
 
-      {agradecer && (
-        <ModalAgradecer
-          para={agradecer.ponto}
-          telefone=""
-          texto={msgAgradecimentoVarios(agradecer.ponto, escolhidos(agradecer), agradecer.foram)}
-          toast={toast}
-          fechar={() => setAgradecer(null)}
-        />
+      {informar && (
+        <ModalInforma {...ctx} ponto={informar} convidados={informa.get(informar) || []} fechar={() => setInformar(null)} />
       )}
       {criarPara && (
         <CriarCupom {...ctx} ponto={criarPara} fechar={() => setCriarPara(null)}

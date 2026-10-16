@@ -188,9 +188,12 @@ export type PessoaWorkshop = {
   email?: string;
   empresa?: string;
   cargo?: string;
-  turma: string; // "07/10" ou "2026-10-07"
-  // confirmada = entrou na sala (aba "Acessos ao workshop") ou marcada como presente (participou = true) no diagnóstico.
+  turma: string; // turma marcada: "07/10" ou "2026-10-07"
+  // confirmada = entrou na sala (aba "Acessos ao workshop") em qualquer dia. O questionário prévio não conta como
+  // presença (pedido do Bruno em 16/10/2026). "faltou" ficou só por compatibilidade com envios antigos.
   presenca: "confirmada" | "nao_confirmada" | "faltou";
+  dia_presenca?: string; // dia em que entrou na sala ("15/10"), quando foi em outra turma
+  whatsapp_questionario?: string; // WhatsApp informado no questionário, só para reconhecer a pessoa
   situacao?: string; // como no admin/dash: Pago, Inscrito direto, Boleto gerado...
   cupom?: string; // "Cupom utilizado" no admin/dash (registra quem usou cada código)
   quando?: string; // "Quando" no admin/dash ("13/10 10:57"): hora da inscrição
@@ -265,7 +268,8 @@ export function planejarImportacao(pessoas: PessoaWorkshop[], contatos: ContatoB
   const unicas = new Map<string, PessoaWorkshop & { data: string | null }>();
   for (const p of pessoas) {
     if (!p || typeof p.nome !== "string") continue;
-    const data = dataDaTurmaWorkshop(p.turma, hoje);
+    // Quem foi em outro dia conta com a data em que entrou na sala.
+    const data = dataDaTurmaWorkshop(p.presenca === "confirmada" && p.dia_presenca ? p.dia_presenca : p.turma, hoje);
     const chave = telefoneValido(p.whatsapp) ? so8(p.whatsapp) : `nome:${palavras(p.nome).join(" ")}`;
     const antes = unicas.get(chave);
     if (!antes || peso(p) > peso(antes) || (peso(p) === peso(antes) && (data || "") > (antes.data || ""))) unicas.set(chave, { ...p, data });

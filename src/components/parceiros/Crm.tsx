@@ -6,6 +6,7 @@ import { criarClienteNavegador } from "@/lib/supabase/client";
 import type { Anfitriao, Codigo, Comissao, Convidado, CupomAnfitriao, CupomAvulso, CupomPonto, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
 import { ETAPAS_VEIO } from "@/lib/regras";
 import { dataDaTurma } from "@/lib/usos-cupom";
+import type { Presenca } from "@/lib/turmas";
 import { MENSAGENS_PADRAO, type ChaveMensagem, type Envios, type IcpContato, type TipoEnvio } from "@/lib/workshop";
 import Painel from "./Painel";
 import Parceiros from "./Parceiros";
@@ -52,6 +53,9 @@ export type Dados = {
   externos: Map<string, string>;
   config: Config | null;
   responsaveis: string[];
+  // Migração 0021: WhatsApp de cada ponto de contato e quem esteve em cada turma (entrada na sala ou marcada à mão).
+  telefonePonto: Map<string, string>;
+  presencas: (Presenca & { id: number })[];
 };
 export type Ctx = {
   d: Dados;
@@ -69,7 +73,7 @@ const ABAS = [
   { id: "funil", rotulo: "Funil" },
   { id: "anfitrioes", rotulo: "Parceiros" },
   { id: "convidados", rotulo: "Convidados" },
-  { id: "edicoes", rotulo: "Edições" },
+  { id: "edicoes", rotulo: "Turmas" },
   { id: "comissoes", rotulo: "Comissões" },
 ] as const;
 export type Aba = (typeof ABAS)[number]["id"];
@@ -118,7 +122,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
       ]);
       // Dados da aba Parceiros. Se ainda não existirem no banco (migração 0012), o resto do CRM continua funcionando.
-      const [cuponsPonto, usos, veio, textos, enviados, ext, cuponsAnfitriao] = await Promise.all([
+      const [cuponsPonto, usos, veio, textos, enviados, ext, cuponsAnfitriao, presencas, telefones] = await Promise.all([
         todos<CupomPonto>(sb, "cupons_ponto", "*", "codigo").catch(() => []),
         todos<{ codigo: string; turma: string; usado_em: string | null; whatsapp: string }>(sb, "usos_cupom", "codigo, turma, usado_em, whatsapp", "id").catch(() => []),
         todos<{ contato_id: string; em: string }>(sb, "eventos", "contato_id, em", "id", (q) => q.eq("tipo", "status").in("para", ETAPAS_VEIO)).catch(() => []),
@@ -127,6 +131,8 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
           (q) => q.in("tipo", ["parceria_audio", "parceria_lembrete1", "parceria_lembrete2"])).catch(() => []),
         todos<{ codigo: string; anfitriao_id: string | null }>(sb, "codigos_externos", "codigo, anfitriao_id", "codigo").catch(() => []),
         todos<CupomAnfitriao>(sb, "cupons_anfitriao", "*", "codigo").catch(() => []),
+        todos<Presenca & { id: number }>(sb, "presencas", "id, data, nome, whatsapp, email, fonte", "id").catch(() => []),
+        todos<{ nome: string; telefone: string }>(sb, "responsaveis", "nome, telefone", "nome").catch(() => []),
       ]);
       const usosPorCodigo = new Map<string, number>();
       for (const u of usos) usosPorCodigo.set(u.codigo.toLowerCase(), (usosPorCodigo.get(u.codigo.toLowerCase()) || 0) + 1);
@@ -152,6 +158,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
         cuponsPonto, cuponsAnfitriao, usosPorCodigo, turmaDoCupom, veioEm, mensagens, envios, usosPorTel, externos,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
+        telefonePonto: new Map(telefones.filter((r) => r.telefone).map((r) => [r.nome, r.telefone])), presencas,
       });
       setErro("");
     } catch {
@@ -228,7 +235,7 @@ export function erroAmigavel(e: unknown) {
   const m = String((e as { message?: string })?.message || e || "");
   if (/duplicate key.*base_codigo/i.test(m)) return "Já existe um anfitrião com esse código base. Escolha outro.";
   if (/duplicate key.*anfitrioes_pkey/i.test(m)) return "Esse contato já é anfitrião.";
-  if (/duplicate key.*edicoes_data/i.test(m)) return "Já existe uma edição nessa data.";
+  if (/duplicate key.*edicoes_data/i.test(m)) return "Já existe uma turma nessa data.";
   if (/duplicate key.*convidados_codigo/i.test(m)) return "Esse código já está com outro convidado.";
   if (/anfitriao_nao_ativo/.test(m)) return "Só parceiro com situação Ativo recebe códigos.";
   const ja = /telefone_ja_na_base:(\S+)/.exec(m);

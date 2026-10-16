@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import {
+  convidadosInforma, datasDaMensagem, lerListaColada, linhasDePresenca, mensagemInforma, mesmoTelefone, nomeCurto, podeEnviar, proximasAbertas, quandoTurma,
+  statusDaTurma, type Lead, type Presenca, type Turma,
+} from "./turmas";
+
+const agora = new Date("2026-10-16T15:00:00-03:00");
+const turmas: Turma[] = [
+  { data: "2026-10-07", inicio: "16:00", status: "aberta" },
+  { data: "2026-10-13", inicio: "17:00", status: "aberta" },
+  { data: "2026-10-15", inicio: "17:00", status: "aberta" },
+  { data: "2026-10-16", inicio: "17:00", status: "aberta" },
+  { data: "2026-10-21", inicio: "17:00", status: "aberta" },
+  { data: "2026-10-24", inicio: "09:00", status: "aberta" },
+];
+let n = 0;
+const lead = (nome: string, whatsapp: string, turma: string, extra: Partial<Lead> = {}): Lead =>
+  ({ chave: `k${++n}`, codigo: "Convidados_Rai_Firmo", nome, whatsapp, turma, usado_em: "2026-10-05T10:00:00-03:00", ...extra });
+const acesso = (data: string, nome: string, whatsapp: string): Presenca => ({ data, nome, whatsapp, fonte: "acesso" });
+const ponto = { nome: "Rai Firmo", telefone: "(84) 99999-1111" };
+const status = (leads: Lead[], presencas: Presenca[], quando = agora) =>
+  Object.fromEntries(convidadosInforma(ponto, leads, presencas, turmas, quando).map((c) => [c.nome, [c.status, c.dataPresenca]]));
+
+describe("turmas", () => {
+  it("encerra sozinha 4 horas depois do início", () => {
+    const t = turmas[3];
+    expect(statusDaTurma(t, new Date("2026-10-16T20:59:00-03:00"))).toBe("aberta");
+    expect(statusDaTurma(t, new Date("2026-10-16T21:00:00-03:00"))).toBe("encerrada");
+    expect(statusDaTurma({ ...t, status: "cancelada" }, new Date("2026-10-20T10:00:00-03:00"))).toBe("cancelada");
+  });
+
+  it("horário sem minutos quando é hora cheia", () => {
+    expect(quandoTurma({ data: "2026-10-21", inicio: "17:00:00" })).toBe("21/10 às 17h");
+    expect(quandoTurma({ data: "2026-10-21", inicio: "17:30" })).toBe("21/10 às 17h30");
+    expect(datasDaMensagem([{ data: "2026-10-21", inicio: "17:00" }])).toBe("dia 21/10 às 17h");
+  });
+
+  it("próximas abertas: 21/10 17h e 24/10 9h", () => {
+    const p = proximasAbertas(turmas, agora).filter((t) => t.data > "2026-10-16");
+    expect(datasDaMensagem(p)).toBe("dia 21/10 às 17h e dia 24/10 às 9h");
+    expect(proximasAbertas([{ data: "2026-10-21", inicio: "17:00", status: "lotada" }], agora)).toEqual([]);
+  });
+});
+
+describe("presença dos convidados", () => {
+  it("telefone casa pelos 8 últimos dígitos", () => {
+    expect(mesmoTelefone("(84) 99138-8330", "5584991388330")).toBe(true);
+    expect(mesmoTelefone("(84) 99138-8330", "84 9138-8330")).toBe(true);
+    expect(mesmoTelefone("(84) 99138-8331", "5584991388330")).toBe(false);
+  });
+
+  it("marcou 13/10 e foi em 15/10: veio em outro dia", () => {
+    const s = status([lead("Rick Alisson Freitas Estevam", "(84) 98630-3277", "13/10")], [acesso("2026-10-15", "Rick Estevam", "5584986303277")]);
+    expect(s["Rick Alisson Freitas Estevam"]).toEqual(["Veio em outro dia", "2026-10-15"]);
+  });
+
+  it("casa pelo WhatsApp do questionário e, sem telefone, pelo nome", () => {
+    const s = status([
+      lead("Ana Paula Souza", "(84) 90000-0001", "13/10", { whatsapp_questionario: "84 98111-2222" }),
+      lead("João Vitor Queiroz Arrais", "", "15/10"),
+      lead("João Pedro Lima", "", "15/10"),
+    ], [acesso("2026-10-13", "Ana", "5584981112222"), acesso("2026-10-15", "joao vitor arrais", "")]);
+    expect(s["Ana Paula Souza"][0]).toBe("Veio");
+    expect(s["João Vitor Queiroz Arrais"][0]).toBe("Veio");
+    expect(s["João Pedro Lima"][0]).toBe("Não veio");
+  });
+
+  it("turma antes do registro de acessos: a confirmar até marcar à mão", () => {
+    const l = [lead("Maria Clara Dias", "(84) 98888-7777", "07/10")];
+    expect(status(l, [])["Maria Clara Dias"][0]).toBe("A confirmar");
+    expect(status(l, [{ data: "2026-10-07", nome: "Maria Clara Dias", whatsapp: "", fonte: "manual" }])["Maria Clara Dias"][0]).toBe("Veio");
+  });
+
+  it("turma que não encerrou fica a confirmar; encerrada sem presença vira não veio", () => {
+    const l = [lead("Pedro Gondim", "(84) 97777-6666", "16/10")];
+    expect(status(l, [])["Pedro Gondim"][0]).toBe("A confirmar");
+    expect(status(l, [], new Date("2026-10-16T21:30:00-03:00"))["Pedro Gondim"][0]).toBe("Não veio");
+  });
+
+  it("lead duplicado com dois e-mails e o mesmo telefone conta uma vez", () => {
+    const c = convidadosInforma(ponto, [
+      lead("Carlos Melo", "(84) 99138-8330", "13/10", { email: "carlos@a.com" }),
+      lead("Carlos Melo", "5584991388330", "13/10", { email: "carlos@b.com" }),
+    ], [], turmas, agora);
+    expect(c).toHaveLength(1);
+  });
+
+  it("lista colada vira presença manual, uma por pessoa", () => {
+    const l = lerListaColada("Maria Clara Dias, (84) 98888-7777\nJoão Lima\n84 99138-8330\n\nMaria Clara Dias; 5584988887777", "2026-10-07");
+    expect(l.map((x) => [x.nome, x.whatsapp])).toEqual([["Maria Clara Dias", "(84) 98888-7777"], ["João Lima", ""], ["", "84 99138-8330"], ["Maria Clara Dias", "5584988887777"]]);
+    const linhas = linhasDePresenca(l, "manual", "2026-10-16");
+    expect(linhas).toHaveLength(3);
+    expect(linhas[0]).toMatchObject({ chave: "2026-10-07|manual|88887777", data: "2026-10-07", fonte: "manual" });
+  });
+
+  it("reconhece o próprio ponto de contato", () => {
+    const c = convidadosInforma(ponto, [lead("Raí Firmo", "84999991111", "13/10")], [acesso("2026-10-13", "Rai", "84999991111")], turmas, agora);
+    expect(c[0]).toMatchObject({ proprioPonto: true, status: "Veio" });
+  });
+});
+
+describe("mensagem Agradecer / Informar", () => {
+  const prox = [{ data: "2026-10-21", inicio: "17:00" }, { data: "2026-10-24", inicio: "09:00" }];
+
+  it("alguns vieram e alguns não", () => {
+    const t = mensagemInforma({ ponto: "Rai Firmo", vieram: ["Daniel Lucas Olinto Mendes", "rick alisson freitas estevam"], faltaram: ["Manoel Souza", "Joana Lima"], turmas: prox });
+    expect(t).toBe([
+      "Fala, Rai! Passando pra te dar o retorno dos seus convidados no workshop Gestão com IA. Valeu demais pela indicação!",
+      "Vieram (2): Daniel Mendes e Rick Estevam.",
+      "Não conseguiram ir (2): Manoel Souza e Joana Lima.",
+      "Quem não conseguiu ir ainda dá tempo: as próximas turmas são dia 21/10 às 17h e dia 24/10 às 9h. Se puder dar um toque neles, ajuda demais. Convite vindo de você pesa bem mais que o nosso.",
+    ].join("\n\n"));
+  });
+
+  it("singular: veio um, faltou um, e o ponto de contato que foi começa a lista com você", () => {
+    const t = mensagemInforma({ ponto: "Rai Firmo", vieram: ["Daniel Mendes"], faltaram: ["Manoel Souza"], turmas: prox });
+    expect(t).toContain("Veio: Daniel Mendes.");
+    expect(t).toContain("Não conseguiu ir: Manoel Souza.");
+    expect(t).toContain("Se puder dar um toque no Manoel, ajuda demais.");
+    expect(mensagemInforma({ ponto: "Rai", vieram: ["Daniel Mendes"], faltaram: ["Joana Lima"], turmas: prox })).toContain("toque na Joana");
+    expect(mensagemInforma({ ponto: "Rai", vieram: ["Daniel Mendes"], faltaram: ["Joana Lima"], pontoVeio: true, turmas: prox }))
+      .toContain("Vieram (2): você e Daniel Mendes.");
+  });
+
+  it("todos vieram e ninguém veio", () => {
+    const todos = mensagemInforma({ ponto: "Rai Firmo", vieram: ["Daniel Mendes", "Rick Estevam"], faltaram: [], turmas: prox });
+    expect(todos).toBe([
+      "Fala, Rai! Retorno dos seus convidados no workshop Gestão com IA: 100% de presença!",
+      "Vieram: Daniel Mendes e Rick Estevam.",
+      "Se tiver mais gente na sua rede com esse perfil, tem vaga nas próximas turmas: dia 21/10 às 17h e dia 24/10 às 9h. Valeu demais!",
+    ].join("\n\n"));
+    const ninguem = mensagemInforma({ ponto: "Rai Firmo", vieram: [], faltaram: ["Manoel Souza", "Joana Lima"], turmas: prox.slice(0, 1) });
+    expect(ninguem).toContain("Infelizmente nenhum deles conseguiu ir: Manoel Souza e Joana Lima.");
+    expect(ninguem).toContain("Ainda dá tempo: a próxima turma é dia 21/10 às 17h. Será que rola você dar um toque neles?");
+  });
+
+  it("nenhuma mensagem tem travessão ou colchetes", () => {
+    const nomes = ["Ana [teste] Silva", "José — Lima", "Bia_Costa"];
+    for (const [v, f] of [[nomes, []], [[], nomes], [nomes.slice(0, 1), nomes.slice(1)]] as [string[], string[]][]) {
+      const t = mensagemInforma({ ponto: "Rai — Firmo", vieram: v, faltaram: f, turmas: prox });
+      expect(t).not.toMatch(/[—[\]]/);
+      expect(t.length).toBeGreaterThan(50);
+    }
+    expect(nomeCurto("Ana [teste] Silva")).toBe("Ana Silva");
+  });
+
+  it("sem turma aberta o envio fica bloqueado", () => {
+    expect(podeEnviar(0, 0, "Fala, Rai!")).toBe(false);
+    expect(podeEnviar(2, 0, "Fala, Rai!")).toBe(false);
+    expect(podeEnviar(2, 2, "Fala, Rai!")).toBe(true);
+  });
+});
