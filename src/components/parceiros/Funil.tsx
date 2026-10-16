@@ -57,7 +57,7 @@ export default function Funil(ctx: Ctx) {
 
   // Quem indicou cada contato (cupom usado no weevoedu.com, cupom do ponto de contato, convite ao parceiro ou carteira).
   const indicacoes = useMemo(() => {
-    const origem = origemDoCodigo(d.contatos, d.codigos, d.avulsos, ctx.nomeDe, d.cuponsPonto);
+    const origem = origemDoCodigo(d.contatos, d.codigos, d.avulsos, ctx.nomeDe, d.cuponsPonto, d.cuponsAnfitriao);
     const pontoDoContato = new Map(d.cuponsPonto.filter((p) => p.contato_id).map((p) => [p.contato_id!, p.ponto_contato]));
     // Cupom antigo com o nome da pessoa: uso próprio não indica ninguém; repassado mostra o dono (nunca o código).
     const classificar = criarClassificador({ contatos: d.contatos, anfitrioes: new Set(d.anfitrioes.map((a) => a.contato_id)), responsaveis: d.responsaveis, origem });

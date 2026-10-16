@@ -2,7 +2,7 @@
 // Funções puras, testadas em usos-cupom.test.ts.
 
 import { so8 } from "./integracao";
-import type { Codigo, CupomAvulso, CupomPonto } from "./parceiros";
+import type { Codigo, CupomAnfitriao, CupomAvulso, CupomPonto } from "./parceiros";
 
 export type UsoCupom = {
   chave: string;
@@ -131,13 +131,15 @@ export type Origem = { tipo: "convite_parceiro" | "pacote" | "cortesia" | "ponto
 
 // De onde veio cada código: convite ao parceiro (quem convidou = ponto de contato), pacote (o anfitrião),
 // cortesia Weevo ou código criado fora do sistema.
-export function origemDoCodigo(contatos: ContatoUso[], codigos: Codigo[], avulsos: CupomAvulso[], nomeDe: (id: string) => string, doPonto: CupomPonto[] = []) {
+export function origemDoCodigo(contatos: ContatoUso[], codigos: Codigo[], avulsos: CupomAvulso[], nomeDe: (id: string) => string, doPonto: CupomPonto[] = [], doAnfitriao: CupomAnfitriao[] = []) {
   const mapa = new Map<string, Origem>();
   for (const c of contatos) if (c.cupom && !c.removido_em)
     mapa.set(c.cupom.toLowerCase(), { tipo: "convite_parceiro", quem: c.ponto_contato || "Sem ponto de contato", dono: c.nome + (c.empresa ? ` (${c.empresa})` : "") });
   for (const c of codigos) mapa.set(c.codigo.toLowerCase(), { tipo: "pacote", quem: nomeDe(c.anfitriao_id), dono: nomeDe(c.anfitriao_id) });
   for (const c of avulsos) mapa.set(c.codigo.toLowerCase(), { tipo: "cortesia", quem: "Cortesia Weevo", dono: c.nome + (c.empresa ? ` (${c.empresa})` : "") });
   for (const c of doPonto) mapa.set(c.codigo.toLowerCase(), { tipo: "ponto", quem: c.ponto_contato, dono: c.contato_id ? nomeDe(c.contato_id) : "" });
+  // Cupom único do anfitrião conta como dele, igual ao pacote.
+  for (const c of doAnfitriao) mapa.set(c.codigo.toLowerCase(), { tipo: "pacote", quem: nomeDe(c.anfitriao_id), dono: nomeDe(c.anfitriao_id) });
   return (codigo: string): Origem => mapa.get(codigo.toLowerCase()) || { tipo: "fora", quem: "Código fora do sistema", dono: "" };
 }
 

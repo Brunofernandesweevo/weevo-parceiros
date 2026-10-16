@@ -86,6 +86,24 @@ export async function sincronizarCodigos(admin: SupabaseClient) {
     }
   }
 
+  // Cupom único dos anfitriões (migração 0020): sem validade, limite de usos opcional.
+  const { data: doAnf } = await admin.from("cupons_anfitriao").select("codigo, anfitriao_id, desconto, max_usos")
+    .is("stripe_criado_em", null).order("codigo");
+  const idsAnf = [...new Set((doAnf || []).map((c) => c.anfitriao_id))];
+  const { data: nomesAnf } = idsAnf.length ? await admin.from("contatos").select("id, nome, empresa").in("id", idsAnf) : { data: [] };
+  const nomeAnf = new Map((nomesAnf || []).map((c) => [c.id, c.empresa ? `${c.nome} (${c.empresa})` : c.nome]));
+  for (const c of doAnf || []) {
+    const r = await criarNaLP({ codigo: c.codigo, parceiro: rotuloNaLP("pacote", nomeAnf.get(c.anfitriao_id) || c.anfitriao_id), desconto: c.desconto, maxUsos: c.max_usos ?? null, expiraEm: null });
+    if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
+    if (r.ok) {
+      r.jaExistia ? res.ja_existiam++ : res.criados++;
+      await admin.from("cupons_anfitriao").update({ stripe_criado_em: new Date().toISOString(), stripe_id: r.stripeId ?? null, stripe_erro: null }).eq("codigo", c.codigo);
+    } else {
+      res.falhas++;
+      await admin.from("cupons_anfitriao").update({ stripe_erro: r.erro?.slice(0, 200) ?? "erro" }).eq("codigo", c.codigo);
+    }
+  }
+
   const { data: avulsos } = await admin.from("cupons_avulsos").select("codigo, nome, empresa, tipo_desconto, valor, max_usos, expira_em")
     .is("stripe_criado_em", null).order("criado_em");
   for (const c of avulsos || []) {

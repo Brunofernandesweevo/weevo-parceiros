@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { criarClienteNavegador } from "@/lib/supabase/client";
-import type { Anfitriao, Codigo, Comissao, Convidado, CupomAvulso, CupomPonto, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
+import type { Anfitriao, Codigo, Comissao, Convidado, CupomAnfitriao, CupomAvulso, CupomPonto, Edicao, EdicaoAnfitriao } from "@/lib/parceiros";
 import { ETAPAS_VEIO } from "@/lib/regras";
 import { dataDaTurma } from "@/lib/usos-cupom";
 import { MENSAGENS_PADRAO, type ChaveMensagem, type Envios, type IcpContato, type TipoEnvio } from "@/lib/workshop";
@@ -37,6 +37,9 @@ export type Dados = {
   comissoes: Comissao[];
   avulsos: CupomAvulso[];
   cuponsPonto: CupomPonto[];
+  // Cupom único de cada anfitrião (migração 0020) e quantas pessoas usaram cada código no weevoedu.com.
+  cuponsAnfitriao: CupomAnfitriao[];
+  usosPorCodigo: Map<string, number>;
   // Data do workshop (AAAA-MM-DD) de cada cupom usado no weevoedu.com, pelo código em minúsculas.
   turmaDoCupom: Map<string, string>;
   // Primeira vez que cada contato chegou a "Foi ao workshop" (ou adiante), pelo histórico.
@@ -115,7 +118,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         sb.from("responsaveis").select("nome").eq("ativo", true).order("nome"),
       ]);
       // Dados da aba Parceiros. Se ainda não existirem no banco (migração 0012), o resto do CRM continua funcionando.
-      const [cuponsPonto, usos, veio, textos, enviados, ext] = await Promise.all([
+      const [cuponsPonto, usos, veio, textos, enviados, ext, cuponsAnfitriao] = await Promise.all([
         todos<CupomPonto>(sb, "cupons_ponto", "*", "codigo").catch(() => []),
         todos<{ codigo: string; turma: string; usado_em: string | null; whatsapp: string }>(sb, "usos_cupom", "codigo, turma, usado_em, whatsapp", "id").catch(() => []),
         todos<{ contato_id: string; em: string }>(sb, "eventos", "contato_id, em", "id", (q) => q.eq("tipo", "status").in("para", ETAPAS_VEIO)).catch(() => []),
@@ -123,7 +126,10 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         todos<{ contato_id: string; tipo: TipoEnvio; em: string }>(sb, "eventos", "contato_id, tipo, em", "id",
           (q) => q.in("tipo", ["parceria_audio", "parceria_lembrete1", "parceria_lembrete2"])).catch(() => []),
         todos<{ codigo: string; anfitriao_id: string | null }>(sb, "codigos_externos", "codigo, anfitriao_id", "codigo").catch(() => []),
+        todos<CupomAnfitriao>(sb, "cupons_anfitriao", "*", "codigo").catch(() => []),
       ]);
+      const usosPorCodigo = new Map<string, number>();
+      for (const u of usos) usosPorCodigo.set(u.codigo.toLowerCase(), (usosPorCodigo.get(u.codigo.toLowerCase()) || 0) + 1);
       // Quem usou cada cupom, pelos 8 últimos dígitos do WhatsApp (para mostrar quem indicou cada contato).
       const usosPorTel = new Map<string, { codigo: string; whatsapp: string; usado_em: string | null }[]>();
       for (const u of usos) {
@@ -144,7 +150,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
       for (const e of veio) if (!veioEm.has(e.contato_id) || e.em < veioEm.get(e.contato_id)!) veioEm.set(e.contato_id, e.em);
       setD({
         anfitrioes, contatos, porId: new Map(contatos.map((c) => [c.id, c])), edicoes, codigos, convidados, comissoes, ea, avulsos,
-        cuponsPonto, turmaDoCupom, veioEm, mensagens, envios, usosPorTel, externos,
+        cuponsPonto, cuponsAnfitriao, usosPorCodigo, turmaDoCupom, veioEm, mensagens, envios, usosPorTel, externos,
         config: (cfg.data as Config) || null, responsaveis: (resp.data || []).map((r) => r.nome as string),
       });
       setErro("");
@@ -228,6 +234,7 @@ export function erroAmigavel(e: unknown) {
   const ja = /telefone_ja_na_base:(\S+)/.exec(m);
   if (ja) return "Esse telefone já está na base. Use a opção \"Já está na base\" e busque pelo nome.";
   if (/nome_vazio/.test(m)) return "Preencha o nome.";
+  if (/desconto_invalido/.test(m)) return "O desconto precisa ser de 1 a 100%.";
   if (/whatsapp_invalido/.test(m)) return "Confira o WhatsApp: com DDD, pelo menos 10 números.";
   if (/sem_anfitriao/.test(m)) return "Não consegui cadastrar essa pessoa como anfitriã. Confira a etapa dela no Funil.";
   if (/cupons_avulsos_pkey|codigo_em_uso/.test(m)) return "Esse código já existe. Escolha outro.";

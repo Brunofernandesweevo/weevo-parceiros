@@ -83,9 +83,22 @@ export type CupomPonto = {
   criado_em: string;
 };
 
+// Cupom único do anfitrião (migração 0020): um cupom no nome dele, usado por várias pessoas.
+export type CupomAnfitriao = {
+  codigo: string;
+  anfitriao_id: string;
+  desconto: number;
+  max_usos: number | null; // null = sem limite
+  stripe_criado_em: string | null;
+  stripe_erro: string | null;
+  criado_em: string;
+};
+
 export type Convidado = {
   id: string;
   anfitriao_id: string;
+  // Cupom de vários usos que a pessoa usou (cupom único do anfitrião ou código de fora ligado a ele). Migração 0020.
+  cupom_usado?: string | null;
   // Contato do CRM que o parceiro indicou (migração 0018). Vazio para quem veio só pelo cupom e não está na base.
   contato_id?: string | null;
   codigo: string | null;

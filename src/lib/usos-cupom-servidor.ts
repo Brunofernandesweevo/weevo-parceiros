@@ -116,13 +116,18 @@ async function edicaoDaData(admin: SupabaseClient, data: string): Promise<number
 const oito = (t: string | null | undefined) => (t || "").replace(/\D/g, "").slice(-8);
 const nomeN = (t: string | null | undefined) => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-// Código de fora do sistema já ligado a um anfitrião (aba Parceiros > Anfitriões não identificados): quem usou vira
-// convidado dele, sem código próprio (o mesmo código serve a várias pessoas). Acha o convidado pelo WhatsApp, e-mail
-// ou nome para não duplicar. Devolve null se o código não está ligado a nenhum anfitrião.
+// Cupom de vários usos de um anfitrião: o cupom único dele (Convidados_Nome_Sobrenome, migração 0020) ou um código de
+// fora do sistema já ligado a ele (aba Parceiros > Anfitriões não identificados). Quem usou vira convidado dele, sem
+// código próprio (o mesmo código serve a várias pessoas). Acha o convidado pelo WhatsApp, e-mail ou nome para não
+// duplicar. Devolve null se o código não é de nenhum anfitrião.
 export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: string, b: DadosInscricao) {
-  const { data: ext } = await admin.from("codigos_externos").select("anfitriao_id")
+  const { data: unico } = await admin.from("cupons_anfitriao").select("codigo, anfitriao_id, stripe_criado_em").ilike("codigo", escaparLike(codigo.trim())).maybeSingle();
+  const { data: ligado } = unico ? { data: null } : await admin.from("codigos_externos").select("anfitriao_id")
     .eq("codigo", codigo.trim().toLowerCase()).eq("situacao", "anfitriao").maybeSingle();
+  const ext = unico || ligado;
   if (!ext?.anfitriao_id) return null;
+  // Se foi usado, o cupom existe no weevoedu.com.
+  if (unico && !unico.stripe_criado_em) await admin.from("cupons_anfitriao").update({ stripe_criado_em: new Date().toISOString(), stripe_erro: null }).eq("codigo", unico.codigo);
   // O próprio dono usando o código (cupom antigo com o nome dele) não vira convidado dele mesmo.
   const { data: dono } = await admin.from("contatos").select("telefone").eq("id", ext.anfitriao_id).maybeSingle();
   if (oito(b.whatsapp).length === 8 && oito(dono?.telefone) === oito(b.whatsapp)) return null;
@@ -136,12 +141,13 @@ export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: s
     for (const [k, v] of Object.entries(dados)) if (v && !atual[k]) campos[k] = v;
     if (!atual.edicao_id && edicaoId) campos.edicao_id = edicaoId;
     if (atual.etapa === "Convite enviado") campos.etapa = "Inscrito";
+    if (!atual.codigo && !atual.cupom_usado) campos.cupom_usado = codigo.toUpperCase();
     if (Object.keys(campos).length) await admin.from("convidados").update(campos).eq("id", atual.id);
     return { ok: true as const, acao: "convidado_atualizado", convidado_id: atual.id as string };
   }
   const { data: novo, error } = await admin.from("convidados").insert({
-    anfitriao_id: ext.anfitriao_id, codigo: null, edicao_id: edicaoId, ...dados, dono: ehDono(dados.cargo), etapa: "Inscrito",
-    observacoes: `Usou o código ${codigo.toUpperCase()} (de fora do sistema, ligado ao anfitrião na aba Parceiros).`,
+    anfitriao_id: ext.anfitriao_id, codigo: null, cupom_usado: codigo.toUpperCase(), edicao_id: edicaoId, ...dados, dono: ehDono(dados.cargo), etapa: "Inscrito",
+    observacoes: unico ? `Usou o cupom do anfitrião ${codigo.toUpperCase()}.` : `Usou o código ${codigo.toUpperCase()} (de fora do sistema, ligado ao anfitrião na aba Parceiros).`,
   }).select("id").single();
   if (error) return { ok: false as const, erro: error.message };
   return { ok: true as const, acao: "convidado_criado", convidado_id: novo.id as string };

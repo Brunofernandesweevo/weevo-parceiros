@@ -41,7 +41,7 @@ export default function NaoIdentificados(ctx: Ctx) {
   }, [sb]);
   useEffect(() => { carregar(); }, [carregar, d]);
 
-  const origem = useMemo(() => origemDoCodigo(d.contatos, d.codigos, d.avulsos, nomeDe, d.cuponsPonto), [d, nomeDe]);
+  const origem = useMemo(() => origemDoCodigo(d.contatos, d.codigos, d.avulsos, nomeDe, d.cuponsPonto, d.cuponsAnfitriao), [d, nomeDe]);
   // Uso próprio (cupom antigo com o nome da pessoa), convite repassado (dono no CRM) ou dono desconhecido.
   const classificar = useMemo(() => criarClassificador({
     contatos: d.contatos, anfitrioes: new Set(d.anfitrioes.map((a) => a.contato_id)), responsaveis: d.responsaveis, origem,

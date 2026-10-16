@@ -222,7 +222,7 @@ export default function PontosContato(ctx: Ctx) {
           naoCriadoNoSite={(codigo) => { setCriarPara(null); setAberto(criarPara); setNoSite(codigo); }} />
       )}
       {noSite && d.cuponsPonto.some((c) => c.codigo === noSite) && (
-        <NoWeevo {...ctx} cupom={d.cuponsPonto.find((c) => c.codigo === noSite)!} fechar={() => setNoSite(null)} />
+        <NoWeevo {...ctx} cupom={d.cuponsPonto.find((c) => c.codigo === noSite)!} parceiro={rotuloNaLP("ponto", d.cuponsPonto.find((c) => c.codigo === noSite)!.ponto_contato)} fechar={() => setNoSite(null)} />
       )}
     </>
   );
@@ -230,14 +230,16 @@ export default function PontosContato(ctx: Ctx) {
 
 // Criação à mão na página weevoedu.com/cupom (que não aceita dados pelo link): mostra cada campo pronto para copiar,
 // na ordem do formulário, e marca o cupom como criado no CRM depois.
-function NoWeevo({ cupom, recarregar, toast, fechar }: Ctx & { cupom: CupomPonto; fechar: () => void }) {
+export function NoWeevo({ cupom, parceiro, tipo = "ponto", recarregar, toast, fechar }: Ctx & {
+  cupom: Pick<CupomPonto, "codigo" | "desconto" | "max_usos">; parceiro: string; tipo?: "ponto" | "anfitriao"; fechar: () => void;
+}) {
   const [ocupado, setOcupado] = useState(false);
   const copiar = async (v: string, o: string) => toast((await copyText(v)) ? `${o} copiado` : "Não deu para copiar. Tente de novo.");
 
   async function marcar() {
     setOcupado(true);
     const r = await fetch("/api/parceiros/cupom-ponto", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigos: [cupom.codigo], criado: true }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ codigos: [cupom.codigo], criado: true, tipo }),
     }).catch(() => null);
     const res = r ? await r.json().catch(() => ({})) : {};
     setOcupado(false);
@@ -249,7 +251,7 @@ function NoWeevo({ cupom, recarregar, toast, fechar }: Ctx & { cupom: CupomPonto
 
   const campos: [string, string][] = [
     ["Código", cupom.codigo],
-    ["Parceiro", rotuloNaLP("ponto", cupom.ponto_contato)],
+    ["Parceiro", parceiro],
     ["Desconto", String(cupom.desconto)],
   ];
   return (

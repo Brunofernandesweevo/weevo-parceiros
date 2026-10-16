@@ -2,13 +2,23 @@
 
 import { Fragment, useMemo, useState } from "react";
 import {
-  Anfitriao, Codigo, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
-  mesDe, nomeMes, reais, regraPadrao, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista, agradecimentoPendente,
+  Anfitriao, Codigo, CupomAnfitriao, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
+  mesDe, nomeMes, reais, regraPadrao, rotuloNaLP, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista, agradecimentoPendente,
 } from "@/lib/parceiros";
 import { msgAgradecimentoVarios, waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
 import { erroAmigavel, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
+import { NoWeevo } from "./PontosContato";
+
+const linkConvite = (codigo: string) => `https://weevoedu.com/convite-exclusivo?cupom=${encodeURIComponent(codigo)}`;
+// Sugestão do cupom único: "Nelson Pedroza Magalhães" -> "Convidados_Nelson_Pedroza" (o banco confirma e evita repetir).
+export function sugerirCupomAnfitriao(nome: string) {
+  const ws = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^A-Za-z0-9]+/)
+    .filter((w) => w && !/^(de|da|do|das|dos|e)$/i.test(w)).slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+  return ws.length ? `Convidados_${ws.join("_")}`.slice(0, 40) : "";
+}
 
 const rotulo = (lista: { valor: string; rotulo: string }[], v: string | null) => lista.find((x) => x.valor === v)?.rotulo || "";
 
@@ -39,6 +49,9 @@ export default function Anfitrioes(ctx: Ctx) {
   const [expandido, setExpandido] = useState<string | null>(null);
   // Convidados marcados para o agradecimento, por anfitrião. Sem escolha: todos os presentes.
   const [marcados, setMarcados] = useState<Record<string, Set<string>>>({});
+  // Cupom único: janela de criação (id do anfitrião) e janela "Criar no weevoedu.com" (criação à mão).
+  const [criarCupom, setCriarCupom] = useState<string | null>(null);
+  const [noSite, setNoSite] = useState<CupomAnfitriao | null>(null);
   const [agradecer, setAgradecer] = useState<{ id: string; texto: string } | null>(null);
   const dataEd = useMemo(() => new Map(d.edicoes.map((e) => [e.id, e.data])), [d.edicoes]);
 
@@ -55,7 +68,8 @@ export default function Anfitrioes(ctx: Ctx) {
         return {
           a, cods, meus, usados: cods.filter((c) => c.situacao === "enviado" || c.situacao === "usado").length,
           // Indicados: convidados do parceiro (pelo cupom dele ou marcados no Funil), sem os tirados da lista.
-          indicados: meus.filter((c) => c.etapa !== "Desistiu").length, comCupom: meus.filter((c) => c.codigo).length,
+          indicados: meus.filter((c) => c.etapa !== "Desistiu").length, comCupom: meus.filter((c) => c.codigo || c.cupom_usado).length,
+          cupom: d.cuponsAnfitriao.find((c) => c.anfitriao_id === a.contato_id) || null,
           presentes: meus.filter(foiPresente).length, compras: meus.filter((c) => c.etapa === "Comprou a imersão").length,
           luz: farol(a, d.convidados, d.codigos, d.edicoes, hoje), ultimo: ultimoPresente(a.contato_id, d.convidados, d.edicoes),
           livres: cods.filter((c) => c.situacao === "livre").length,
@@ -138,7 +152,7 @@ export default function Anfitrioes(ctx: Ctx) {
         <div className="tbl-wrap">
           <table className="admin-table">
             <thead>
-              <tr><th></th><th></th><th>Parceiro</th><th>Último workshop</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Indicados</th><th>Usaram o cupom</th><th>Foram ao workshop</th><th>Imersões</th><th>Retribuição</th><th></th></tr>
+              <tr><th></th><th></th><th>Parceiro</th><th>Último workshop</th><th>Situação</th><th>Regra</th><th>ICP</th><th>Indicados</th><th>Usaram o cupom</th><th>Foram ao workshop</th><th>Imersões</th><th>Retribuição</th><th>Cupom</th><th></th></tr>
             </thead>
             <tbody>
               {linhas.map((l) => {
@@ -164,6 +178,26 @@ export default function Anfitrioes(ctx: Ctx) {
                       <td>{l.compras}</td>
                       <td>{l.a.programa === "parceiro" ? rotulo(RETRIBUICOES, l.a.retribuicao) || "a definir" : ""}</td>
                       <td onClick={(e) => e.stopPropagation()}>
+                        {/* Cupom único no nome do parceiro (vários usos) e, à parte, o pacote numerado da regra dele. */}
+                        {l.cupom ? (
+                          <>
+                            <span className="mono">{l.cupom.codigo}</span>
+                            <div className="sub">{d.usosPorCodigo.get(l.cupom.codigo.toLowerCase()) || 0} {(d.usosPorCodigo.get(l.cupom.codigo.toLowerCase()) || 0) === 1 ? "uso" : "usos"}{l.cupom.stripe_criado_em ? "" : " · falta criar no weevoedu.com"}</div>
+                            {!l.cupom.stripe_criado_em
+                              ? <button type="button" onClick={() => setNoSite(l.cupom)}>Criar no weevoedu.com</button>
+                              : <button type="button" onClick={async () => toast((await copyText(linkConvite(l.cupom!.codigo))) ? "Link do convite copiado" : "Não deu para copiar.")}>Copiar link</button>}
+                          </>
+                        ) : (
+                          <button type="button" className="primary" onClick={() => setCriarCupom(l.a.contato_id)}>Criar cupom</button>
+                        )}
+                        <div>
+                          <button type="button" className="linkbtn" onClick={() => setAberto(l.a.contato_id)}
+                            title="Pacote numerado da regra do parceiro (Convidados_Nome_01, 02...): gerar e ver na ficha">
+                            {l.cods.length ? `Pacote: ${l.usados}/${l.cods.length} usados` : "Gerar pacote numerado"}
+                          </button>
+                        </div>
+                      </td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <button type="button" disabled={nAgr === 0} onClick={() => setAgradecer({ id: l.a.contato_id,
                           // O texto é montado ao abrir: não muda quando o agradecimento é registrado.
                           texto: msgAgradecimentoVarios(d.porId.get(l.a.contato_id)?.nome || nomeDe(l.a.contato_id), escolhidos(l), l.presentes, l.livres) })}
@@ -179,7 +213,7 @@ export default function Anfitrioes(ctx: Ctx) {
                     </tr>
                     {abre && (
                       <tr className="sublinha">
-                        <td colSpan={12}>
+                        <td colSpan={14}>
                           {l.meus.length === 0 ? <p className="sub">Nenhum indicado ainda. No Funil, use o botão "Indicados" no card do parceiro.</p> : (
                             <table className="admin-table">
                               <thead><tr><th>Agradecer</th><th>Indicado</th><th>Cupom</th><th>Etapa</th><th>Workshop</th></tr></thead>
@@ -215,6 +249,13 @@ export default function Anfitrioes(ctx: Ctx) {
         </div>
       )}
 
+      {criarCupom && (
+        <CriarCupomAnfitriao {...ctx} anfitriao={criarCupom} fechar={() => setCriarCupom(null)}
+          naoCriadoNoSite={(c) => { setCriarCupom(null); setNoSite(c); }} />
+      )}
+      {noSite && (
+        <NoWeevo {...ctx} cupom={noSite} tipo="anfitriao" parceiro={rotuloNaLP("pacote", nomeDe(noSite.anfitriao_id))} fechar={() => setNoSite(null)} />
+      )}
       {agradecer && (
         <ModalAgradecer
           para={nomeDe(agradecer.id)}
@@ -618,6 +659,68 @@ export function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fech
         )}
 
         <div className="novo-actions"><button type="button" onClick={fechar}>Fechar</button></div>
+      </div>
+    </div>
+  );
+}
+
+// Cria o cupom único do anfitrião (Convidados_Nome_Sobrenome, vários usos) e envia na hora ao weevoedu.com.
+// Se o envio automático não funcionar, abre a criação à mão.
+function CriarCupomAnfitriao({ sb, recarregar, toast, nomeDe, anfitriao, fechar, naoCriadoNoSite }: Ctx & {
+  anfitriao: string; fechar: () => void; naoCriadoNoSite: (c: CupomAnfitriao) => void;
+}) {
+  const nome = nomeDe(anfitriao);
+  const [codigo, setCodigo] = useState(sugerirCupomAnfitriao(nome));
+  const [desconto, setDesconto] = useState(100);
+  const [limite, setLimite] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+
+  async function criar() {
+    setErro("");
+    if (!/^[A-Za-z0-9_-]{3,40}$/.test(codigo.trim())) return setErro("O código aceita letras, números, _ e -, de 3 a 40 caracteres.");
+    const max = limite.trim() ? Number(limite) : null;
+    if (max != null && !(max >= 1)) return setErro("O limite precisa ser 1 ou mais, ou fique em branco para não ter limite.");
+    setOcupado(true);
+    const { data, error } = await sb.rpc("criar_cupom_anfitriao", { p_anfitriao: anfitriao, p_codigo: codigo.trim(), p_desconto: desconto, p_max_usos: max });
+    if (error) { setOcupado(false); return setErro(erroAmigavel(error)); }
+    const c = data as CupomAnfitriao;
+    const lp = await enviarParaLP();
+    await recarregar();
+    setOcupado(false);
+    if (lp !== LP_OK) {
+      toast(`Cupom ${c.codigo} criado no CRM. Falta criar no weevoedu.com.`);
+      return naoCriadoNoSite(c);
+    }
+    toast(`Cupom ${c.codigo} criado no CRM e no weevoedu.com`);
+    fechar();
+  }
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="criarCupAnf" onClick={(e) => e.target === e.currentTarget && fechar()}>
+      <div className="modal-in">
+        <h2 id="criarCupAnf">Cupom de {nome}</h2>
+        <p className="sub">
+          Um cupom só, no nome de {nome.split(" ")[0]}, para repassar a quem quiser convidar. Quem usar no weevoedu.com vira
+          convidado dele e conta na aba Anfitriões e no agradecimento. O pacote numerado continua à parte, na ficha.
+        </p>
+        <label className="f">Código
+          <input className="mono" value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\s+/g, "_"))} />
+        </label>
+        <div className="ficha-grid">
+          <label className="f">Desconto (%)
+            <input type="number" min={1} max={100} value={desconto} onChange={(e) => setDesconto(Math.min(100, Math.max(1, Number(e.target.value) || 1)))} />
+          </label>
+          <label className="f">Limite de usos
+            <input type="number" min={1} placeholder="sem limite" value={limite} onChange={(e) => setLimite(e.target.value)} />
+          </label>
+        </div>
+        <p className="sub">Sem validade. Deixe o limite em branco para não ter limite de usos.</p>
+        {erro && <p className="err" role="alert">{erro}</p>}
+        <div className="novo-actions">
+          <button type="button" className="primary" onClick={criar} disabled={ocupado}>{ocupado ? "Criando…" : "Criar cupom"}</button>
+          <button type="button" onClick={fechar}>Cancelar</button>
+        </div>
       </div>
     </div>
   );
