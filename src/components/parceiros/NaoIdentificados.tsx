@@ -76,9 +76,12 @@ export default function NaoIdentificados(ctx: Ctx) {
     const { error } = await sb.rpc("ligar_codigo_ponto", { p_codigo: codigo, p_ponto: ponto, p_motivo: "" });
     setSalvando(false);
     if (error) return toast(/ligar_codigo_ponto/.test(error.message) ? "Falta aplicar a migração 0022 no Supabase." : erroAmigavel(error));
-    const lista = conflitosDeCarteira(usos, codigo, ponto, d.contatos);
-    toast(`${codigo} ligado a ${ponto}. Quem usou o código conta como convidado dele.`);
-    if (lista.length) setConflitos({ codigo, ponto, lista });
+    const { passar, decidir } = conflitosDeCarteira(usos, codigo, ponto, d.contatos);
+    // Cadastrados pelo workshop na carteira do Walter Danilo (o closer): passam sozinhos para o ponto de contato.
+    let passaram = 0;
+    for (const c of passar) if (!(await sb.rpc("mudar_ponto", { p_id: c.contato_id, p_ponto: ponto })).error) passaram++;
+    toast(`${codigo} ligado a ${ponto}. Quem usou o código conta como convidado dele.${passaram ? ` ${passaram} ${passaram === 1 ? "pessoa passou" : "pessoas passaram"} da carteira do Walter Danilo para ${ponto}.` : ""}`);
+    if (decidir.length) setConflitos({ codigo, ponto, lista: decidir });
     await recarregar();
     await carregar();
   }

@@ -178,7 +178,7 @@ describe("filtro por turma no Agradecer / Informar", () => {
 });
 
 describe("código de fora ligado a ponto de contato", () => {
-  it("só pede decisão para quem está na carteira de outro ponto de contato", () => {
+  it("passa sozinho quem o workshop pôs com o Walter; pede decisão para outro ponto de contato", () => {
     const usos = [
       { codigo: "CONVIDADO_CASSIO_MAIA", nome: "Leonardo Teixeira da Cunha", whatsapp: "(84) 99600-3221" },
       { codigo: "CONVIDADO_CASSIO_MAIA", nome: "Thelma Freire", whatsapp: "(84) 98643-6254" },
@@ -188,13 +188,16 @@ describe("código de fora ligado a ponto de contato", () => {
     ];
     const contatos = [
       { id: "leo", nome: "Leonardo Teixeira da Cunha", telefone: "84996003221", ponto_contato: "Cassio Maia" },
-      { id: "thelma", nome: "Thelma Freire", telefone: "84986436254", ponto_contato: "Walter Danilo" },
+      { id: "thelma", nome: "Thelma Freire", telefone: "84986436254", ponto_contato: "Walter Danilo", origem: "workshop" },
       { id: "ana", nome: "Ana Sem Telefone", telefone: "", ponto_contato: "Rai Firmo" },
       { id: "ze", nome: "Zé", telefone: "84933334444", ponto_contato: "Igor Freire" },
     ];
-    expect(conflitosDeCarteira(usos, "convidado_cassio_maia", "Cassio Maia", contatos)).toEqual([
-      { contato_id: "ana", nome: "Ana Sem Telefone", atual: "Rai Firmo" },
-      { contato_id: "thelma", nome: "Thelma Freire", atual: "Walter Danilo" },
-    ]);
+    expect(conflitosDeCarteira(usos, "convidado_cassio_maia", "Cassio Maia", contatos)).toEqual({
+      passar: [{ contato_id: "thelma", nome: "Thelma Freire", atual: "Walter Danilo" }],
+      decidir: [{ contato_id: "ana", nome: "Ana Sem Telefone", atual: "Rai Firmo" }],
+    });
+    // Na carteira do Walter por escolha (não veio da rotina do workshop): pergunta.
+    const manual = contatos.map((c) => (c.id === "thelma" ? { ...c, origem: "planilha" } : c));
+    expect(conflitosDeCarteira(usos, "convidado_cassio_maia", "Cassio Maia", manual).decidir.map((c) => c.contato_id)).toEqual(["ana", "thelma"]);
   });
 });

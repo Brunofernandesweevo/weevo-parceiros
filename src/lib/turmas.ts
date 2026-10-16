@@ -6,7 +6,7 @@
 
 import { cap, firstName, juntarNomes, semAcento } from "./regras";
 import { dataDaTurma } from "./usos-cupom";
-import { dataDaTurmaWorkshop, telefoneValido } from "./workshop";
+import { PONTO_WORKSHOP, dataDaTurmaWorkshop, telefoneValido } from "./workshop";
 
 // ---------- turmas ----------
 
@@ -216,20 +216,27 @@ export function contagemInforma(convidados: ConvidadoInforma[], hoje: string) {
 
 const SEM_CARTEIRA = ["", "Outros", "Verificar", "Sem ponto de contato"];
 
-// Quem usou o código e já está na carteira de outro ponto de contato: a carteira não muda sozinha, cada caso é decidido.
+// Quem usou o código e já está na carteira de outro ponto de contato.
+// passar: cadastrados pela rotina do workshop na carteira do Walter Danilo (o closer, que não foi quem convidou): vão
+//   sozinhos para o ponto de contato do código (pedido do Bruno em 16/10/2026).
+// decidir: na carteira de outro ponto de contato de verdade: a carteira não muda sozinha, cada caso é decidido.
+export type CasoCarteira = { contato_id: string; nome: string; atual: string };
 export function conflitosDeCarteira(
   usos: { codigo: string; nome: string; whatsapp: string }[], codigo: string, ponto: string,
-  contatos: { id: string; nome: string; telefone: string; ponto_contato: string; removido_em?: string | null }[],
+  contatos: { id: string; nome: string; telefone: string; ponto_contato: string; origem?: string; removido_em?: string | null }[],
 ) {
   const vivos = contatos.filter((c) => !c.removido_em);
-  const out = new Map<string, { contato_id: string; nome: string; atual: string }>();
+  const passar = new Map<string, CasoCarteira>(), decidir = new Map<string, CasoCarteira>();
   for (const u of usos) {
     if (u.codigo.toLowerCase() !== codigo.toLowerCase()) continue;
     const t = oito(u.whatsapp);
     const c = (t && vivos.find((x) => oito(x.telefone) === t)) || (!t ? vivos.find((x) => mesmoNome(x.nome, u.nome)) : undefined);
-    if (c && !SEM_CARTEIRA.includes(c.ponto_contato) && c.ponto_contato !== ponto) out.set(c.id, { contato_id: c.id, nome: c.nome, atual: c.ponto_contato });
+    if (!c || SEM_CARTEIRA.includes(c.ponto_contato) || c.ponto_contato === ponto) continue;
+    const caso = { contato_id: c.id, nome: c.nome, atual: c.ponto_contato };
+    (c.ponto_contato === PONTO_WORKSHOP && c.origem === "workshop" ? passar : decidir).set(c.id, caso);
   }
-  return [...out.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+  const ord = (m: Map<string, CasoCarteira>) => [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+  return { passar: ord(passar), decidir: ord(decidir) };
 }
 
 // ---------- mensagem ----------
