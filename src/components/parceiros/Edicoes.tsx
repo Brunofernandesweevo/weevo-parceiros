@@ -22,6 +22,7 @@ export default function Edicoes(ctx: Ctx) {
   const proxima = d.edicoes.find((e) => e.data >= hoje) || d.edicoes[d.edicoes.length - 1];
   const [sel, setSel] = useState<number | null>(proxima?.id ?? null);
   const [nova, setNova] = useState(false);
+  const [editando, setEditando] = useState<number | null>(null);
   const [f, setF] = useState(NOVA);
   const leads = useLeads(sb, d);
   const statusDe = (e: Edicao) => statusDaTurma(turmaDaEdicao(e));
@@ -32,19 +33,64 @@ export default function Edicoes(ctx: Ctx) {
   const confirmados = daEd.filter((c) => c.etapa === "Confirmado" || (c.confirmado_em && VAO.includes(c.etapa)));
   const anfs = [...new Set(daEd.map((c) => c.anfitriao_id))];
 
-  async function criar() {
+  // Quantas pessoas estão ligadas à turma (convidados, presenças, cupons e contatos com essa data).
+  // Com alguém ligado a turma não pode ser removida nem mudar de data, para ninguém ficar sem turma.
+  function ligados(e: Edicao) {
+    return d.convidados.filter((c) => c.edicao_id === e.id).length
+      + d.presencas.filter((p) => p.data === e.data).length
+      + [...d.turmaDoCupom.values()].filter((dt) => dt === e.data).length
+      + d.contatos.filter((c) => c.data_workshop === e.data && !c.removido_em).length;
+  }
+
+  function abrirNova() {
+    setEditando(null);
+    setF(NOVA);
+    setNova(!nova || editando != null);
+  }
+
+  function abrirEdicao(e: Edicao) {
+    setEditando(e.id);
+    setF({ data: e.data, inicio: (e.inicio || "").slice(0, 5), modalidade: e.modalidade || "presencial", local: e.local || "",
+      vagas: e.capacidade == null ? "" : String(e.capacidade), status: e.status || "aberta" });
+    setNova(true);
+  }
+
+  function fechar() {
+    setNova(false);
+    setEditando(null);
+    setF(NOVA);
+  }
+
+  async function salvarForm() {
     if (!f.data) return toast("Escolha a data.");
     if (!f.inicio) return toast("Preencha o horário de início.");
     const vagas = f.vagas.trim() ? Number(f.vagas) : null;
     if (vagas != null && !(vagas >= 1)) return toast("Vagas precisa ser 1 ou mais, ou fique em branco.");
-    const { data, error } = await sb.from("edicoes")
-      .insert({ data: f.data, inicio: f.inicio, modalidade: f.modalidade, local: f.local.trim(), capacidade: vagas, status: f.status }).select("id").single();
+    const campos = { data: f.data, inicio: f.inicio, modalidade: f.modalidade, local: f.local.trim(), capacidade: vagas, status: f.status };
+    const antiga = editando != null ? d.edicoes.find((e) => e.id === editando) : null;
+    if (antiga && antiga.data !== f.data && ligados(antiga) > 0)
+      return toast(`Essa turma já tem ${ligados(antiga)} pessoa(s) ligada(s). Para trocar o dia, crie a nova turma e marque esta como Cancelada.`);
+    const { data, error } = antiga
+      ? await sb.from("edicoes").update(campos).eq("id", antiga.id).select("id").single()
+      : await sb.from("edicoes").insert(campos).select("id").single();
     if (error) return toast(/inicio|modalidade|status/.test(error.message) ? "Falta aplicar a migração 0021 no Supabase." : erroAmigavel(error));
     await recarregar();
     setSel(data.id);
-    setNova(false);
-    setF(NOVA);
-    toast("Turma criada");
+    fechar();
+    toast(antiga ? "Turma salva" : "Turma criada");
+  }
+
+  async function remover(e: Edicao) {
+    const n = ligados(e);
+    if (n > 0) return toast(`Não dá para remover: ${n} pessoa(s) ligada(s) a esta turma. Marque como Cancelada.`);
+    if (!window.confirm(`Remover a turma de ${diaMes(e.data)}/${e.data.slice(2, 4)}? Isso não pode ser desfeito.`)) return;
+    const { error } = await sb.from("edicoes").delete().eq("id", e.id).select("id").single();
+    if (error) return toast(/foreign key|violates/i.test(error.message) ? "Não dá para remover: há convidados ligados a esta turma. Marque como Cancelada."
+      : /0 rows|PGRST116/i.test(error.message + (error as { code?: string }).code) ? "Falta aplicar a migração 0023 no Supabase." : erroAmigavel(error));
+    if (editando === e.id) fechar();
+    if (sel === e.id) setSel(null);
+    await recarregar();
+    toast("Turma removida");
   }
 
   async function salvarEd(campos: Partial<Edicao>) {
@@ -76,12 +122,12 @@ export default function Edicoes(ctx: Ctx) {
       <div className="crm-barra">
         <p className="sub" style={{ margin: 0 }}>Data e horário de cada turma valem para todo o sistema (mensagens, presença e Agradecer / Informar).</p>
         <span className="spacer" />
-        <button type="button" className="primary" onClick={() => setNova(!nova)}>+ Nova turma</button>
+        <button type="button" className="primary" onClick={abrirNova}>+ Nova turma</button>
       </div>
 
       {nova && (
         <section className="admin-sec">
-          <h2>Nova turma</h2>
+          <h2>{editando != null ? "Editar turma" : "Nova turma"}</h2>
           <div className="ficha-grid">
             <label className="f">Data *<input type="date" value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} /></label>
             <label className="f">Horário de início *<input type="time" value={f.inicio} onChange={(e) => setF({ ...f, inicio: e.target.value })} /></label>
@@ -94,14 +140,14 @@ export default function Edicoes(ctx: Ctx) {
               <select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{STATUS_TURMA.map((s) => <option key={s} value={s}>{ROTULO_STATUS[s]}</option>)}</select>
             </label>
           </div>
-          <div className="novo-actions"><button type="button" className="primary" onClick={criar}>Criar turma</button><button type="button" onClick={() => setNova(false)}>Cancelar</button></div>
+          <div className="novo-actions"><button type="button" className="primary" onClick={salvarForm}>{editando != null ? "Salvar" : "Criar turma"}</button><button type="button" onClick={fechar}>Cancelar</button></div>
         </section>
       )}
 
       {ordenadas.length === 0 ? <div className="empty">Cadastre a primeira turma do workshop.</div> : (
         <div className="tbl-wrap">
           <table className="admin-table">
-            <thead><tr><th>Data</th><th>Início</th><th>Modalidade</th><th>Local ou link</th><th>Vagas</th><th>Status</th></tr></thead>
+            <thead><tr><th>Data</th><th>Início</th><th>Modalidade</th><th>Local ou link</th><th>Vagas</th><th>Status</th><th></th></tr></thead>
             <tbody>
               {ordenadas.map((e) => {
                 const st = statusDe(e);
@@ -113,6 +159,10 @@ export default function Edicoes(ctx: Ctx) {
                     <td>{e.local || <span className="sub">não informado</span>}</td>
                     <td className="num">{e.capacidade ?? <span className="sub">sem limite</span>}</td>
                     <td><span className={`chip ${CHIP_STATUS[st]}`}>{ROTULO_STATUS[st]}</span>{st !== (e.status || "aberta") && <div className="sub">automático</div>}</td>
+                    <td style={{ whiteSpace: "nowrap" }} onClick={(ev) => ev.stopPropagation()}>
+                      <button type="button" className="linkbtn" onClick={() => abrirEdicao(e)}>Editar</button>{" "}
+                      <button type="button" className="linkbtn" onClick={() => remover(e)}>Remover</button>
+                    </td>
                   </tr>
                 );
               })}
