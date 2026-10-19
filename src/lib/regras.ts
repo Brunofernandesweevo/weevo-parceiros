@@ -19,6 +19,13 @@ export type Contato = {
   criado_em?: string;
   removido_em?: string | null;
   cupom_criado_em?: string | null;
+  // Migrações 0013 e 0024 (a página de convites lê a tabela inteira).
+  email?: string;
+  cargo?: string;
+  data_workshop?: string | null;
+  icp?: unknown;
+  do_time?: boolean;
+  juntado_a?: string | null;
 };
 
 export type ConfigMensagem = {
@@ -203,6 +210,7 @@ export type Filtros = {
   busca: string;
   workshop: string; // "" = todos, "nao" = ainda não vieram, "sim" = só quem já veio
   soComTelefone: boolean;
+  verTime?: boolean; // mostrar quem é do time Weevo/Grupo SB (fica fora das listas de convite)
 };
 
 export function ordenar(a: Contato, b: Contato) {
@@ -234,6 +242,7 @@ export function filtrar(lista: Contato[], f: Filtros) {
     .filter((c) => {
       if (!noSistema(c)) return false;
       if (buscando) return bateBusca(c, f.busca);
+      if (!!c.do_time !== !!f.verTime) return false;
       if (f.ponto !== TODOS && (pontoOf(c) || SEM_PONTO) !== f.ponto) return false;
       if (f.perfil && (c.tipo || "") !== (f.perfil === SEM_PERFIL ? "" : f.perfil)) return false;
       if (f.status && c.status !== f.status) return false;

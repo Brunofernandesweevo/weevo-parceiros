@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ehDono } from "./integracao";
-import { ehCodigo, inscricaoDoLead, usosDosLeads, type UsoCupom } from "./usos-cupom";
+import { dataDaTurma, ehCodigo, inscricaoDoLead, usosDosLeads, type UsoCupom } from "./usos-cupom";
+import { dataDaTurmaWorkshop } from "./workshop";
+import { hojeSP } from "./parceiros";
 
 // Gravações feitas pelo servidor com a chave secreta (importação do CSV e aviso da landing page).
 
@@ -151,6 +153,21 @@ export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: s
   }).select("id").single();
   if (error) return { ok: false as const, erro: error.message };
   return { ok: true as const, acao: "convidado_criado", convidado_id: novo.id as string };
+}
+
+// Código de fora já ligado a um anfitrião: quem usou vira convidado dele (repetir não duplica).
+export async function ligarUsosAoAnfitriao(admin: SupabaseClient, codigo: string) {
+  const { data: usos } = await admin.from("usos_cupom").select("codigo, nome, email, whatsapp, empresa, turma, usado_em").ilike("codigo", escaparLike(codigo.trim()));
+  let convidados = 0;
+  const erros: string[] = [];
+  for (const u of usos || []) {
+    const [empresa = "", cargo = ""] = (u.empresa || "").split(/\s+·\s+/);
+    const data_evento = dataDaTurma(u.turma || "", u.turma || "", u.usado_em) || dataDaTurmaWorkshop(u.turma || "", hojeSP()) || "";
+    const r = await registrarConvidadoExterno(admin, codigo, { nome: u.nome, whatsapp: u.whatsapp, email: u.email, empresa, cargo, funcionarios: "", data_evento });
+    if (r?.ok) convidados++;
+    else if (r && !r.ok) erros.push(`${u.nome}: ${r.erro}`);
+  }
+  return { convidados, erros };
 }
 
 export async function registrarLeads(admin: SupabaseClient, leads: Record<string, unknown>[], origem: "importacao" | "landing_page", quem: string) {

@@ -9,6 +9,10 @@ import {
   contagemPontos, filtrar, firstName, fmtWhen, genCupom, idIndicacao, linhasExport,
   listaResponsaveis, opcoesPonto, paraCSV, paraTSV, pontoAlterado, pontoOf, renderMsg, segmentos, telefoneRepetido, waHtml,
 } from "@/lib/regras";
+import { possiveisDuplicados } from "@/lib/ligar-dados";
+import {
+  LinhaDuplicado, LinhaTime, ModalEditarDados, ModalJuntar, SeloDono, Sugestoes, TelefoneCard, marcarTime, naoEDuplicado, useAviso, useIgnorados, useLigacoes, type ContatoLig,
+} from "./LigarDados";
 
 type Rascunho = { tpl1: string; tpl2: string; data_evento: string; local: string; link: string };
 type Evento = { id: number; contato_id: string | null; tipo: string; de: string | null; para: string | null; usuario_email: string | null; em: string };
@@ -74,6 +78,11 @@ function descreverEvento(e: Evento) {
     case "cupom": return `Cupom: ${e.de || "sem cupom"} → ${e.para || "sem cupom"}`;
     case "tipo": return `Perfil: ${rotuloPerfil(e.de || "")} → ${rotuloPerfil(e.para || "")}`;
     case "criacao": return `Indicação cadastrada: ${e.para}`;
+    case "dados": return `${e.de ?? ""} → ${e.para ?? ""}`;
+    case "do_time": return e.para || "Do time";
+    case "juntado": return e.de ? `${e.para}: ${e.de}` : e.para || "Cadastros juntados";
+    case "duplicado": return e.para || "Não é duplicado";
+    case "dono_codigo": return `Código ${e.de}: ${e.para}`;
     case "remocao": return "Indicação removida";
     case "copia_convite": return "Copiou o convite";
     case "copia_detalhes": return "Copiou os detalhes";
@@ -129,6 +138,8 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
   const [busca, setBusca] = useState("");
   const [workshop, setWorkshop] = useState("nao");
   const [soComTelefone, setSoComTelefone] = useState(false);
+  const [soDuplicados, setSoDuplicados] = useState(false);
+  const [verTime, setVerTime] = useState(false);
   const [shown, setShown] = useState(PAGINA);
 
   // nova indicação
@@ -283,9 +294,27 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
   }, [sb, imagemPath]);
 
   // ---------- derivados ----------
+  // Dados ligados (migração 0024, só Admin e Operação): dono provável de código, dado achado no site, duplicados e time.
+  const { lig, recarregarLig } = useLigacoes(veTudo);
+  const { ignorados, recarregarIgn } = useIgnorados(sb, veTudo);
+  const duplicados = useMemo(() => possiveisDuplicados(contatos.map((c) => ({ ...c, email: c.email || "", cargo: c.cargo || "" })), ignorados), [contatos, ignorados]);
+  const depois = async () => { await carregar(); await recarregarLig(); await recarregarIgn(); };
+  const { avisoEl, avisar } = useAviso(sb, depois);
+  const [editarDados, setEditarDados] = useState<Contato | null>(null);
+  const [juntar, setJuntar] = useState<[ContatoLig, ContatoLig] | null>(null);
+  const [anfitrioes, setAnfitrioes] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!veTudo) return;
+    sb.from("anfitrioes").select("contato_id").then(({ data }) => setAnfitrioes(new Set((data || []).map((a) => a.contato_id as string))));
+  }, [sb, veTudo, contatos]);
+  const porIdLig = useMemo(() => new Map(contatos.map((c) => [c.id, c as ContatoLig])), [contatos]);
+
+  // "Possíveis duplicados": todos de uma vez, sem os outros filtros, para revisar.
   const rows = useMemo(
-    () => filtrar(contatos, { ponto, perfil, status, nota, busca, workshop, soComTelefone }),
-    [contatos, ponto, perfil, status, nota, busca, workshop, soComTelefone],
+    () => soDuplicados
+      ? contatos.filter((c) => !c.removido_em && duplicados.has(c.id)).sort((a, b) => a.nome.localeCompare(b.nome, "pt"))
+      : filtrar(contatos, { ponto, perfil, status, nota, busca, workshop, soComTelefone, verTime }),
+    [contatos, ponto, perfil, status, nota, busca, workshop, soComTelefone, verTime, soDuplicados, duplicados],
   );
   const cont = contadores(rows);
   const pontos = useMemo(() => contagemPontos(contatos), [contatos]);
@@ -590,8 +619,9 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
             </span>
           </div>
           <div className="l2">
-            {c.telefone ? <span className="mono">{c.telefone}</span> : <span className="nophone">Sem telefone</span>}
+            <TelefoneCard telefone={c.telefone} />
             <span className="mono cup">{c.cupom || "Sem cupom"}</span>
+            <button type="button" className="linkbtn lapis" onClick={() => setEditarDados(c)} aria-label={`Editar dados de ${c.nome}`}>✎ Editar dados</button>
             {c.status_atualizado_em ? (
               <button type="button" className="when" onClick={() => abrirHistorico(c)} title="Ver o histórico deste contato">
                 Atualizado {fmtWhen(c.status_atualizado_em)}
@@ -600,6 +630,16 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
               <button type="button" className="when" onClick={() => abrirHistorico(c)}>Histórico</button>
             )}
           </div>
+          {c.tipo === "Parceiro" && !!lig?.donos[c.id]?.length && (
+            <SeloDono c={c} donos={lig.donos[c.id]} podeAgir={veTudo} depois={depois} avisar={avisar}
+              editarDetalhes={() => { window.location.href = "/parceiros#anfitrioes"; }} />
+          )}
+          {!!lig?.sugestoes[c.id]?.length && <Sugestoes c={c} lista={lig.sugestoes[c.id]} sb={sb} depois={depois} avisar={avisar} />}
+          {!!duplicados.get(c.id)?.length && (
+            <LinhaDuplicado dups={duplicados.get(c.id)!} porId={porIdLig} podeAgir={veTudo}
+              juntar={(o) => setJuntar([c, o])} ignorar={(o) => naoEDuplicado(sb, c, o, avisar, depois)} />
+          )}
+          {(c.do_time || lig?.time[c.id]) && <LinhaTime c={c} motivo={lig?.time[c.id]} sb={sb} depois={depois} avisar={avisar} />}
         </div>
         <div className="right">
           <div className="sels">
@@ -635,6 +675,9 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
             <button type="button" className="semp" onClick={() => alternarPotencial(c)}>{dead ? "Tem perfil" : "Sem perfil"}</button>
             {c.origem === "indicacao" && (
               <button type="button" onClick={() => remover(c)}>{armado === c.id ? "Confirmar remoção" : "Remover"}</button>
+            )}
+            {veTudo && !c.do_time && (
+              <button type="button" onClick={() => marcarTime(sb, c, true, avisar, depois)} title="Do time Weevo/Grupo SB: sai das listas de convite e de parceria">Do time</button>
             )}
           </div>
         </div>
@@ -792,6 +835,12 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
           </label>
           <label htmlFor="tFone">
             <input type="checkbox" id="tFone" checked={soComTelefone} onChange={(e) => mudarFiltro(setSoComTelefone)(e.target.checked)} /> Só quem tem telefone
+          </label>
+          <label htmlFor="tDup" title="Mostra todos os possíveis duplicados de uma vez, sem os outros filtros">
+            <input type="checkbox" id="tDup" checked={soDuplicados} onChange={(e) => mudarFiltro(setSoDuplicados)(e.target.checked)} /> Possíveis duplicados ({duplicados.size})
+          </label>
+          <label htmlFor="tTime" title="Quem é do time Weevo/Grupo SB fica fora da lista de convites">
+            <input type="checkbox" id="tTime" checked={verTime} onChange={(e) => mudarFiltro(setVerTime)(e.target.checked)} /> Só quem é do time
           </label>
           <span className="spacer" />
           <button type="button" onClick={copiarAcompanhamento}>Copiar acompanhamento</button>
@@ -963,7 +1012,12 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
         <CuponsPainel sb={sb} admin={admin} veTudo={veTudo} contatos={contatos} toast={toast} fechar={() => setCuponsAberto(false)} aoMudarContatos={async () => { await carregar(); }} />
       )}
 
+      {editarDados && (
+        <ModalEditarDados c={editarDados} sb={sb} sugestoes={lig?.sugestoes[editarDados.id]} fechar={() => setEditarDados(null)} depois={depois} avisar={avisar} />
+      )}
+      {juntar && <ModalJuntar a={juntar[0]} b={juntar[1]} anfitrioes={anfitrioes} sb={sb} fechar={() => setJuntar(null)} depois={depois} avisar={avisar} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {avisoEl}
     </div>
   );
 }

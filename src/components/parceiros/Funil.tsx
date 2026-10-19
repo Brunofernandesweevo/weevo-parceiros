@@ -11,6 +11,8 @@ import ModalAgradecer from "../ModalAgradecer";
 import { Ficha, NovoParceiro } from "./Anfitrioes";
 import { ModalDados, ModalExcluir, ModalIcp, ModalParceria } from "./ModalWorkshop";
 import ModalIndicados from "./ModalIndicados";
+import { possiveisDuplicados, validarTelefone } from "@/lib/ligar-dados";
+import { LinhaDuplicado, LinhaTime, ModalEditarDados, ModalJuntar, SeloDono, Sugestoes, naoEDuplicado, useAviso, useIgnorados, useLigacoes, type ContatoLig } from "../LigarDados";
 
 // Kanban do funil da etapa 1: só quem já recebeu pelo menos a primeira mensagem.
 // Quem entrou pelo workshop sem algum dado essencial fica na coluna "Faltam dados" até ser completado.
@@ -45,6 +47,15 @@ export default function Funil(ctx: Ctx) {
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [excluir, setExcluir] = useState<string | null>(null);
   const anfFicha = ficha ? d.anfitrioes.find((a) => a.contato_id === ficha) : undefined;
+  // Dados ligados (migração 0024): dono provável de código, dado achado no site, duplicados e quem é do time.
+  const { lig, recarregarLig } = useLigacoes(true);
+  const { ignorados, recarregarIgn } = useIgnorados(sb, true);
+  const depois = async () => { await recarregar(); await recarregarLig(); await recarregarIgn(); };
+  const { avisoEl, avisar } = useAviso(sb, depois);
+  const [editar, setEditar] = useState<string | null>(null);
+  const [juntar, setJuntar] = useState<[ContatoLig, ContatoLig] | null>(null);
+  const duplicados = useMemo(() => possiveisDuplicados(d.contatos, ignorados), [d.contatos, ignorados]);
+  const porIdLig = d.porId as unknown as Map<string, ContatoLig>;
 
   const statusDe = (c: ContatoMin) => mudou[c.id] ?? c.status;
   // Data do workshop em que a pessoa esteve: a que veio do weevoedu.com ou, para os antigos, a turma do cupom usado.
@@ -68,7 +79,8 @@ export default function Funil(ctx: Ctx) {
   }, [d, ctx.nomeDe]);
   const indicadoPor = (c: ContatoMin) => indicacoes.get(c.id) || null;
 
-  const base = useMemo(() => d.contatos.filter((c) => !c.removido_em && statusDe(c) !== "A contatar"), [d.contatos, mudou]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Quem é do time Weevo/Grupo SB não entra nas listas de parceria.
+  const base = useMemo(() => d.contatos.filter((c) => !c.removido_em && !c.do_time && statusDe(c) !== "A contatar"), [d.contatos, mudou]); // eslint-disable-line react-hooks/exhaustive-deps
   const pontos = useMemo(() => [...new Set(base.map((c) => c.ponto_contato || SEM_PONTO))].sort((a, b) => a.localeCompare(b, "pt")), [base]);
   const indicadores = useMemo(() => {
     const m = new Map<string, number>();
@@ -283,7 +295,17 @@ export default function Funil(ctx: Ctx) {
                           </button>
                         )}
                         {falta.length > 0 && <span className="chip n1">Falta: {falta.join(", ")}</span>}
+                        {!falta.length && c.telefone.trim() && validarTelefone(c.telefone).estado === "incompleto" && <span className="chip n1">Telefone incompleto</span>}
                       </div>
+                      {c.tipo === "Parceiro" && !!lig?.donos[c.id]?.length && (
+                        <SeloDono c={c} donos={lig.donos[c.id]} podeAgir depois={depois} avisar={avisar} editarDetalhes={(id) => setFicha(id)} />
+                      )}
+                      {!!lig?.sugestoes[c.id]?.length && <Sugestoes c={c} lista={lig.sugestoes[c.id]} sb={sb} depois={depois} avisar={avisar} />}
+                      {!!duplicados.get(c.id)?.length && (
+                        <LinhaDuplicado dups={duplicados.get(c.id)!} porId={porIdLig} podeAgir
+                          juntar={(o) => setJuntar([c, o])} ignorar={(o) => naoEDuplicado(sb, c, o, avisar, depois)} />
+                      )}
+                      {lig?.time[c.id] && <LinhaTime c={c} motivo={lig.time[c.id]} sb={sb} depois={depois} avisar={avisar} />}
                       <div className="kb-meta">{c.ponto_contato || SEM_PONTO}{c.status_atualizado_em ? ` · ${fmtWhen(c.status_atualizado_em)}` : ""}</div>
                       {falta.length > 0 ? (
                         <button type="button" className="primary" style={{ width: "100%", justifyContent: "center" }} onClick={() => setCompletar(c.id)}>Completar dados</button>
@@ -317,6 +339,7 @@ export default function Funil(ctx: Ctx) {
                           Indicados ({nIndicados.get(c.id) || 0})
                         </button>
                       )}
+                      <button type="button" className="linkbtn lapis" onClick={() => setEditar(c.id)} aria-label={`Editar dados de ${c.nome}`}>✎ Editar dados</button>
                       {!ehAnfitriao(c.id) && (
                         <button type="button" className="linkbtn kb-excluir" onClick={() => setExcluir(c.id)} aria-label={`Excluir ${c.nome}`}>Excluir</button>
                       )}
@@ -343,6 +366,13 @@ export default function Funil(ctx: Ctx) {
       {agradecer && (
         <ModalAgradecer para={agradecer.ponto_contato} telefone="" texto={msgAgradecimento(agradecer, d.contatos)} toast={toast} fechar={() => setAgradecer(null)} />
       )}
+      {editar && d.porId.get(editar) && (
+        <ModalEditarDados c={d.porId.get(editar)!} sb={sb} sugestoes={lig?.sugestoes[editar]} fechar={() => setEditar(null)} depois={depois} avisar={avisar} />
+      )}
+      {juntar && (
+        <ModalJuntar a={juntar[0]} b={juntar[1]} anfitrioes={new Set(d.anfitrioes.map((a) => a.contato_id))} sb={sb} fechar={() => setJuntar(null)} depois={depois} avisar={avisar} />
+      )}
+      {avisoEl}
     </>
   );
 }

@@ -124,7 +124,7 @@ export function usosDoCSV(texto: string): { usos: UsoCupom[]; erro?: string } {
 
 // ---------- resumo por quem convidou ----------
 
-type ContatoUso = { id: string; nome: string; empresa: string; cupom: string | null; ponto_contato: string; removido_em?: string | null };
+type ContatoUso = { id: string; nome: string; empresa: string; cupom: string | null; ponto_contato: string; removido_em?: string | null; juntado_a?: string | null };
 type UsoLido = Pick<UsoCupom, "codigo">;
 
 export type Origem = { tipo: "convite_parceiro" | "pacote" | "cortesia" | "ponto" | "fora"; quem: string; dono: string };
@@ -133,8 +133,13 @@ export type Origem = { tipo: "convite_parceiro" | "pacote" | "cortesia" | "ponto
 // cortesia Weevo ou código criado fora do sistema.
 export function origemDoCodigo(contatos: ContatoUso[], codigos: Codigo[], avulsos: CupomAvulso[], nomeDe: (id: string) => string, doPonto: CupomPonto[] = [], doAnfitriao: CupomAnfitriao[] = []) {
   const mapa = new Map<string, Origem>();
-  for (const c of contatos) if (c.cupom && !c.removido_em)
-    mapa.set(c.cupom.toLowerCase(), { tipo: "convite_parceiro", quem: c.ponto_contato || "Sem ponto de contato", dono: c.nome + (c.empresa ? ` (${c.empresa})` : "") });
+  const vivos = new Map(contatos.filter((c) => !c.removido_em).map((c) => [c.id, c]));
+  for (const c0 of contatos) {
+    // Cadastro duplicado juntado a outro (migração 0024): o cupom dele conta como do cadastro que ficou.
+    const c = c0.removido_em ? (c0.juntado_a ? vivos.get(c0.juntado_a) : undefined) : c0;
+    if (c0.cupom && c)
+      mapa.set(c0.cupom.toLowerCase(), { tipo: "convite_parceiro", quem: c.ponto_contato || "Sem ponto de contato", dono: c.nome + (c.empresa ? ` (${c.empresa})` : "") });
+  }
   for (const c of codigos) mapa.set(c.codigo.toLowerCase(), { tipo: "pacote", quem: nomeDe(c.anfitriao_id), dono: nomeDe(c.anfitriao_id) });
   for (const c of avulsos) mapa.set(c.codigo.toLowerCase(), { tipo: "cortesia", quem: "Cortesia Weevo", dono: c.nome + (c.empresa ? ` (${c.empresa})` : "") });
   for (const c of doPonto) mapa.set(c.codigo.toLowerCase(), { tipo: "ponto", quem: c.ponto_contato, dono: c.contato_id ? nomeDe(c.contato_id) : "" });
