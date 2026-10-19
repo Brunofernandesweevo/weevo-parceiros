@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { codigosNaoIdentificados, criarClassificador, origemDoCodigo, rotuloClasse, soUsoProprio, type CodigoExterno, type LinhaExterno } from "@/lib/usos-cupom";
+import { codigosNaoIdentificados, criarClassificador, origemDoCodigo, possiveisDonos, rotuloClasse, soUsoProprio, type CodigoExterno, type LinhaExterno, type PossivelDono } from "@/lib/usos-cupom";
 import { dataBR } from "@/lib/parceiros";
 import { cleanEmpresa } from "@/lib/regras";
 import { conflitosDeCarteira } from "@/lib/turmas";
@@ -26,6 +26,8 @@ export default function NaoIdentificados(ctx: Ctx) {
   const [ignorar, setIgnorar] = useState<{ codigo: string; motivo: string } | null>(null);
   const [ligarEm, setLigarEm] = useState<Record<string, string>>({});
   const [pontoEm, setPontoEm] = useState<Record<string, string>>({});
+  // Pessoa escolhida em "Pode ser alguém do funil?" (posição na lista de possíveis donos do código).
+  const [donoEm, setDonoEm] = useState<Record<string, string>>({});
   // Depois de ligar a um ponto de contato: quem já estava na carteira de outro ponto, para decidir um a um.
   const [conflitos, setConflitos] = useState<{ codigo: string; ponto: string; lista: { contato_id: string; nome: string; atual: string }[] } | null>(null);
   const [verResolvidos, setVerResolvidos] = useState(false);
@@ -55,6 +57,12 @@ export default function NaoIdentificados(ctx: Ctx) {
   const nProprio = linhas.filter((l) => !l.resolvido && soUsoProprio(l)).length;
   const pendentes = linhas.filter((l) => !l.resolvido && (verProprio || !soUsoProprio(l)));
   const resolvidos = linhas.filter((l) => l.resolvido);
+  // Possíveis donos de cada código de dono desconhecido: gente do funil ou do time com nome parecido com o do código.
+  const possiveis = useMemo(() => {
+    const ids = new Set(d.anfitrioes.map((a) => a.contato_id));
+    return new Map(linhas.filter((l) => !l.resolvido && !l.dono && !soUsoProprio(l))
+      .map((l) => [l.codigo, possiveisDonos(l.codigo, { contatos: d.contatos, anfitrioes: ids, responsaveis: d.responsaveis })]));
+  }, [linhas, d]);
   const anfitrioes = useMemo(() => [...d.anfitrioes].sort((a, b) => nomeDe(a.contato_id).localeCompare(nomeDe(b.contato_id), "pt")), [d.anfitrioes, nomeDe]);
 
   async function resolver(codigo: string, anfitriaoId: string | null, motivo = "") {
@@ -126,7 +134,12 @@ export default function NaoIdentificados(ctx: Ctx) {
                 </td>
                 <td><b className="mono">{l.codigo}</b><br /><span className="sub">{visiveis(l).length} {visiveis(l).length === 1 ? "pessoa" : "pessoas"}</span></td>
                 <td>{quem(l)}</td>
-                <td>{classeDaLinha(l)}</td>
+                <td>
+                  {classeDaLinha(l)}
+                  {!resolvida && !!possiveis.get(l.codigo)?.length && (
+                    <><br /><span className="sub">{possiveis.get(l.codigo)!.length} {possiveis.get(l.codigo)!.length === 1 ? "possível dono no funil" : "possíveis donos no funil"}</span></>
+                  )}
+                </td>
                 <td>{l.turmas.join(", ")}</td>
                 <td>{l.ultimo ? dataBR(l.ultimo.slice(0, 10)) : ""}</td>
                 <td>
@@ -147,6 +160,38 @@ export default function NaoIdentificados(ctx: Ctx) {
                   ) : (
                     <div className="acoes-linha">
                       {soUsoProprio(l) && <span className="sub">Só o próprio dono usou. Não precisa fazer nada.</span>}
+                      {(() => {
+                        // Alguém do funil (ou do time) com nome parecido com o do código: o Bruno escolhe quem é e se é
+                        // parceiro ou ponto de contato. Nada é ligado sem ele clicar.
+                        const lista = possiveis.get(l.codigo) || [];
+                        if (!lista.length) return null;
+                        const p: PossivelDono | undefined = donoEm[l.codigo] ? lista[Number(donoEm[l.codigo])] : undefined;
+                        return (
+                          <div className="acoes-linha" style={{ width: "100%" }}>
+                            <select aria-label={`Quem do funil pode ser o dono de ${l.codigo}`} value={donoEm[l.codigo] ?? ""}
+                              onChange={(e) => setDonoEm({ ...donoEm, [l.codigo]: e.target.value })}>
+                              <option value="">Pode ser alguém do funil? ({lista.length})</option>
+                              {lista.map((x, i) => (
+                                <option key={i} value={String(i)}>
+                                  {x.nome}{x.detalhe ? ` · ${x.detalhe}` : ""}{x.anfitriao ? " · já é parceiro" : ""}{x.tipo === "contato" && x.ponto ? " · ponto de contato" : ""}
+                                </option>
+                              ))}
+                            </select>
+                            {p?.tipo === "contato" && (
+                              <button type="button" className="primary" disabled={salvando || semTabela}
+                                onClick={() => (p.anfitriao ? resolver(l.codigo, p.id!) : setCadastrarPara({ codigo: l.codigo, contato: p.id }))}>
+                                É parceiro{p.anfitriao ? `: ligar a ${p.nome.split(" ")[0]}` : ": cadastrar e ligar"}
+                              </button>
+                            )}
+                            {p?.ponto && (
+                              <button type="button" className={p.tipo === "ponto" ? "primary" : ""} disabled={salvando || semTabela} onClick={() => ligarPonto(l.codigo, p.ponto!)}>
+                                É ponto de contato: ligar a {p.ponto.split(" ")[0]}
+                              </button>
+                            )}
+                            {p?.tipo === "contato" && !p.ponto && <span className="sub">Não está no time, então só pode ser parceiro.</span>}
+                          </div>
+                        );
+                      })()}
                       {/* Dono no CRM que ainda não é anfitrião: o cadastro abre com ele escolhido (nada é criado sem confirmar). */}
                       {l.dono?.tipo === "contato" ? (
                         <button type="button" className="primary" disabled={salvando || semTabela} onClick={() => setCadastrarPara({ codigo: l.codigo, contato: l.dono!.id })}>
@@ -223,6 +268,8 @@ export default function NaoIdentificados(ctx: Ctx) {
         quem usou o código vira convidado dele, e os próximos usos também. Se não for anfitrião (código genérico da Weevo,
         convite pessoal), marque como &quot;Não é anfitrião&quot; para sair da lista. Cupom antigo com o nome da pessoa usado por
         ela mesma é &quot;Uso próprio&quot; e fica escondido; usado por outra pessoa, o dono já vem sugerido para você confirmar.
+        Quando o nome do código parece com o de alguém do funil ou do time, aparece &quot;Pode ser alguém do funil?&quot;: escolha a
+        pessoa e diga se ela é parceiro ou ponto de contato.
       </p>
       {semTabela && <div className="alert">Falta aplicar a migração 0016 no banco para registrar as decisões. A lista abaixo já está certa.</div>}
       {nProprio > 0 && (

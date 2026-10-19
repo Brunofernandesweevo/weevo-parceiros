@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaveUso, dataDaTurma, dataDoDash, dataDoLead, ehCodigo, inscricaoDoLead, lerCSV, origemDoCodigo, resumoPorQuem, usosDoCSV, usosDosLeads } from "./usos-cupom";
+import { chaveUso, dataDaTurma, dataDoDash, dataDoLead, ehCodigo, inscricaoDoLead, lerCSV, origemDoCodigo, possiveisDonos, resumoPorQuem, usosDoCSV, usosDosLeads } from "./usos-cupom";
 import type { Codigo, CupomAvulso } from "./parceiros";
 
 const CAB = '"tipo","criado_em","nome","email","whatsapp","empresa_cargo","situacao","valor_pago","cupom","turma"';
@@ -267,4 +267,39 @@ describe("uso próprio x convite repassado (cupons com nome de pessoa)", () => {
     expect(q("nelson")).toBeNull();
     expect(q("antonny")).toEqual({ quem: "Matheus Soares", como: "convite repassado (CONVIDADO_MATHEUS_SOARES)" });
   });
+});
+
+describe("possiveisDonos", () => {
+  const contatos = [
+    { id: "1", nome: "Rafaela Souza", empresa: "Loja X", status: "Foi ao workshop" },
+    { id: "2", nome: "Rafael Lima", empresa: "", status: "" },
+    { id: "3", nome: "Ana Rafaela", empresa: "", status: "" },
+    { id: "4", nome: "Eduardo Armstrong", empresa: "Arm", status: "" },
+    { id: "5", nome: "Eduardo Silva", empresa: "", status: "" },
+    { id: "6", nome: "Igor Freire", empresa: "Weevo", status: "" },
+    { id: "7", nome: "Rafaella Morta", empresa: "", status: "", removido_em: "2026-01-01" },
+  ];
+  const ctx = { contatos, anfitrioes: new Set(["4"]), responsaveis: ["Igor Freire", "Cassio Maia"] };
+
+  it("acha nome com letra dobrada diferente e deixa de fora o só parecido (Rafael)", () => {
+    const r = possiveisDonos("CONVIDADO_RAFAELLA", ctx);
+    expect(r.map((x) => x.id)).toEqual(["3", "1"]);
+  });
+  it("código com sobrenome exige o sobrenome, e marca quem já é parceiro", () => {
+    const r = possiveisDonos("CONVIDADO_EDUARDO_ARMSTRONG", ctx);
+    expect(r[0]).toMatchObject({ id: "4", anfitriao: true });
+    expect(r.map((x) => x.id)).toEqual(["4"]);
+  });
+  it("contato que é do time vem com o ponto de contato; ponto sem contato também aparece", () => {
+    expect(possiveisDonos("CONVIDADO_IGOR", ctx)[0]).toMatchObject({ id: "6", ponto: "Igor Freire" });
+    expect(possiveisDonos("CONVIDADO_CASSIO", ctx)).toEqual([{ tipo: "ponto", nome: "Cassio Maia", detalhe: "ponto de contato", anfitriao: false, ponto: "Cassio Maia", nota: expect.any(Number), forte: true }]);
+  });
+  it("código genérico não sugere ninguém", () => {
+    expect(possiveisDonos("WEEVO100", ctx)).toEqual([]);
+  });
+});
+
+it("possiveisDonos: sem o nome certo, mostra os parecidos", () => {
+  const r = possiveisDonos("CONVIDADO_RAFAELLA", { contatos: [{ id: "2", nome: "Rafael Lima", empresa: "", status: "" }], anfitrioes: new Set(), responsaveis: [] });
+  expect(r.map((x) => x.id)).toEqual(["2"]);
 });

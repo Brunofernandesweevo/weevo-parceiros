@@ -339,5 +339,77 @@ export function criarClassificador(ctx: {
 }
 export type Classificador = ReturnType<typeof criarClassificador>;
 
+// ---------- possíveis donos no funil (código de dono desconhecido) ----------
+// Pedido do Bruno em 19/10/2026: para CONVIDADO_RAFAELLA, mostrar quem no funil (ou no time) pode ser a dona, para ele
+// escolher e dizer se é parceiro ou ponto de contato. Só sugere; nada é ligado sem ele confirmar.
+
+export type PossivelDono = {
+  tipo: "contato" | "ponto"; nome: string; id?: string; detalhe: string; anfitriao: boolean;
+  // Ponto de contato com o mesmo nome (o contato do funil é alguém do time).
+  ponto: string | null;
+};
+type ContatoFunil = { id: string; nome: string; empresa: string; status: string; removido_em?: string | null };
+
+// Palavras que não identificam ninguém (WEEVO100, CUPOM_VIP...).
+const GENERICAS = new Set(["weevo", "cupom", "vip", "desconto", "imersao", "workshop", "promo", "black", "friday", "parceiro", "parceria"]);
+// Letras repetidas contam uma vez: "Rafaella" = "Rafaela".
+const enxuto = (w: string) => w.replace(/(.)\1+/g, "$1");
+function umaLetraDeDiferenca(a: string, b: string) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, dif = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++dif > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return dif + (a.length - i) + (b.length - j) <= 1;
+}
+// Quanto a palavra do código parece com a do nome: 3 igual, 2 só muda letra dobrada, 1 uma letra diferente ou apelido.
+function parecida(c: string, p: string) {
+  if (c === p) return 3;
+  const a = enxuto(c), b = enxuto(p);
+  if (a === b) return 2;
+  if (a.length >= 5 && umaLetraDeDiferenca(a, b)) return 1;
+  if (a.length >= 4 && b.startsWith(a)) return 1;
+  return 0;
+}
+// Pontos pelas palavras do código achadas no nome; null se falta alguma (CONVIDADO_EDUARDO_ARMSTRONG não sugere todo
+// Eduardo do funil). "forte": todas iguais ou só com letra dobrada diferente.
+function pontuar(codigo: string[], nome: string) {
+  const p = palavras(nome);
+  const notas = codigo.map((c) => Math.max(0, ...p.map((w) => parecida(c, w))));
+  return notas.every((n) => n > 0) ? { nota: notas.reduce((s, n) => s + n, 0), forte: notas.every((n) => n >= 2) } : null;
+}
+
+export function possiveisDonos(codigo: string, ctx: { contatos: ContatoFunil[]; anfitrioes: Set<string>; responsaveis: string[] }, max = 10): PossivelDono[] {
+  const cod = palavras(nomeDoCodigo(codigo)).filter((w) => w.length >= 3 && !GENERICAS.has(w) && !/^\d+$/.test(w));
+  if (!cod.length) return [];
+  // Ponto de contato que é a mesma pessoa do contato: todas as palavras de um estão no outro.
+  const pontoDe = (nome: string) => {
+    const n = palavras(nome);
+    return ctx.responsaveis.find((r) => { const q = palavras(r); return q.every((x) => n.includes(x)) || n.every((x) => q.includes(x)); }) ?? null;
+  };
+  const achados: (PossivelDono & { nota: number; forte: boolean })[] = [];
+  const pontosUsados = new Set<string>();
+  for (const c of ctx.contatos) {
+    if (c.removido_em) continue;
+    const n = pontuar(cod, c.nome);
+    if (!n) continue;
+    const ponto = pontoDe(c.nome);
+    if (ponto) pontosUsados.add(ponto);
+    achados.push({ tipo: "contato", nome: c.nome, id: c.id, detalhe: [c.empresa, c.status].filter(Boolean).join(" · "), anfitriao: ctx.anfitrioes.has(c.id), ponto, ...n });
+  }
+  for (const r of ctx.responsaveis) {
+    if (pontosUsados.has(r)) continue;
+    const n = pontuar(cod, r);
+    if (n) achados.push({ tipo: "ponto", nome: r, detalhe: "ponto de contato", anfitriao: false, ponto: r, ...n });
+  }
+  // Achou o nome certo (Rafaella/Rafaela): os parecidos (Rafael) só atrapalham.
+  const fortes = achados.filter((a) => a.forte);
+  return (fortes.length ? fortes : achados)
+    .sort((a, b) => b.nota - a.nota || Number(b.anfitriao) - Number(a.anfitriao) || Number(!!b.ponto) - Number(!!a.ponto) || a.nome.localeCompare(b.nome, "pt"))
+    .slice(0, max);
+}
+
 export const rotuloClasse = (c: ClasseUso | null) =>
   !c || c.tipo === "desconhecido" ? "Dono desconhecido" : c.tipo === "proprio" ? "Uso próprio (cupom antigo)" : `Repassado por ${c.dono.nome}`;
