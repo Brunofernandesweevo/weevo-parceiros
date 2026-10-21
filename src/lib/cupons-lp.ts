@@ -87,13 +87,14 @@ export async function sincronizarCodigos(admin: SupabaseClient) {
   }
 
   // Cupom único dos anfitriões (migração 0020): sem validade, limite de usos opcional.
-  const { data: doAnf } = await admin.from("cupons_anfitriao").select("codigo, anfitriao_id, desconto, max_usos")
-    .is("stripe_criado_em", null).order("codigo");
-  const idsAnf = [...new Set((doAnf || []).map((c) => c.anfitriao_id))];
+  // O do card "Interessado em parceria" (migração 0025) vai para o site no nome do contato, antes de ele ter cadastro.
+  const { data: doAnf } = await admin.from("cupons_anfitriao").select("*").is("stripe_criado_em", null).order("codigo");
+  const donoDe = (c: { anfitriao_id: string | null; contato_id?: string | null }) => c.anfitriao_id || c.contato_id || "";
+  const idsAnf = [...new Set((doAnf || []).map(donoDe))];
   const { data: nomesAnf } = idsAnf.length ? await admin.from("contatos").select("id, nome, empresa").in("id", idsAnf) : { data: [] };
   const nomeAnf = new Map((nomesAnf || []).map((c) => [c.id, c.empresa ? `${c.nome} (${c.empresa})` : c.nome]));
   for (const c of doAnf || []) {
-    const r = await criarNaLP({ codigo: c.codigo, parceiro: rotuloNaLP("pacote", nomeAnf.get(c.anfitriao_id) || c.anfitriao_id), desconto: c.desconto, maxUsos: c.max_usos ?? null, expiraEm: null });
+    const r = await criarNaLP({ codigo: c.codigo, parceiro: rotuloNaLP("pacote", nomeAnf.get(donoDe(c)) || donoDe(c)), desconto: c.desconto, maxUsos: c.max_usos ?? null, expiraEm: null });
     if (r.motivo) return { ...res, ok: false, motivo: r.motivo };
     if (r.ok) {
       r.jaExistia ? res.ja_existiam++ : res.criados++;

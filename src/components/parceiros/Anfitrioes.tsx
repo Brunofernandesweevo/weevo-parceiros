@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import {
   Anfitriao, Codigo, CupomAnfitriao, ICP, PROGRAMAS, Programa, RETRIBUICOES, SITUACOES, descRegra, farol, foiPresente, hojeSP, icpPontos, kitDoMes,
   mesDe, nomeMes, reais, regraPadrao, rotuloNaLP, sugerirBase, vagasSocio, dataBR, ultimoPresente, anfitrioesDaLista, agradecimentoPendente,
+  donoDoCupom, faltasDoCadastro,
 } from "@/lib/parceiros";
 import { waHtml } from "@/lib/regras";
 import { baixarCSV, copyText } from "@/lib/navegador";
@@ -250,7 +251,7 @@ export default function Anfitrioes(ctx: Ctx) {
           naoCriadoNoSite={(c) => { setCriarCupom(null); setNoSite(c); }} />
       )}
       {noSite && (
-        <NoWeevo {...ctx} cupom={noSite} tipo="anfitriao" parceiro={rotuloNaLP("pacote", nomeDe(noSite.anfitriao_id))} fechar={() => setNoSite(null)} />
+        <NoWeevo {...ctx} cupom={noSite} tipo="anfitriao" parceiro={rotuloNaLP("pacote", nomeDe(donoDoCupom(noSite)))} fechar={() => setNoSite(null)} />
       )}
       {informar && (
         <ModalInforma {...ctx} ponto={d.porId.get(informar)?.nome || nomeDe(informar)} convidados={informa.get(informar) || []}
@@ -486,10 +487,14 @@ export function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fech
   const icpOk = ICP.every((i) => f[i.campo]);
 
   async function salvar() {
-    if (a.programa === "parceiro" && f.situacao === "ativo" && !icpOk) return toast("Marque os 5 critérios do ICP antes de deixar o parceiro como Ativo.");
+    // O ICP só é exigido para passar a Ativo à mão. Quem já está Ativo (ex.: cadastro criado pelo cupom do card) salva normalmente.
+    if (a.programa === "parceiro" && f.situacao === "ativo" && a.situacao !== "ativo" && !icpOk) return toast("Marque os 5 critérios do ICP antes de deixar o parceiro como Ativo.");
     setSalvando(true);
     const { contato_id, criado_em, ...campos } = f;
     void criado_em;
+    // Cadastro criado sozinho (migração 0025): salvar a ficha confirma a regra; a pendência some quando "Por que é
+    // parceiro" e a retribuição estiverem preenchidos.
+    if (a.cadastro_pendente) campos.cadastro_pendente = faltasDoCadastro({ ...f, cadastro_pendente: true }).some((x) => x !== "regra da parceria");
     const { error } = await sb.from("anfitrioes").update({ ...campos, treino_em: campos.treino_em || null }).eq("contato_id", contato_id);
     setSalvando(false);
     if (error) return toast(erroAmigavel(error));
@@ -519,6 +524,11 @@ export function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fech
           {a.programa === "parceiro" ? "Parceiro" : "Cliente que indica"} · nome no código <b className="mono">{a.base_codigo}</b>
           {contato?.telefone ? ` · ${contato.telefone}` : ""}{contato?.ponto_contato ? ` · ponto de contato: ${contato.ponto_contato}` : ""}
         </p>
+        {faltasDoCadastro(a).length > 0 && (
+          <p className="alert" role="status">
+            Cadastro criado sozinho quando o cupom foi usado. Para completar: {faltasDoCadastro(a).join(", ")}. Confira os campos e salve.
+          </p>
+        )}
 
         <label className="f">Por que é parceiro
           <textarea style={{ minHeight: 50 }} value={f.motivo_parceria} onChange={(e) => set("motivo_parceria", e.target.value)} />
@@ -656,8 +666,10 @@ export function Ficha({ d, sb, admin, recarregar, toast, nomeDe, irPara, a, fech
 
 // Cria o cupom único do anfitrião (Convidados_Nome_Sobrenome, vários usos) e envia na hora ao weevoedu.com.
 // Se o envio automático não funcionar, abre a criação à mão.
-function CriarCupomAnfitriao({ sb, recarregar, toast, nomeDe, anfitriao, fechar, naoCriadoNoSite }: Ctx & {
-  anfitriao: string; fechar: () => void; naoCriadoNoSite: (c: CupomAnfitriao) => void;
+// interessado: card "Interessado em parceria" do Funil (migração 0025). O cupom fica no nome do contato, sem cadastro de
+// parceiro; quando alguém usar, o dono vira parceiro ativo e o convidado conta como indicado dele.
+export function CriarCupomAnfitriao({ sb, recarregar, toast, nomeDe, anfitriao, fechar, naoCriadoNoSite, interessado = false }: Ctx & {
+  anfitriao: string; fechar: () => void; naoCriadoNoSite: (c: CupomAnfitriao) => void; interessado?: boolean;
 }) {
   const nome = nomeDe(anfitriao);
   const [codigo, setCodigo] = useState(sugerirCupomAnfitriao(nome));
@@ -672,17 +684,32 @@ function CriarCupomAnfitriao({ sb, recarregar, toast, nomeDe, anfitriao, fechar,
     const max = limite.trim() ? Number(limite) : null;
     if (max != null && !(max >= 1)) return setErro("O limite precisa ser 1 ou mais, ou fique em branco para não ter limite.");
     setOcupado(true);
-    const { data, error } = await sb.rpc("criar_cupom_anfitriao", { p_anfitriao: anfitriao, p_codigo: codigo.trim(), p_desconto: desconto, p_max_usos: max });
-    if (error) { setOcupado(false); return setErro(erroAmigavel(error)); }
-    const c = data as CupomAnfitriao;
+    let c: CupomAnfitriao;
+    let religados = 0;
+    if (interessado) {
+      const r = await fetch("/api/parceiros/cupom-interessado", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contato_id: anfitriao, codigo: codigo.trim(), desconto, max_usos: max }),
+      }).catch(() => null);
+      const res = r ? await r.json().catch(() => ({})) : {};
+      if (!res.ok) { setOcupado(false); return setErro(r ? erroAmigavel(res.erro) : "Sem conexão com o servidor. Tente de novo."); }
+      c = res.cupom as CupomAnfitriao;
+      religados = res.convidados || 0;
+    } else {
+      const { data, error } = await sb.rpc("criar_cupom_anfitriao", { p_anfitriao: anfitriao, p_codigo: codigo.trim(), p_desconto: desconto, p_max_usos: max });
+      if (error) { setOcupado(false); return setErro(erroAmigavel(error)); }
+      c = data as CupomAnfitriao;
+    }
     const lp = await enviarParaLP();
     await recarregar();
     setOcupado(false);
+    // O código já tinha sido usado (estava em "Anfitriões não identificados"): quem usou já virou indicado do dono.
+    const extra = religados ? ` ${religados} ${religados === 1 ? "pessoa que já tinha usado agora conta" : "pessoas que já tinham usado agora contam"} como indicado de ${nome.split(" ")[0]}.` : "";
     if (lp !== LP_OK) {
-      toast(`Cupom ${c.codigo} criado no CRM. Falta criar no weevoedu.com.`);
+      toast(`Cupom ${c.codigo} criado no CRM. Falta criar no weevoedu.com.${extra}`);
       return naoCriadoNoSite(c);
     }
-    toast(`Cupom ${c.codigo} criado no CRM e no weevoedu.com`);
+    toast(`Cupom ${c.codigo} criado no CRM e no weevoedu.com.${extra}`);
     fechar();
   }
 
@@ -690,10 +717,18 @@ function CriarCupomAnfitriao({ sb, recarregar, toast, nomeDe, anfitriao, fechar,
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="criarCupAnf" onClick={(e) => e.target === e.currentTarget && fechar()}>
       <div className="modal-in">
         <h2 id="criarCupAnf">Cupom de {nome}</h2>
-        <p className="sub">
-          Um cupom só, no nome de {nome.split(" ")[0]}, para repassar a quem quiser convidar. Quem usar no weevoedu.com vira
-          convidado dele e conta na aba Anfitriões e no agradecimento. O pacote numerado continua à parte, na ficha.
-        </p>
+        {interessado ? (
+          <p className="sub">
+            Um cupom só, no nome de {nome.split(" ")[0]}, para repassar a quem quiser convidar. Não precisa de cadastro de
+            parceiro agora: quando alguém usar no weevoedu.com, {nome.split(" ")[0]} vira parceiro ativo, o convidado conta
+            como indicado dele e o que faltar no cadastro aparece nas Pendências do Painel.
+          </p>
+        ) : (
+          <p className="sub">
+            Um cupom só, no nome de {nome.split(" ")[0]}, para repassar a quem quiser convidar. Quem usar no weevoedu.com vira
+            convidado dele e conta na aba Anfitriões e no agradecimento. O pacote numerado continua à parte, na ficha.
+          </p>
+        )}
         <label className="f">Código
           <input className="mono" value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\s+/g, "_"))} />
         </label>

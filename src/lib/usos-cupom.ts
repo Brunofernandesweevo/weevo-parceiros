@@ -124,7 +124,23 @@ export function usosDoCSV(texto: string): { usos: UsoCupom[]; erro?: string } {
 
 // ---------- resumo por quem convidou ----------
 
-type ContatoUso = { id: string; nome: string; empresa: string; cupom: string | null; ponto_contato: string; removido_em?: string | null; juntado_a?: string | null };
+type ContatoUso = {
+  id: string; nome: string; empresa: string; cupom: string | null; ponto_contato: string; removido_em?: string | null; juntado_a?: string | null;
+  status?: string; do_time?: boolean;
+};
+
+const SAIDAS_FUNIL = ["Faltou ao workshop", "Não tem interesse", "Não tem perfil para parceria nem para cliente"];
+// Cupom do card "Interessado em parceria" ainda sem cadastro de parceiro (migração 0025) cujo dono o servidor não mexe:
+// o uso fica em "Anfitriões não identificados" com este aviso. null = o uso liga ao dono normalmente.
+export function avisoDoCupomPendente(c: Pick<CupomAnfitriao, "anfitriao_id" | "contato_id">, porId: Map<string, ContatoUso>): string | null {
+  if (c.anfitriao_id || !c.contato_id) return null;
+  let d = porId.get(c.contato_id);
+  if (d?.removido_em && d.juntado_a) d = porId.get(d.juntado_a);
+  if (!d || d.removido_em) return "dono excluído";
+  if (d.do_time) return "dono é do time";
+  if (SAIDAS_FUNIL.includes(d.status || "")) return "dono numa saída do funil";
+  return null;
+}
 type UsoLido = Pick<UsoCupom, "codigo">;
 
 export type Origem = { tipo: "convite_parceiro" | "pacote" | "cortesia" | "ponto" | "fora"; quem: string; dono: string };
@@ -143,8 +159,14 @@ export function origemDoCodigo(contatos: ContatoUso[], codigos: Codigo[], avulso
   for (const c of codigos) mapa.set(c.codigo.toLowerCase(), { tipo: "pacote", quem: nomeDe(c.anfitriao_id), dono: nomeDe(c.anfitriao_id) });
   for (const c of avulsos) mapa.set(c.codigo.toLowerCase(), { tipo: "cortesia", quem: "Cortesia Weevo", dono: c.nome + (c.empresa ? ` (${c.empresa})` : "") });
   for (const c of doPonto) mapa.set(c.codigo.toLowerCase(), { tipo: "ponto", quem: c.ponto_contato, dono: c.contato_id ? nomeDe(c.contato_id) : "" });
-  // Cupom único do anfitrião conta como dele, igual ao pacote.
-  for (const c of doAnfitriao) mapa.set(c.codigo.toLowerCase(), { tipo: "pacote", quem: nomeDe(c.anfitriao_id), dono: nomeDe(c.anfitriao_id) });
+  // Cupom único do anfitrião conta como dele, igual ao pacote. O do card "Interessado em parceria" conta como do contato
+  // que recebeu, a não ser que ele tenha sido excluído, seja do time ou esteja numa saída do funil.
+  const porId = new Map(contatos.map((c) => [c.id, c]));
+  for (const c of doAnfitriao) {
+    if (avisoDoCupomPendente(c, porId)) continue;
+    const dono = c.anfitriao_id || c.contato_id || "";
+    mapa.set(c.codigo.toLowerCase(), { tipo: "pacote", quem: nomeDe(dono), dono: nomeDe(dono) });
+  }
   return (codigo: string): Origem => mapa.get(codigo.toLowerCase()) || { tipo: "fora", quem: "Código fora do sistema", dono: "" };
 }
 

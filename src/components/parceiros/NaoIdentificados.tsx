@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { codigosNaoIdentificados, criarClassificador, origemDoCodigo, rotuloClasse, soUsoProprio, type CodigoExterno, type LinhaExterno } from "@/lib/usos-cupom";
+import { avisoDoCupomPendente, codigosNaoIdentificados, criarClassificador, origemDoCodigo, rotuloClasse, soUsoProprio, type CodigoExterno, type LinhaExterno } from "@/lib/usos-cupom";
 import { contatosDoCodigo, donosDosCodigos, motivoCandidato, porQueParceiro, programaDoPerfil, resumoDoCodigo, rotuloCandidato, seloDono, viuWorkshop, type Candidato } from "@/lib/ligar-dados";
 import { dataBR } from "@/lib/parceiros";
 import { SAIDAS, cleanEmpresa } from "@/lib/regras";
@@ -58,6 +58,15 @@ export default function NaoIdentificados(ctx: Ctx) {
   const { avisoEl, avisar } = useAviso(sb, async () => { await recarregar(); await carregar(); });
 
   const origem = useMemo(() => origemDoCodigo(d.contatos, d.codigos, d.avulsos, nomeDe, d.cuponsPonto, d.cuponsAnfitriao), [d, nomeDe]);
+  // Cupom do card "Interessado em parceria" cujo dono foi excluído (ou é do time, ou está numa saída do funil): o uso fica aqui.
+  const avisoDono = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const cp of d.cuponsAnfitriao) {
+      const aviso = avisoDoCupomPendente(cp, d.porId);
+      if (aviso) m.set(cp.codigo.toLowerCase(), aviso);
+    }
+    return m;
+  }, [d.cuponsAnfitriao, d.porId]);
   const idsAnfitriao = useMemo(() => new Set(d.anfitrioes.map((a) => a.contato_id)), [d.anfitrioes]);
   // Uso próprio (cupom antigo com o nome da pessoa), convite repassado (dono no CRM) ou dono desconhecido.
   const classificar = useMemo(() => criarClassificador({ contatos: d.contatos, anfitrioes: idsAnfitriao, responsaveis: d.responsaveis, origem }), [d, idsAnfitriao, origem]);
@@ -242,7 +251,10 @@ export default function NaoIdentificados(ctx: Ctx) {
                     <button type="button" className="linkbtn" aria-expanded={aberto === l.codigo} aria-label={`Ver quem usou ${l.codigo}`}
                       onClick={() => setAberto(aberto === l.codigo ? null : l.codigo)}>{aberto === l.codigo ? "▾" : "▸"}</button>
                   </td>
-                  <td><b className="mono">{l.codigo}</b><br /><span className="sub">{visiveis(l).length} {visiveis(l).length === 1 ? "pessoa" : "pessoas"}</span></td>
+                  <td>
+                    <b className="mono">{l.codigo}</b><br /><span className="sub">{visiveis(l).length} {visiveis(l).length === 1 ? "pessoa" : "pessoas"}</span>
+                    {avisoDono.has(l.codigo.toLowerCase()) && <><br /><span className="chip n1">Cupom do card: {avisoDono.get(l.codigo.toLowerCase())}</span></>}
+                  </td>
                   <td>{quem(l)}</td>
                   <td>{classeDaLinha(l)}</td>
                   <td>{l.turmas.join(", ")}</td>

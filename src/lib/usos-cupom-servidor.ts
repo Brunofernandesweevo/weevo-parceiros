@@ -123,16 +123,25 @@ const nomeN = (t: string | null | undefined) => (t || "").normalize("NFD").repla
 // código próprio (o mesmo código serve a várias pessoas). Acha o convidado pelo WhatsApp, e-mail ou nome para não
 // duplicar. Devolve null se o código não é de nenhum anfitrião.
 export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: string, b: DadosInscricao) {
-  const { data: unico } = await admin.from("cupons_anfitriao").select("codigo, anfitriao_id, stripe_criado_em").ilike("codigo", escaparLike(codigo.trim())).maybeSingle();
+  const { data: unico } = await admin.from("cupons_anfitriao").select("*").ilike("codigo", escaparLike(codigo.trim())).maybeSingle();
   const { data: ligado } = unico ? { data: null } : await admin.from("codigos_externos").select("anfitriao_id")
     .eq("codigo", codigo.trim().toLowerCase()).eq("situacao", "anfitriao").maybeSingle();
-  const ext = unico || ligado;
-  if (!ext?.anfitriao_id) return null;
+  const ext = (unico || ligado) as { anfitriao_id: string | null; contato_id?: string | null } | null;
+  const donoId = ext?.anfitriao_id || ext?.contato_id;
+  if (!ext || !donoId) return null;
   // Se foi usado, o cupom existe no weevoedu.com.
   if (unico && !unico.stripe_criado_em) await admin.from("cupons_anfitriao").update({ stripe_criado_em: new Date().toISOString(), stripe_erro: null }).eq("codigo", unico.codigo);
   // O próprio dono usando o código (cupom antigo com o nome dele) não vira convidado dele mesmo.
-  const { data: dono } = await admin.from("contatos").select("telefone").eq("id", ext.anfitriao_id).maybeSingle();
+  const { data: dono } = await admin.from("contatos").select("telefone").eq("id", donoId).maybeSingle();
   if (oito(b.whatsapp).length === 8 && oito(dono?.telefone) === oito(b.whatsapp)) return null;
+  // Cupom do card "Interessado em parceria" usado pela primeira vez (migração 0025): o dono vira parceiro ativo.
+  // Dono excluído, do time ou numa saída do funil: devolve null e o uso fica em "Anfitriões não identificados".
+  if (unico && !ext.anfitriao_id) {
+    const { data: r } = await admin.rpc("ativar_dono_cupom", { p_codigo: unico.codigo });
+    const anf = (r as { anfitriao_id?: string } | null)?.anfitriao_id;
+    if (!anf) return null;
+    ext.anfitriao_id = anf;
+  }
   const dados = { nome: b.nome.trim() || "Sem nome", whatsapp: b.whatsapp, email: b.email.toLowerCase(), empresa: b.empresa, cargo: b.cargo, funcionarios: b.funcionarios };
   const edicaoId = await edicaoDaData(admin, b.data_evento);
   const { data: doAnf } = await admin.from("convidados").select("*").eq("anfitriao_id", ext.anfitriao_id);
@@ -155,7 +164,8 @@ export async function registrarConvidadoExterno(admin: SupabaseClient, codigo: s
   return { ok: true as const, acao: "convidado_criado", convidado_id: novo.id as string };
 }
 
-// Código de fora já ligado a um anfitrião: quem usou vira convidado dele (repetir não duplica).
+// Código de fora já ligado a um anfitrião (ou cupom do card que já tinha sido usado antes de ser criado no CRM): quem
+// usou vira convidado dele (repetir não duplica).
 export async function ligarUsosAoAnfitriao(admin: SupabaseClient, codigo: string) {
   const { data: usos } = await admin.from("usos_cupom").select("codigo, nome, email, whatsapp, empresa, turma, usado_em").ilike("codigo", escaparLike(codigo.trim()));
   let convidados = 0;

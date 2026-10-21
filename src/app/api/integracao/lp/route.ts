@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { tokenValido } from "@/lib/integracao";
 import { chaveUso, ehCodigo } from "@/lib/usos-cupom";
-import { avancarContatoPorCupom, registrarContatoPorCupomPonto, registrarConvidadoPorCodigo, registrarUsos } from "@/lib/usos-cupom-servidor";
+import { avancarContatoPorCupom, registrarContatoPorCupomPonto, registrarConvidadoExterno, registrarConvidadoPorCodigo, registrarUsos } from "@/lib/usos-cupom-servidor";
 
 // Chamado pela landing page (lp-weevo) quando uma inscrição é confirmada com um código.
 // Authorization: Bearer LP_WEBHOOK_TOKEN
@@ -34,6 +34,12 @@ export async function POST(req: NextRequest) {
     nome: txt("nome"), whatsapp: txt("whatsapp"), email: txt("email"), empresa: txt("empresa"), cargo: txt("cargo"),
     funcionarios: txt("funcionarios"), data_evento: txt("data_evento"),
   };
+
+  // 0) Cupom de vários usos do anfitrião (inclusive o do card "Interessado em parceria", que ativa o dono) ou código de
+  //    fora ligado a um anfitrião: quem usou vira convidado dele.
+  const ext = await registrarConvidadoExterno(admin, codigo, dados);
+  if (ext && !ext.ok) return NextResponse.json({ ok: false, erro: ext.erro }, { status: 500 });
+  if (ext) return NextResponse.json(ext);
 
   // 1) Código de anfitrião
   const conv = await registrarConvidadoPorCodigo(admin, codigo, dados);

@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { ETAPAS_ATIVO, ETAPAS_INDICOU, ETAPAS_VEIO, PERFIS, SAIDAS, SEMP, SEM_PERFIL, SEM_PONTO, STATUSES, bateBusca, cleanEmpresa, fmtWhen, msgAgradecimento, rotuloPerfil, type Contato } from "@/lib/regras";
-import { baixarCSV } from "@/lib/navegador";
+import { baixarCSV, copyText } from "@/lib/navegador";
 import { criarClassificador, origemDoCodigo, quemIndicou, type Indicacao } from "@/lib/usos-cupom";
-import { hojeSP } from "@/lib/parceiros";
+import { donoDoCupom, hojeSP, rotuloNaLP, type CupomAnfitriao } from "@/lib/parceiros";
 import { ROTULO_ENVIO, dadosFaltando, estadoIcp, etiquetaWorkshop, icpPontosContato, proximaMensagem, temPerfilParceiro } from "@/lib/workshop";
 import { erroAmigavel, type ContatoMin, type Ctx } from "./Crm";
 import ModalAgradecer from "../ModalAgradecer";
-import { Ficha, NovoParceiro } from "./Anfitrioes";
+import { CriarCupomAnfitriao, Ficha } from "./Anfitrioes";
+import { NoWeevo } from "./PontosContato";
 import { ModalDados, ModalExcluir, ModalIcp, ModalParceria } from "./ModalWorkshop";
 import ModalIndicados from "./ModalIndicados";
 import { possiveisDuplicados, validarTelefone } from "@/lib/ligar-dados";
@@ -39,13 +40,24 @@ export default function Funil(ctx: Ctx) {
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
   const [agradecer, setAgradecer] = useState<ContatoMin | null>(null);
-  const [cadastro, setCadastro] = useState<string | null>(null);
   const [ficha, setFicha] = useState<string | null>(null);
   const [indicados, setIndicados] = useState<string | null>(null);
   const [verIcp, setVerIcp] = useState<string | null>(null);
   const [completar, setCompletar] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [excluir, setExcluir] = useState<string | null>(null);
+  // Cupom direto no card "Interessado em parceria" (migração 0025).
+  const [cupomPara, setCupomPara] = useState<string | null>(null);
+  const [noSite, setNoSite] = useState<CupomAnfitriao | null>(null);
+  const cupomDe = useMemo(() => {
+    const m = new Map<string, CupomAnfitriao>();
+    for (const cp of d.cuponsAnfitriao) {
+      const dono = donoDoCupom(cp);
+      if (dono && !m.has(dono)) m.set(dono, cp);
+    }
+    return m;
+  }, [d.cuponsAnfitriao]);
+  const copiarCupom = async (codigo: string) => toast((await copyText(codigo)) ? `Cupom ${codigo} copiado` : "Não deu para copiar. Tente de novo.");
   const anfFicha = ficha ? d.anfitrioes.find((a) => a.contato_id === ficha) : undefined;
   // Dados ligados (migração 0024): dono provável de código, dado achado no site, duplicados e quem é do time.
   const { lig, recarregarLig } = useLigacoes(true);
@@ -126,24 +138,22 @@ export default function Funil(ctx: Ctx) {
     const c = d.porId.get(id);
     if (!c || statusDe(c) === st) return;
     if (st === FALTAM) return toast("Essa coluna é só de quem está sem algum dado. Use \"Completar dados\" no card.");
-    // "Anfitrião ativo" é o parceiro cadastrado e ativo: abre o cadastro (ou a ficha, para ativar).
-    // A etapa muda sozinha quando o parceiro fica Ativo.
-    if (st === "Anfitrião ativo" && !d.anfitrioes.some((a) => a.contato_id === id && a.situacao === "ativo")) {
-      if (d.anfitrioes.some((a) => a.contato_id === id)) {
-        setFicha(id);
-        return toast(`Para ir a "Anfitrião ativo", deixe ${c.nome.split(" ")[0]} como Ativo na ficha e salve.`);
-      }
-      return setCadastro(id);
-    }
     setMudou((m) => ({ ...m, [id]: st }));
     const { error } = await sb.rpc("mudar_status", { p_id: id, p_status: st });
     if (error) {
       setMudou((m) => { const n = { ...m }; delete n[id]; return n; });
       return toast(erroAmigavel(error));
     }
-    // A partir de "Anfitrião ativo" o banco cria o cadastro de anfitrião e os cupons (migração 0017).
+    // A partir de "Anfitrião ativo" o banco cria o cadastro de anfitrião e os cupons (migração 0017). Em "Anfitrião
+    // ativo", quem já tinha cadastro passa a Ativo e o que faltar vira pendência no Painel, sem travar (migração 0025).
     const virouAnfitriao = ETAPAS_ATIVO.includes(st) && !d.anfitrioes.some((a) => a.contato_id === id);
-    toast(`${c.nome.split(" ")[0]} agora em "${curto(st)}"${virouAnfitriao ? " e já aparece em Anfitriões, com cupons próprios" : ""}`);
+    let pendente = false;
+    if (st === "Anfitrião ativo") {
+      const { data: a, error: e2 } = await sb.rpc("ativar_parceiro", { p_contato: id });
+      if (e2 && !/Could not find the function|PGRST202/.test(e2.message)) toast(erroAmigavel(e2));
+      pendente = !!(a as { cadastro_pendente?: boolean } | null)?.cadastro_pendente;
+    }
+    toast(`${c.nome.split(" ")[0]} agora em "${curto(st)}"${virouAnfitriao ? " e já aparece em Anfitriões, com cupons próprios" : ""}${pendente ? ". O que falta no cadastro está nas Pendências do Painel." : ""}`);
     await recarregar();
     setMudou((m) => { const n = { ...m }; delete n[id]; return n; });
     // Já indicou: pergunta quem foi indicado, para contar e agradecer na aba Anfitriões.
@@ -283,6 +293,20 @@ export default function Funil(ctx: Ctx) {
                           <button type="button" className="primary" style={{ marginTop: 4, width: "100%", justifyContent: "center" }} onClick={() => criarAnfitriao(c)}>Criar anfitrião</button>
                         </div>
                       )}
+                      {statusDe(c) === "Interessado em parceria" && !c.do_time && !mudou[c.id] && (() => {
+                        const cp = cupomDe.get(c.id);
+                        return cp ? (
+                          <div className="kb-indicou">
+                            Cupom: <b className="mono">{cp.codigo}</b>{" "}
+                            <button type="button" className="linkbtn" onClick={() => copiarCupom(cp.codigo)} aria-label={`Copiar o cupom ${cp.codigo}`}>Copiar</button>
+                          </div>
+                        ) : (
+                          <button type="button" className="primary" style={{ marginTop: 4, width: "100%", justifyContent: "center" }} onClick={() => setCupomPara(c.id)}
+                            title={`Criar o cupom de ${c.nome.split(" ")[0]} para repassar a quem quiser convidar`}>
+                            Criar cupom
+                          </button>
+                        );
+                      })()}
                       {anfitriaoDe.has(c.id) && <div className="kb-indicou">Anfitrião: <b>{ctx.nomeDe(anfitriaoDe.get(c.id)!)}</b></div>}
                       <div className="kb-chips">
                         {c.tipo && <span className={`chip ${c.tipo === "Parceiro" ? "parc" : "cli"}`}>{rotuloPerfil(c.tipo)}</span>}
@@ -353,9 +377,12 @@ export default function Funil(ctx: Ctx) {
         })}
       </div>
 
-      {cadastro && (
-        <NovoParceiro {...ctx} inicial={cadastro} fechar={() => setCadastro(null)}
-          abrir={(id) => { setCadastro(null); setFicha(id); toast("Parceiro cadastrado. Para ir a \"Anfitrião ativo\", complete o ICP, marque Ativo e salve."); }} />
+      {cupomPara && (
+        <CriarCupomAnfitriao {...ctx} anfitriao={cupomPara} interessado fechar={() => setCupomPara(null)}
+          naoCriadoNoSite={(cp) => { setCupomPara(null); setNoSite(cp); }} />
+      )}
+      {noSite && (
+        <NoWeevo {...ctx} cupom={noSite} tipo="anfitriao" parceiro={rotuloNaLP("pacote", ctx.nomeDe(donoDoCupom(noSite)))} fechar={() => setNoSite(null)} />
       )}
       {ic && <ModalIndicados ctx={ctx} c={ic} fechar={() => setIndicados(null)} />}
       {anfFicha && <Ficha {...ctx} a={anfFicha} fechar={() => setFicha(null)} />}

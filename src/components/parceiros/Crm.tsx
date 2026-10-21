@@ -257,13 +257,19 @@ export function erroAmigavel(e: unknown) {
   if (/base_de_anfitriao/.test(m)) return "Já existe um anfitrião com esse nome no código. Fale com o admin.";
   if (/base_de_ponto_contato/.test(m)) return "Esse nome no código já é usado nos cupons de um ponto de contato. Escolha outro.";
   if (/ponto_invalido/.test(m)) return "Escolha um ponto de contato.";
-  if (/quantidade_invalida/.test(m)) return "A quantidade precisa ser de 1 a 20.";
+  if (/quantidade_invalida/.test(m)) return "A quantidade (ou o limite de usos) precisa ser 1 ou mais (a quantidade vai até 20).";
+  if (/contato_do_time/.test(m)) return "Essa pessoa está marcada como do time Weevo/Grupo SB e não recebe cupom de parceiro.";
+  if (/contato_nao_encontrado/.test(m)) return "Não achei esse contato (pode ter sido excluído). Recarregue a página.";
+  // A tela chamou uma função que não existe no banco: falta colar a migração no Supabase.
+  const semFuncao = /Could not find the function public\.(\w+)/.exec(m);
+  if (semFuncao || /PGRST202/.test(m)) return `Falta aplicar a atualização do banco no Supabase (a função ${semFuncao?.[1] || ""} não existe lá). Cole o SQL da migração mais recente e tente de novo.`;
   if (/so_admin/.test(m)) return "Só o admin pode fazer isso.";
   if (/texto_vazio/.test(m)) return "O texto não pode ficar vazio.";
   if (/anfitriao_nao_encontrado/.test(m)) return "Não achei esse anfitrião. Recarregue a página.";
   if (/codigo_invalido/.test(m)) return "Código inválido.";
   if (/e_anfitriao/.test(m)) return "Essa pessoa é anfitriã cadastrada. Para tirar, mude a situação dela na ficha do parceiro.";
   if (/comissao_precisa_ser_aprovada/.test(m)) return "Aprove a comissão antes de marcar como paga.";
-  if (/so_operacao|row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso.";
-  return "Não consegui salvar. Tente de novo.";
+  if (/so_operacao|row-level security|permission denied/i.test(m)) return "Seu usuário não tem permissão para isso. Só Admin e Operação podem.";
+  // Erro sem tradução: mostra o detalhe para dar para saber o que houve.
+  return m ? `Não consegui salvar. Detalhe: ${m.slice(0, 160)}` : "Não consegui salvar. Tente de novo.";
 }

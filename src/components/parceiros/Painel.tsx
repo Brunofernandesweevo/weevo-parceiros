@@ -27,7 +27,7 @@ export default function Painel({ d, nomeDe, irPara }: Ctx) {
   const mostradas = verTodas ? pend : pend.slice(0, 15);
 
   const abaDe = (tipo: string) =>
-    tipo === "Comissão" ? "comissoes" : ["Anfitrião", "Check-in"].includes(tipo) ? "edicoes" : ["Códigos", "Lembrete", "Stripe"].includes(tipo) ? "anfitrioes" : "convidados";
+    tipo === "Comissão" ? "comissoes" : ["Anfitrião", "Check-in"].includes(tipo) ? "edicoes" : ["Códigos", "Lembrete", "Stripe", "Cadastro"].includes(tipo) ? "anfitrioes" : "convidados";
 
   return (
     <>

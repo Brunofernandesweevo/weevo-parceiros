@@ -42,7 +42,7 @@ export async function GET() {
       todos<Codigo>(admin, "codigos", "codigo, anfitriao_id", "codigo"),
       todos<CupomAvulso>(admin, "cupons_avulsos", "codigo, nome, empresa", "codigo"),
       todos<CupomPonto>(admin, "cupons_ponto", "codigo, ponto_contato, contato_id", "codigo").catch(() => []),
-      todos<CupomAnfitriao>(admin, "cupons_anfitriao", "codigo, anfitriao_id", "codigo").catch(() => []),
+      todos<CupomAnfitriao>(admin, "cupons_anfitriao", "*", "codigo").catch(() => []),
       todos<CodigoExterno>(admin, "codigos_externos", "*", "codigo").catch(() => []),
       todos<Lead & { email: string; empresa: string; situacao: string; whatsapp_questionario?: string }>(admin, "usos_cupom",
         "chave, codigo, nome, email, whatsapp, whatsapp_questionario, empresa, situacao, turma, usado_em", "id"),

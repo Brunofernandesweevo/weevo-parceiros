@@ -33,6 +33,8 @@ export type Anfitriao = {
   usos_por_codigo: number;
   motivo_parceria: string;
   agradecido_em?: string | null; // dia do último agradecimento (AAAA-MM-DD)
+  // Migração 0025: cadastro criado sozinho (cupom do card usado), com campos a completar.
+  cadastro_pendente?: boolean;
   criado_em?: string;
 };
 
@@ -90,13 +92,28 @@ export type CupomPonto = {
 // Cupom único do anfitrião (migração 0020): um cupom no nome dele, usado por várias pessoas.
 export type CupomAnfitriao = {
   codigo: string;
-  anfitriao_id: string;
+  // Vazio enquanto o cupom do card "Interessado em parceria" não foi usado (migração 0025): o dono é o contato_id.
+  anfitriao_id: string | null;
+  contato_id?: string | null;
   desconto: number;
   max_usos: number | null; // null = sem limite
   stripe_criado_em: string | null;
   stripe_erro: string | null;
   criado_em: string;
 };
+
+// Dono do cupom único: o anfitrião ou, antes do primeiro uso, o contato que recebeu o cupom no card.
+export const donoDoCupom = (c: Pick<CupomAnfitriao, "anfitriao_id" | "contato_id">) => c.anfitriao_id || c.contato_id || "";
+
+// O que falta no cadastro criado sozinho (Pendências do Painel). Não trava nada.
+export function faltasDoCadastro(a: Anfitriao) {
+  if (!a.cadastro_pendente) return [];
+  const f: string[] = [];
+  if (!a.motivo_parceria?.trim() || a.motivo_parceria.startsWith("Cadastro automático")) f.push("por que é parceiro");
+  f.push("regra da parceria");
+  if (a.programa === "parceiro" && !a.retribuicao) f.push("retribuição");
+  return f;
+}
 
 export type Convidado = {
   id: string;
@@ -386,6 +403,12 @@ export function pendencias(
       for (const c of daEdicao.filter((x) => x.etapa === "Presente" && !x.closer_em))
         p.push({ tipo: "Closer", texto: `Closer: ligar para ${c.nome} (presente em ${dataBR(e.data)})`, quando: passou > 2 ? "atrasada" : "hoje", convidado_id: c.id });
     }
+  }
+
+  // Cadastro de parceiro criado sozinho pelo cupom do card (migração 0025): completar, sem travar nada.
+  for (const a of an) {
+    const falta = faltasDoCadastro(a);
+    if (falta.length) p.push({ tipo: "Cadastro", texto: `Completar cadastro do parceiro ${nomeDe(a.contato_id)}: falta ${juntarNomes(falta)}`, quando: "hoje", anfitriao_id: a.contato_id });
   }
 
   // Comissões.
