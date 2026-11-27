@@ -3,14 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, ETAPAS, MOTIVACOES, ORDEM, alertas, progresso, rotuloD, type EtapaId, type Mensagem, type Parceiro } from "@/lib/collab";
+import { ETAPA, ETAPAS, MOTIVACOES, ORDEM, alertas, type EtapaId, type Mensagem, type Parceiro } from "@/lib/collab";
 import Logo from "./Logo";
 import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
 import MensagensPadrao from "./MensagensPadrao";
-
-// Colunas do funil: as etapas do POP e, no fim, quem pediu para colocar para depois.
-const COLUNAS: EtapaId[] = [...ORDEM, "depois"];
+import Funil from "./Funil";
 
 type Aba = "funil" | "sugestoes" | "mensagens" | "todos";
 const CHAVE_ABA = "weevo-collab-aba";
@@ -35,8 +33,6 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   const [quem, setQuem] = useState("");
   const [novo, setNovo] = useState(false);
   const [aviso, setAviso] = useState("");
-  const [arrastando, setArrastando] = useState<string | null>(null);
-  const [sobre, setSobre] = useState<EtapaId | null>(null);
 
   useEffect(() => {
     try {
@@ -91,10 +87,8 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   };
 
   // Arrastar o card para outra coluna muda a etapa, como clicar na etapa no painel do parceiro.
-  const soltar = async (etapa: EtapaId) => {
-    const p = parceiros.find((x) => x.id === arrastando);
-    setArrastando(null);
-    setSobre(null);
+  const mover = async (id: string, etapa: EtapaId) => {
+    const p = parceiros.find((x) => x.id === id);
     if (!p || p.etapa === etapa) return;
     if (await acoes.salvar(p.id, { etapa })) avisar(`${p.nome} → ${ETAPA[etapa].nome}`);
   };
@@ -178,29 +172,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               <div className="wv-kpi"><div className="v">{comAlerta.length}</div><div className="r">com alerta do POP</div></div>
             </div>
 
-            <div className="wv-funil">
-              {COLUNAS.map((id, i) => {
-                const lista = porEtapa.get(id) || [];
-                const fora = !ORDEM.includes(id);
-                return (
-                  <section key={id} className={`wv-col${fora ? " fora" : ""}${sobre === id ? " sobre" : ""}`} aria-label={ETAPA[id].nome}
-                    onDragOver={(e) => { if (!arrastando) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (sobre !== id) setSobre(id); }}
-                    onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre((s) => (s === id ? null : s)); }}
-                    onDrop={(e) => { e.preventDefault(); soltar(id); }}>
-                    <div className="wv-col-h">
-                      {!fora && <span className="num">{String(i + 1).padStart(2, "0")}</span>}
-                      <h3>{ETAPA[id].nome}</h3>
-                      <span className="q">{lista.length}</span>
-                    </div>
-                    {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
-                    {lista.map((p) => (
-                      <Card key={p.id} p={p} onClick={() => setAberto(p.id)} arrastando={arrastando === p.id}
-                        onDragStart={() => setArrastando(p.id)} onDragEnd={() => { setArrastando(null); setSobre(null); }} />
-                    ))}
-                  </section>
-                );
-              })}
-            </div>
+            <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover} />
             {(porEtapa.get("descartado")?.length || 0) > 0 && (
               <p className="wv-descartados">
                 Não seguiram: {porEtapa.get("descartado")!.map((p, i) => (
@@ -257,36 +229,6 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
       {novo && <NovoParceiro acoes={acoes} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
       {aviso && <div className="wv-aviso" role="status">{aviso}</div>}
     </div>
-  );
-}
-
-function Card({ p, onClick, arrastando, onDragStart, onDragEnd }: {
-  p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
-}) {
-  const al = alertas(p);
-  const pr = progresso(p);
-  return (
-    <button className={`wv-card${arrastando ? " arrastando" : ""}`} onClick={onClick} draggable
-      title="Clique para abrir ou arraste para outra coluna"
-      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); onDragStart(); }}
-      onDragEnd={onDragEnd}>
-      <span className="nm">{p.nome}</span>
-      {p.empresa && <span className="em">{p.empresa}</span>}
-      {al.map((a) => (
-        <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>
-      ))}
-      <span className="rod">
-        {p.motivacao && p.motivacao !== "A descobrir" && <span className="wv-tag">{p.motivacao}</span>}
-        {p.data_collab && <span className="wv-tag t">{rotuloD(p.data_collab)} · {fmtData(p.data_collab)}</span>}
-        {p.quem_aborda && p.quem_aborda !== "Bruno" && <span className="wv-tag">{p.quem_aborda}</span>}
-      </span>
-      {pr.total > 0 && (
-        <>
-          <span className="wv-barra" aria-hidden><i style={{ width: `${(pr.feitos / pr.total) * 100}%` }} /></span>
-          <span className="wv-mut" style={{ fontSize: 12 }}>{pr.feitos} de {pr.total} passos</span>
-        </>
-      )}
-    </button>
   );
 }
 
