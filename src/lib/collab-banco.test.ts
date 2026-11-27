@@ -28,6 +28,14 @@ describe("migração 0026 (CRM novo do Workshop em Collab)", () => {
     expect(p.rows[0].atualizado_por).toBe("bruno@teste.com");
   });
 
+  it("aceita a etapa Pediu para colocar para depois (migração 0027)", async () => {
+    const db = await novoBanco();
+    const { rows } = await db.query<{ id: string }>("insert into public.collab_parceiros (nome) values ('Ana') returning id");
+    await db.query("update public.collab_parceiros set etapa = 'depois' where id = $1", [rows[0].id]);
+    const r = await db.query<{ etapa: string }>("select etapa from public.collab_parceiros where id = $1", [rows[0].id]);
+    expect(r.rows[0].etapa).toBe("depois");
+  });
+
   it("recusa etapa que não existe", async () => {
     const db = await novoBanco();
     await expect(db.query("insert into public.collab_parceiros (nome, etapa) values ('x', 'qualquer')")).rejects.toThrow();

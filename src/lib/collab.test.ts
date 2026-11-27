@@ -103,4 +103,8 @@ describe("planilha → sistema", () => {
     expect(p.etapa).toBe("acordo");
     expect(mesclarLinha({ etapa: "descartado", planilha_ultimo: {} }, { nome: "x", abordado: true }).etapa).toBeUndefined();
   });
+  it("não tira da planilha quem pediu para colocar para depois", () => {
+    expect(mesclarLinha({ etapa: "depois", planilha_ultimo: {} }, { nome: "x", abordado: true, data_collab: "12/12/2026" }).etapa).toBeUndefined();
+    expect(ORDEM).not.toContain("depois");
+  });
 });

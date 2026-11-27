@@ -81,6 +81,7 @@
 .wv-card[draggable=true]:active{cursor:grabbing}
 .wv-card.arrastando{opacity:.45}
 .wv-col.sobre{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.wv-col.fora{background:transparent;border-style:dashed}
 .wv-card .nm{font-weight:500}
 .wv-card .em{font-size:13px;color:var(--muted)}
 .wv-card .rod{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}

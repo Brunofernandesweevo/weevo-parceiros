@@ -110,6 +110,16 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar 
               {p.motivo_saida && <p className="wv-mut">Motivo: {p.motivo_saida}</p>}
               <div className="wv-linha"><button className="wv-b" onClick={() => moverPara("a_abordar")}>Voltar para Parceiros a abordar</button></div>
             </div>
+          ) : p.etapa === "depois" ? (
+            <div className="wv-bloco">
+              <h3>Pediu para colocar para depois</h3>
+              <p className="wv-mut">O parceiro não disse não: pediu para falar mais tarde. Anote em Resposta ou Observação quando ele quer ser procurado. Na hora de retomar, volte o card para a etapa em que ele estava.</p>
+              {(p.resposta || p.observacao) && <p className="wv-mut">{[p.resposta, p.observacao].filter(Boolean).join(" · ")}</p>}
+              <div className="wv-linha">
+                <button className="wv-b p" onClick={() => moverPara("abordado")}>Retomar: voltar para Abordado</button>
+                <button className="wv-b" onClick={() => moverPara("a_abordar")}>Voltar para Parceiros a abordar</button>
+              </div>
+            </div>
           ) : (
             <>
               {al.map((a) => (
@@ -195,6 +205,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar 
                   </div>
                 )}
                 <div className="wv-linha">
+                  {!saindo && <button className="wv-b s" onClick={() => moverPara("depois")}>Pediu para colocar para depois</button>}
                   {!saindo ? <button className="wv-b s" onClick={() => setSaindo(true)}>Não seguiu</button> : (
                     <>
                       <input placeholder="Motivo (ex.: pediu para não receber mais contato)" value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ flex: 1, minWidth: 200 }} />

@@ -9,6 +9,9 @@ import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
 import MensagensPadrao from "./MensagensPadrao";
 
+// Colunas do funil: as etapas do POP e, no fim, quem pediu para colocar para depois.
+const COLUNAS: EtapaId[] = [...ORDEM, "depois"];
+
 type Aba = "funil" | "sugestoes" | "mensagens" | "todos";
 const CHAVE_ABA = "weevo-collab-aba";
 
@@ -176,19 +179,20 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
 
             <div className="wv-funil">
-              {ORDEM.map((id, i) => {
+              {COLUNAS.map((id, i) => {
                 const lista = porEtapa.get(id) || [];
+                const fora = !ORDEM.includes(id);
                 return (
-                  <section key={id} className={`wv-col${sobre === id ? " sobre" : ""}`} aria-label={ETAPA[id].nome}
+                  <section key={id} className={`wv-col${fora ? " fora" : ""}${sobre === id ? " sobre" : ""}`} aria-label={ETAPA[id].nome}
                     onDragOver={(e) => { if (!arrastando) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (sobre !== id) setSobre(id); }}
                     onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre((s) => (s === id ? null : s)); }}
                     onDrop={(e) => { e.preventDefault(); soltar(id); }}>
                     <div className="wv-col-h">
-                      <span className="num">{String(i + 1).padStart(2, "0")}</span>
+                      {!fora && <span className="num">{String(i + 1).padStart(2, "0")}</span>}
                       <h3>{ETAPA[id].nome}</h3>
                       <span className="q">{lista.length}</span>
                     </div>
-                    {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : "Vazio"}</div>}
+                    {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
                     {lista.map((p) => (
                       <Card key={p.id} p={p} onClick={() => setAberto(p.id)} arrastando={arrastando === p.id}
                         onDragStart={() => setArrastando(p.id)} onDragEnd={() => { setArrastando(null); setSobre(null); }} />

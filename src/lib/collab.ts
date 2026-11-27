@@ -3,7 +3,7 @@
 // (as mesmas da planilha): nada de texto inventado aqui.
 
 export type EtapaId =
-  | "a_abordar" | "abordado" | "reuniao" | "acordo" | "kit" | "presenca" | "workshop" | "pos" | "concluido" | "descartado";
+  | "a_abordar" | "abordado" | "reuniao" | "acordo" | "kit" | "presenca" | "workshop" | "pos" | "concluido" | "depois" | "descartado";
 
 export type Link = { rotulo: string; url: string };
 export type Passo = { id: string; texto: string; dono?: string };
@@ -145,14 +145,20 @@ export const ETAPAS: Etapa[] = [
     id: "concluido", nome: "Concluído", pop: "", dono: "", prazo: "", pronto: "", passos: [], links: [],
   },
   {
+    // Fora da sequência do POP, como "Não seguiu": o parceiro não disse não, só pediu para falar mais tarde.
+    id: "depois", nome: "Pediu para colocar para depois", pop: "", dono: "Bruno", prazo: "", pronto: "", passos: [], links: [],
+  },
+  {
     id: "descartado", nome: "Não seguiu", pop: "", dono: "", prazo: "", pronto: "", passos: [], links: [],
     atencao: ["Quem pediu para não receber mais contato sai da lista na hora."],
   },
 ];
 
 export const ETAPA = Object.fromEntries(ETAPAS.map((e) => [e.id, e])) as Record<EtapaId, Etapa>;
-// Ordem do funil (Não seguiu fica de fora: não é um passo à frente).
+// Ordem do funil ("Pediu para colocar para depois" e "Não seguiu" ficam de fora: não são um passo à frente).
 export const ORDEM: EtapaId[] = ["a_abordar", "abordado", "reuniao", "acordo", "kit", "presenca", "workshop", "pos", "concluido"];
+// Etapas que saem da sequência: a planilha nunca tira o parceiro delas.
+export const FORA_DA_SEQUENCIA: EtapaId[] = ["depois", "descartado"];
 export const MOTIVACOES = ["A descobrir", "Dinheiro", "Status", "Social"] as const;
 export const CONTRAPARTIDAS = ["10% de comissão", "20% de desconto na Imersão"] as const;
 
@@ -328,7 +334,7 @@ export function mesclarLinha(atual: (Partial<Parceiro> & { planilha_ultimo?: Rec
   const etapaAtual = (atual?.etapa as EtapaId | undefined) || null;
   const nova = valores.etapa as EtapaId;
   if (!etapaAtual) patch.etapa = nova;
-  else if (etapaAtual !== "descartado" && ORDEM.indexOf(nova) > ORDEM.indexOf(etapaAtual)) patch.etapa = nova;
+  else if (!FORA_DA_SEQUENCIA.includes(etapaAtual) && ORDEM.indexOf(nova) > ORDEM.indexOf(etapaAtual)) patch.etapa = nova;
 
   patch.planilha_ultimo = valores;
   return patch;
