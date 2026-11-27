@@ -200,6 +200,7 @@ export default function Crm({ email, admin }: { email: string; admin: boolean })
         <div className="top-right">
           <div className="user">
             <span>{email}</span>
+            <a className="linkbtn" href="/collab" style={{ background: "#177D81", color: "#fff", borderColor: "#177D81" }}>Ir para o CRM novo</a>
             <a className="linkbtn" href="/">Convites</a>
             {admin && <a className="linkbtn" href="/admin">Administração</a>}
           </div>

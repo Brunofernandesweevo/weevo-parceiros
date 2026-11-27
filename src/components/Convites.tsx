@@ -699,6 +699,7 @@ export default function Convites({ email, admin, operacao = false, veTudo = true
           </div>
           <div className="user">
             <span>{nomes[email] || email}</span>
+            {operacao && <a className="linkbtn" href="/collab">CRM novo</a>}
             {operacao && <a className="linkbtn" href="/parceiros">CRM de Parceiros</a>}
             {admin && <a className="linkbtn" href="/admin">Administração</a>}
             <form action="/auth/sair" method="post">

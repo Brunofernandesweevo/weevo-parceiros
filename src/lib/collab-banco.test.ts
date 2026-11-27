@@ -1,0 +1,45 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { comoUsuario, novoBanco } from "./banco-teste";
+
+describe("migração 0026 (CRM novo do Workshop em Collab)", () => {
+  beforeAll(async () => { await novoBanco(); }, 120000);
+  it("traz as 4 mensagens padrão da planilha, uma padrão em a abordar", async () => {
+    const db = await novoBanco();
+    const r = await db.query<{ forma: string; etapa: string; padrao: boolean }>("select forma, etapa, padrao from public.collab_mensagens order by ordem");
+    expect(r.rows.map((m) => m.forma)).toEqual([
+      "Workshop em Collab", "Workshop segmentado (Plano)", "Collab: sigo a conversa que o Raí começou", "Collab: como funciona (continuação da conversa)",
+    ]);
+    expect(r.rows.filter((m) => m.padrao && m.etapa === "a_abordar")).toHaveLength(1);
+  });
+
+  it("grava o histórico ao criar e ao mudar de etapa, com quem mudou", async () => {
+    const db = await novoBanco();
+    const { rows } = await db.query<{ id: string }>("insert into public.collab_parceiros (nome) values ('Carlos Lima') returning id");
+    const id = rows[0].id;
+    await db.query("update public.collab_parceiros set etapa = 'abordado' where id = $1", [id]);
+    await db.query("update public.collab_parceiros set observacao = 'x' where id = $1", [id]);
+    const h = await db.query<{ tipo: string; de: string | null; para: string; usuario_email: string }>(
+      "select tipo, de, para, usuario_email from public.collab_historico where parceiro_id = $1 order by id", [id]);
+    expect(h.rows).toEqual([
+      { tipo: "criado", de: null, para: "a_abordar", usuario_email: "bruno@teste.com" },
+      { tipo: "etapa", de: "a_abordar", para: "abordado", usuario_email: "bruno@teste.com" },
+    ]);
+    const p = await db.query<{ atualizado_por: string }>("select atualizado_por from public.collab_parceiros where id = $1", [id]);
+    expect(p.rows[0].atualizado_por).toBe("bruno@teste.com");
+  });
+
+  it("recusa etapa que não existe", async () => {
+    const db = await novoBanco();
+    await expect(db.query("insert into public.collab_parceiros (nome, etapa) values ('x', 'qualquer')")).rejects.toThrow();
+  });
+
+  it("quem não é do time de operação não vê nada", async () => {
+    const db = await novoBanco();
+    await db.query("insert into public.collab_parceiros (nome) values ('Carlos Lima')");
+    await db.exec("grant usage on schema public to authenticated; grant select on public.collab_parceiros to authenticated;");
+    await comoUsuario(db, { sub: "00000000-0000-0000-0000-000000000009", email: "fora@teste.com", role: "authenticated" });
+    await db.exec("set role authenticated");
+    const r = await db.query("select * from public.collab_parceiros");
+    expect(r.rows).toHaveLength(0);
+  });
+});

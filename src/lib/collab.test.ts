@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import {
+  ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro,
+} from "./collab";
+
+const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
+
+function parceiro(extra: Partial<Parceiro> = {}): Parceiro {
+  return {
+    id: "1", nome: "Carlos Lima", empresa: "NTW", whatsapp: "(84) 99107-3249", segmento: "", motivacao: "A descobrir",
+    quem_aborda: "Bruno", forma_abordagem: "", etapa: "a_abordar", etapa_desde: "2026-11-27T10:00:00Z", resposta: "",
+    abordado_em: null, data_collab: null, hora_collab: "", contrapartida: "", cupom: "", lp_url: "", inscritos: null,
+    presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, motivo_saida: "", origem: "sistema",
+    criado_em: "2026-11-27T10:00:00Z", atualizado_em: "", atualizado_por: "", ...extra,
+  };
+}
+
+describe("etapas do POP", () => {
+  it("tem as etapas na ordem do funil, de a abordar ao concluído", () => {
+    expect(ORDEM[0]).toBe("a_abordar");
+    expect(ORDEM.at(-1)).toBe("concluido");
+    expect(proximaEtapa("kit")).toBe("presenca");
+    expect(proximaEtapa("concluido")).toBeNull();
+    for (const e of ETAPAS) expect(new Set(e.passos.map((p) => p.id)).size).toBe(e.passos.length);
+  });
+});
+
+describe("mensagens", () => {
+  it("troca {nome} pelo primeiro nome e {remetente} por quem aborda, como na planilha", () => {
+    expect(montarMensagem("Oi, {nome}! Aqui é o {remetente}.", { nome: "CARLOS MEDEIROS", quem_aborda: "Raí" })).toBe("Oi, Carlos! Aqui é o Raí.");
+  });
+  it("põe a escolhida no card primeiro, depois a padrão", () => {
+    const m = (forma: string, padrao = false, etapa = "a_abordar"): Mensagem => ({ id: 1, forma, etapa, texto: "", padrao, ordem: 0 });
+    const lista = [m("B"), m("A", true), m("C", false, "abordado")];
+    expect(mensagensDaEtapa(lista, "a_abordar").map((x) => x.forma)).toEqual(["A", "B"]);
+    expect(mensagensDaEtapa(lista, "a_abordar", "B").map((x) => x.forma)).toEqual(["B", "A"]);
+  });
+  it("monta o link do WhatsApp com DDI 55", () => {
+    expect(linkWhats("(84) 99107-3249", "oi")).toBe("https://wa.me/5584991073249?text=oi");
+    expect(linkWhats("", "oi")).toBe("");
+  });
+});
+
+describe("prazos e alertas (POP, seção 09)", () => {
+  it("conta só dias úteis", () => {
+    expect(diasUteisDesde("2026-11-25", agora)).toBe(2); // qua → sex
+    expect(diasUteisDesde("2026-11-21", agora)).toBe(5); // sáb → sex
+  });
+  it("mostra D-n, D0 e D+n", () => {
+    expect(rotuloD("2026-12-07", agora)).toBe("D-10");
+    expect(rotuloD("2026-11-27", agora)).toBe("D0 (hoje)");
+    expect(rotuloD("2026-11-26", agora)).toBe("D+1");
+  });
+  it("avisa a 1ª mensagem atrasada depois de 2 dias úteis", () => {
+    expect(alertas(parceiro({ etapa_desde: "2026-11-26T10:00:00Z" }), agora)).toEqual([]);
+    expect(alertas(parceiro({ etapa_desde: "2026-11-25T10:00:00Z" }), agora)[0].texto).toMatch(/1ª mensagem/);
+  });
+  it("avisa D-10 sem post e D-7 com menos de 15 inscritos no kit", () => {
+    const p = parceiro({ etapa: "kit", data_collab: "2026-12-04", inscritos: 9, checklist: { kit_entregue: "x" } });
+    expect(alertas(p, agora).map((a) => a.texto)).toEqual(["D-10 sem post de divulgação", "D-7 com menos de 15 inscritos: plano B"]);
+  });
+  it("avisa data fechada sem sala e D+1 sem relatório", () => {
+    expect(alertas(parceiro({ etapa: "acordo", data_collab: "2026-12-20" }), agora)[0].texto).toBe("Data fechada sem sala reservada");
+    expect(alertas(parceiro({ etapa: "pos", data_collab: "2026-11-26" }), agora)[0].texto).toBe("D+1 sem relatório ao parceiro");
+    expect(alertas(parceiro({ etapa: "pos", data_collab: "2026-11-26", checklist: { relatorio: "x" } }), agora)).toEqual([]);
+  });
+  it("avisa reunião aceita há 7 dias sem data", () => {
+    expect(alertas(parceiro({ etapa: "reuniao", etapa_desde: "2026-11-19T10:00:00Z" }), agora)[0].texto).toMatch(/sem data/);
+    expect(alertas(parceiro({ etapa: "reuniao", etapa_desde: "2026-11-24T10:00:00Z" }), agora)).toEqual([]);
+  });
+});
+
+describe("planilha → sistema", () => {
+  it("reconhece datas da planilha", () => {
+    expect(dataISO("24/11/2026")).toBe("2026-11-24");
+    expect(dataISO("2026-11-24T03:00:00.000Z")).toBe("2026-11-24");
+    expect(dataISO("")).toBe("");
+  });
+  it("usa os 8 últimos dígitos ou o nome como chave", () => {
+    expect(chavePessoa("Carlos", "(84) 99107-3249")).toBe("91073249");
+    expect(chavePessoa("Rafaela  Salés", "")).toBe("n:rafaela sales");
+  });
+  it("define a etapa pela linha: data da collab > abordado > a abordar", () => {
+    expect(etapaDaPlanilha({ nome: "x" })).toBe("a_abordar");
+    expect(etapaDaPlanilha({ nome: "x", abordado: "TRUE" })).toBe("abordado");
+    expect(etapaDaPlanilha({ nome: "x", abordado: true, data_collab: "12/12/2026" })).toBe("acordo");
+  });
+  it("linha nova entra com todos os campos", () => {
+    const p = mesclarLinha(null, { nome: "Carlos Lima", empresa: "NTW", whatsapp: "84991073249", abordado: "TRUE", abordado_em: "24/11/2026" });
+    expect(p).toMatchObject({ nome: "Carlos Lima", empresa: "NTW", whatsapp: "84991073249", etapa: "abordado", abordado_em: "2026-11-24" });
+  });
+  it("não desfaz o que foi editado no sistema quando a planilha não mudou", () => {
+    const primeira = mesclarLinha(null, { nome: "Carlos Lima", empresa: "NTW" });
+    const atual = { etapa: "kit" as const, empresa: "NTW Contabilidade", planilha_ultimo: primeira.planilha_ultimo as Record<string, string> };
+    const p = mesclarLinha(atual, { nome: "Carlos Lima", empresa: "NTW", observacao: "novo" });
+    expect(p.empresa).toBeUndefined();
+    expect(p.observacao).toBe("novo");
+    expect(p.etapa).toBeUndefined(); // kit está à frente de a abordar: não volta
+  });
+  it("anda a etapa para a frente quando a planilha avança", () => {
+    const p = mesclarLinha({ etapa: "abordado", planilha_ultimo: {} }, { nome: "x", abordado: true, data_collab: "12/12/2026" });
+    expect(p.etapa).toBe("acordo");
+    expect(mesclarLinha({ etapa: "descartado", planilha_ultimo: {} }, { nome: "x", abordado: true }).etapa).toBeUndefined();
+  });
+});

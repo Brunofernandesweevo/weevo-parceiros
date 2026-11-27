@@ -1,0 +1,335 @@
+// Regras do CRM novo do Workshop em Collab (POP-COL-001 v1.8, 26/11/2026).
+// Etapas, passo a passo, prazos e alertas vêm do POP. As mensagens vêm da tabela collab_mensagens
+// (as mesmas da planilha): nada de texto inventado aqui.
+
+export type EtapaId =
+  | "a_abordar" | "abordado" | "reuniao" | "acordo" | "kit" | "presenca" | "workshop" | "pos" | "concluido" | "descartado";
+
+export type Link = { rotulo: string; url: string };
+export type Passo = { id: string; texto: string; dono?: string };
+export type Etapa = {
+  id: EtapaId;
+  nome: string;
+  pop: string; // etapa do POP
+  dono: string;
+  prazo: string;
+  pronto: string; // "Pronto quando"
+  passos: Passo[];
+  links: Link[];
+  atencao?: string[];
+};
+
+const PLANILHA = "https://docs.google.com/spreadsheets/d/1ObaGMZkQWfwQGVVaW_R-UcT2r2_Eed8CHQPaHSBip50/edit";
+export const LINKS = {
+  baseDePerfis: { rotulo: "Base de perfis (planilha)", url: `${PLANILHA}#gid=108` },
+  porSegmento: { rotulo: "Parceiros por segmento (planilha)", url: `${PLANILHA}#gid=109` },
+  registro: { rotulo: "Registro e mensagens padrão (planilha)", url: `${PLANILHA}#gid=111` },
+  skillKit: { rotulo: "Skill kit-workshop-collab", url: "https://docs.google.com/document/d/1rpAZkX1YJ6e9kg4UM4Bi3FAAiyg-N_6f-4PJcs0S9Gs/edit" },
+  cupom: { rotulo: "weevoedu.com/cupom", url: "https://weevoedu.com/cupom" },
+  percepcoes: { rotulo: "Formulário Percepções do parceiro", url: "https://docs.google.com/forms/d/1UrSpNV1kJq8Q4b4edeaPHXf7u_dNeprmfSEpkh5aunk/edit" },
+} satisfies Record<string, Link>;
+
+export const ETAPAS: Etapa[] = [
+  {
+    id: "a_abordar", nome: "Parceiros a abordar", pop: "Etapas 1 a 3", dono: "Bruno",
+    prazo: "1ª mensagem até 2 dias úteis depois de aprovar",
+    pronto: "1ª mensagem enviada no WhatsApp pessoal.",
+    passos: [
+      { id: "icp", texto: "Estudo de ICP (perfil de cliente ideal) feito e confirmado pelo Walter ou pelo Raí", dono: "Bruno + Walter ou Raí" },
+      { id: "motivacao", texto: "Motivação marcada: A descobrir, Dinheiro, Status ou Social" },
+      { id: "forma", texto: "Escolher a forma de abordagem (mensagem padrão) e quem aborda" },
+      { id: "enviar", texto: "Enviar a 1ª mensagem pelo WhatsApp pessoal, abrindo conversa. A data do workshop fica para o 2º contato" },
+    ],
+    links: [LINKS.baseDePerfis, LINKS.porSegmento, LINKS.registro],
+    atencao: ["Contrapartida financeira não abre conversa. Para perfil Status ou Social, ela pode ofender."],
+  },
+  {
+    id: "abordado", nome: "Abordado · aguardando resposta", pop: "Etapa 3", dono: "Bruno",
+    prazo: "Respondeu? Retornar em minutos no horário comercial",
+    pronto: "Parceiro aceitou a reunião de fechamento.",
+    passos: [
+      { id: "respondeu", texto: "Registrar a resposta do parceiro" },
+      { id: "deck", texto: "Usar o deck da motivação dele (4 versões)" },
+      { id: "como_funciona", texto: "Mandar como funciona o Workshop em Collab, se ele quiser saber mais" },
+      { id: "reuniao_aceita", texto: "Parceiro aceitou a reunião de fechamento" },
+    ],
+    links: [LINKS.registro],
+    atencao: ["Todo contato termina com o próximo passo e a data."],
+  },
+  {
+    id: "reuniao", nome: "Reunião de fechamento", pop: "Etapa 4", dono: "Bruno",
+    prazo: "Data fechada até 7 dias depois do sim; D0 a pelo menos 15 dias",
+    pronto: "Parceiro escolheu a data e a contrapartida.",
+    passos: [
+      { id: "sala_livre", texto: "Antes da reunião, checar a sala livre na agenda da sede" },
+      { id: "duas_datas", texto: "Sugerir 2 opções de data com sala livre" },
+      { id: "conduzir", texto: "Conduzir a reunião de fechamento" },
+      { id: "escolheu", texto: "Parceiro escolheu a data e a contrapartida financeira (10% de comissão ou 20% de desconto na Imersão)" },
+    ],
+    links: [LINKS.registro],
+    atencao: ["Prometer só o que está no cardápio aprovado. Condição fora dele só depois de aprovada pelo Raí."],
+  },
+  {
+    id: "acordo", nome: "Acordo fechado", pop: "Etapa 4", dono: "Bruno",
+    prazo: "Sala reservada no mesmo dia da reunião",
+    pronto: "Parceiro respondeu \"ok\" ao resumo. Sala reservada na agenda da sede.",
+    passos: [
+      { id: "sala", texto: "Reservar a sala na agenda da sede no mesmo dia" },
+      { id: "resumo", texto: "Mandar resumo por escrito: data, local, meta de 15 a 25 convidados, contrapartidas" },
+      { id: "data_registrada", texto: "Registrar a data da collab" },
+      { id: "ok", texto: "Parceiro respondeu \"ok\" ao resumo" },
+    ],
+    links: [LINKS.registro],
+  },
+  {
+    id: "kit", nome: "Kit e convites", pop: "Etapa 5", dono: "Bruno + Vinícius Godoy + Marketing + parceiro",
+    prazo: "Kit até 2 dias úteis depois do acordo; convites até D-10",
+    pronto: "Kit entregue e inscritos com o cupom aparecendo no sistema.",
+    passos: [
+      { id: "cupom", texto: "Cupom CONVIDADO_[EMPRESA], 100% de desconto, ativo em weevoedu.com/cupom", dono: "Bruno" },
+      { id: "lp", texto: "Landing page weevoedu.com/[empresa] no ar, com inscrição teste", dono: "Vinícius Godoy" },
+      { id: "skill", texto: "Rodar a skill /kit-workshop-collab (flyer, mensagens, briefing)", dono: "Bruno" },
+      { id: "testar", texto: "Testar o link antes de liberar" },
+      { id: "alinhamento", texto: "Mandar a mensagem de alinhamento e esperar o parceiro confirmar o combinado" },
+      { id: "kit_entregue", texto: "Mandar o kit: flyer, modelo de convite e modelo de lembrete D-7" },
+      { id: "post", texto: "Marketing publicou o post de divulgação (até D-10)", dono: "Marketing" },
+      { id: "inscritos", texto: "Acompanhar inscritos 2x por semana" },
+    ],
+    links: [LINKS.skillKit, LINKS.cupom],
+    atencao: [
+      "Todo convite leva data, hora e um botão de ação só.",
+      "\"25 vagas\" só se for o número real. Nada de \"últimas vagas\". Cliente citado só com autorização.",
+      "Weevo não fala com o convidado antes da inscrição. O convite é do parceiro.",
+    ],
+  },
+  {
+    id: "presenca", nome: "Confirmar presença", pop: "Etapa 6", dono: "SDR + Bruno",
+    prazo: "D-7 e D-1",
+    pronto: "Lista final de presença enviada ao Bruno.",
+    passos: [
+      { id: "regua", texto: "SDR roda a régua de presença com os inscritos", dono: "SDR" },
+      { id: "d7", texto: "D-7: contar inscritos. Menos de 15: acionar o plano B com o parceiro", dono: "Bruno" },
+      { id: "d1", texto: "D-1: ligação da véspera", dono: "SDR" },
+      { id: "lista", texto: "Lista final de presença enviada ao Bruno" },
+    ],
+    links: [],
+    atencao: ["Plano B: menos de 15 inscritos, os convidados vão ao workshop padrão (turma aberta), com palco para o parceiro."],
+  },
+  {
+    id: "workshop", nome: "Workshop (D0)", pop: "Etapa 7", dono: "Equipe Weevo",
+    prazo: "D0",
+    pronto: "Presença registrada. Material do post separado.",
+    passos: [
+      { id: "palco", texto: "Palco de 10 min do parceiro, se combinado" },
+      { id: "fotos", texto: "Registrar fotos e vídeo para o post collab" },
+      { id: "presenca", texto: "Registrar a presença" },
+    ],
+    links: [],
+  },
+  {
+    id: "pos", nome: "Pós-workshop", pop: "Etapa 8", dono: "Walter + Bruno + Marketing",
+    prazo: "Relatório D+1; ligação até 48h; sessões até D+7",
+    pronto: "Relatório enviado, post publicado e planilha atualizada.",
+    passos: [
+      { id: "relatorio", texto: "D+1: enviar o relatório ao parceiro (inscritos e presentes, com número real)", dono: "Bruno" },
+      { id: "post_agradecimento", texto: "D+1: pedir o post de agradecimento ao Marketing (publicar até D+3)", dono: "Bruno" },
+      { id: "ligacao", texto: "Ligar para os convidados em até 48h", dono: "Walter" },
+      { id: "sessoes", texto: "Sessões de 1h com cada convidado até D+7", dono: "Walter" },
+      { id: "percepcoes", texto: "Coletar as percepções do parceiro (formulário)", dono: "Bruno" },
+      { id: "repete", texto: "Perguntar se repete e se indica outro parceiro", dono: "Bruno" },
+      { id: "d30", texto: "D+30: atualizar o relatório com sessões, fechamentos e comissão ou desconto gerado", dono: "Bruno" },
+    ],
+    links: [LINKS.percepcoes],
+  },
+  {
+    id: "concluido", nome: "Concluído", pop: "", dono: "", prazo: "", pronto: "", passos: [], links: [],
+  },
+  {
+    id: "descartado", nome: "Não seguiu", pop: "", dono: "", prazo: "", pronto: "", passos: [], links: [],
+    atencao: ["Quem pediu para não receber mais contato sai da lista na hora."],
+  },
+];
+
+export const ETAPA = Object.fromEntries(ETAPAS.map((e) => [e.id, e])) as Record<EtapaId, Etapa>;
+// Ordem do funil (Não seguiu fica de fora: não é um passo à frente).
+export const ORDEM: EtapaId[] = ["a_abordar", "abordado", "reuniao", "acordo", "kit", "presenca", "workshop", "pos", "concluido"];
+export const MOTIVACOES = ["A descobrir", "Dinheiro", "Status", "Social"] as const;
+export const CONTRAPARTIDAS = ["10% de comissão", "20% de desconto na Imersão"] as const;
+
+export type Parceiro = {
+  id: string; nome: string; empresa: string; whatsapp: string; segmento: string; motivacao: string; quem_aborda: string;
+  forma_abordagem: string; etapa: EtapaId; etapa_desde: string; resposta: string; abordado_em: string | null;
+  data_collab: string | null; hora_collab: string; contrapartida: string; cupom: string; lp_url: string;
+  inscritos: number | null; presentes: number | null; observacao: string; por_que: string; nota: number | null;
+  checklist: Record<string, string>; motivo_saida: string; origem: string; criado_em: string; atualizado_em: string; atualizado_por: string;
+};
+export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
+
+export function proximaEtapa(e: EtapaId): EtapaId | null {
+  const i = ORDEM.indexOf(e);
+  return i >= 0 && i < ORDEM.length - 1 ? ORDEM[i + 1] : null;
+}
+
+// ---------- Mensagens ----------
+export function primeiroNome(n: string) {
+  const t = (n || "").trim().split(/\s+/)[0] || "";
+  return t && (t === t.toUpperCase() || t === t.toLowerCase()) ? t[0].toUpperCase() + t.slice(1).toLowerCase() : t;
+}
+
+// {nome} e {remetente} entram sozinhos, como na planilha.
+export function montarMensagem(texto: string, p: Pick<Parceiro, "nome" | "quem_aborda">) {
+  return texto.replace(/\{nome\}/g, primeiroNome(p.nome)).replace(/\{remetente\}/g, p.quem_aborda || "Bruno");
+}
+
+// Mensagens da etapa, com a padrão (ou a escolhida no card) primeiro.
+export function mensagensDaEtapa(lista: Mensagem[], etapa: EtapaId, escolhida = "") {
+  const daEtapa = lista.filter((m) => m.etapa === etapa);
+  const peso = (m: Mensagem) => (m.forma === escolhida ? 0 : m.padrao ? 1 : 2);
+  return [...daEtapa].sort((a, b) => peso(a) - peso(b) || a.ordem - b.ordem);
+}
+
+export function digitosWhats(t: string) {
+  const d = (t || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("55") && d.length >= 12) return d;
+  if (d.length === 10 || d.length === 11) return "55" + d;
+  return d;
+}
+export function linkWhats(telefone: string, msg: string) {
+  const d = digitosWhats(telefone);
+  return d ? `https://wa.me/${d}?text=${encodeURIComponent(msg)}` : "";
+}
+
+// ---------- Datas e alertas (POP, seção 09) ----------
+const DIA = 86400000;
+export function hojeISO(agora = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+}
+const paraData = (iso: string) => new Date(iso.slice(0, 10) + "T12:00:00Z");
+export function diasAte(iso: string, agora = new Date()) {
+  return Math.round((paraData(iso).getTime() - paraData(hojeISO(agora)).getTime()) / DIA);
+}
+// Dias úteis (segunda a sexta) entre a data e hoje.
+export function diasUteisDesde(iso: string, agora = new Date()) {
+  let d = paraData(iso);
+  const fim = paraData(hojeISO(agora));
+  let n = 0;
+  while (d < fim) {
+    d = new Date(d.getTime() + DIA);
+    const s = d.getUTCDay();
+    if (s !== 0 && s !== 6) n++;
+  }
+  return n;
+}
+export function rotuloD(iso: string | null, agora = new Date()) {
+  if (!iso) return "";
+  const n = diasAte(iso, agora);
+  return n === 0 ? "D0 (hoje)" : n > 0 ? `D-${n}` : `D+${-n}`;
+}
+
+export type Alerta = { nivel: "atencao" | "risco"; texto: string };
+const feito = (p: Parceiro, id: string) => !!p.checklist?.[id];
+
+export function alertas(p: Parceiro, agora = new Date()): Alerta[] {
+  const out: Alerta[] = [];
+  const desde = p.etapa_desde || p.criado_em;
+  const uteis = desde ? diasUteisDesde(desde, agora) : 0;
+  const d = p.data_collab ? diasAte(p.data_collab, agora) : null;
+  switch (p.etapa) {
+    case "a_abordar":
+      if (uteis >= 2) out.push({ nivel: "risco", texto: `Sem 1ª mensagem há ${uteis} dias úteis` });
+      break;
+    case "reuniao":
+      // O "sim" à reunião abre o prazo de 7 dias para fechar a data.
+      if (desde && -diasAte(desde, agora) >= 7 && !p.data_collab) out.push({ nivel: "risco", texto: "Acordo sem data há 7 dias ou mais" });
+      break;
+    case "acordo":
+      if (p.data_collab && !feito(p, "sala")) out.push({ nivel: "risco", texto: "Data fechada sem sala reservada" });
+      if (!p.data_collab) out.push({ nivel: "atencao", texto: "Falta registrar a data da collab" });
+      if (d !== null && d < 15) out.push({ nivel: "atencao", texto: "Workshop a menos de 15 dias" });
+      break;
+    case "kit":
+      if (uteis >= 2 && !feito(p, "kit_entregue")) out.push({ nivel: "risco", texto: "Kit não entregue 2 dias úteis depois do acordo" });
+      if (d !== null && d <= 10 && !feito(p, "post")) out.push({ nivel: "risco", texto: "D-10 sem post de divulgação" });
+      if (d !== null && d <= 7 && (p.inscritos ?? 0) < 15) out.push({ nivel: "risco", texto: "D-7 com menos de 15 inscritos: plano B" });
+      break;
+    case "presenca":
+      if (d !== null && d <= 7 && (p.inscritos ?? 0) < 15) out.push({ nivel: "risco", texto: "D-7 com menos de 15 inscritos: plano B" });
+      break;
+    case "workshop":
+    case "pos":
+      if (d !== null && d <= -1 && !feito(p, "relatorio")) out.push({ nivel: "risco", texto: "D+1 sem relatório ao parceiro" });
+      break;
+  }
+  return out;
+}
+
+export function progresso(p: Parceiro) {
+  const passos = ETAPA[p.etapa]?.passos || [];
+  return { feitos: passos.filter((s) => feito(p, s.id)).length, total: passos.length };
+}
+
+// ---------- Planilha → sistema ----------
+// Uma linha do Registro de abordagens (aba Workshop em Collab), como o script da planilha manda.
+export type LinhaPlanilha = {
+  nome: string; forma?: string; quem?: string; empresa?: string; whatsapp?: string; abordado?: boolean | string;
+  abordado_em?: string; resposta?: string; data_collab?: string; observacao?: string; whatsapp_extra?: string;
+  segmento?: string; por_que?: string;
+};
+
+const so8 = (t: string | null | undefined) => (t || "").replace(/\D/g, "").slice(-8);
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+export function chavePessoa(nome: string, whatsapp: string) {
+  const d = so8(whatsapp);
+  return d.length === 8 ? d : "n:" + semAcento(nome);
+}
+
+// "24/11/2026", "2026-11-24" ou data do Sheets → "2026-11-24". Vazio se não reconhecer.
+export function dataISO(v: unknown): string {
+  const s = String(v ?? "").trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return "";
+}
+const verdade = (v: unknown) => v === true || /^(true|verdadeiro|sim|x)$/i.test(String(v ?? "").trim());
+
+// Etapa mínima que a linha da planilha indica.
+export function etapaDaPlanilha(l: LinhaPlanilha): EtapaId {
+  if (dataISO(l.data_collab)) return "acordo";
+  if (verdade(l.abordado) || dataISO(l.abordado_em)) return "abordado";
+  return "a_abordar";
+}
+
+const CAMPOS: Array<[keyof LinhaPlanilha, keyof Parceiro]> = [
+  ["nome", "nome"], ["forma", "forma_abordagem"], ["quem", "quem_aborda"], ["empresa", "empresa"], ["resposta", "resposta"],
+  ["observacao", "observacao"], ["segmento", "segmento"], ["por_que", "por_que"],
+];
+
+// O que a linha da planilha muda no parceiro. Só sobrescreve um campo quando o valor da planilha mudou desde o último
+// envio (assim, o que foi editado no sistema não volta ao valor antigo). A etapa só anda para a frente.
+export function mesclarLinha(atual: (Partial<Parceiro> & { planilha_ultimo?: Record<string, string> }) | null, l: LinhaPlanilha) {
+  const valores: Record<string, string> = {};
+  for (const [de] of CAMPOS) valores[de] = String(l[de] ?? "").trim();
+  valores.whatsapp = String(l.whatsapp || l.whatsapp_extra || "").trim();
+  valores.abordado_em = dataISO(l.abordado_em);
+  valores.data_collab = dataISO(l.data_collab);
+  valores.etapa = etapaDaPlanilha(l);
+
+  const ultimo = atual?.planilha_ultimo || {};
+  const patch: Record<string, unknown> = {};
+  const mudou = (k: string) => !atual || valores[k] !== (ultimo[k] ?? "");
+  for (const [de, para] of CAMPOS) if (valores[de] && mudou(de)) patch[para] = valores[de];
+  if (valores.whatsapp && mudou("whatsapp")) patch.whatsapp = valores.whatsapp;
+  if (valores.abordado_em && mudou("abordado_em")) patch.abordado_em = valores.abordado_em;
+  if (valores.data_collab && mudou("data_collab")) patch.data_collab = valores.data_collab;
+
+  const etapaAtual = (atual?.etapa as EtapaId | undefined) || null;
+  const nova = valores.etapa as EtapaId;
+  if (!etapaAtual) patch.etapa = nova;
+  else if (etapaAtual !== "descartado" && ORDEM.indexOf(nova) > ORDEM.indexOf(etapaAtual)) patch.etapa = nova;
+
+  patch.planilha_ultimo = valores;
+  return patch;
+}

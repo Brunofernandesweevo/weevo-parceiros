@@ -1,0 +1,253 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  CONTRAPARTIDAS, ETAPA, MOTIVACOES, ORDEM, alertas, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa, rotuloD,
+  type EtapaId, type Mensagem, type Parceiro,
+} from "@/lib/collab";
+import type { Acoes } from "./CollabApp";
+
+type Hist = { id: number; tipo: string; de: string | null; para: string | null; usuario_email: string; em: string };
+
+// Negrito do WhatsApp (*texto*) na prévia.
+function htmlWhats(s: string) {
+  const esc = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return esc.replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+}
+async function copiar(t: string) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { return false; }
+}
+const fmtQuando = (iso: string) =>
+  new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
+
+const CAMPOS_FORM = ["empresa", "whatsapp", "segmento", "motivacao", "quem_aborda", "resposta", "data_collab", "hora_collab", "contrapartida",
+  "cupom", "lp_url", "inscritos", "presentes", "observacao"] as const;
+type Form = Record<(typeof CAMPOS_FORM)[number] | "nome", string>;
+const formDe = (p: Parceiro): Form => {
+  const f = { nome: p.nome } as Form;
+  for (const k of CAMPOS_FORM) f[k] = p[k] == null ? "" : String(p[k]);
+  return f;
+};
+
+export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar }: {
+  p: Parceiro; mensagens: Mensagem[]; acoes: Acoes; sb: SupabaseClient; email: string; fechar: () => void;
+}) {
+  const etapa = ETAPA[p.etapa];
+  const opcoes = useMemo(() => mensagensDaEtapa(mensagens, p.etapa, p.forma_abordagem), [mensagens, p.etapa, p.forma_abordagem]);
+  const [forma, setForma] = useState(opcoes[0]?.forma || "");
+  const msg = opcoes.find((m) => m.forma === forma) || opcoes[0];
+  const texto = msg ? montarMensagem(msg.texto, p) : "";
+  const wa = texto ? linkWhats(p.whatsapp, texto) : "";
+  const [hist, setHist] = useState<Hist[]>([]);
+  const [form, setForm] = useState<Form>(formDe(p));
+  const [motivo, setMotivo] = useState("");
+  const [saindo, setSaindo] = useState(false);
+  const mudouForm = JSON.stringify(form) !== JSON.stringify(formDe(p));
+  const al = alertas(p);
+  const prox = proximaEtapa(p.etapa);
+  const faltam = etapa.passos.filter((s) => !p.checklist?.[s.id]).length;
+
+  useEffect(() => { setForma(opcoes[0]?.forma || ""); }, [p.etapa]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    sb.from("collab_historico").select("*").eq("parceiro_id", p.id).order("em", { ascending: false }).limit(30)
+      .then(({ data }) => setHist((data || []) as Hist[]));
+  }, [sb, p.id, p.etapa]);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [fechar]);
+
+  const marcar = (id: string, v: boolean) => {
+    const c = { ...(p.checklist || {}) };
+    if (v) c[id] = new Date().toISOString(); else delete c[id];
+    acoes.salvar(p.id, { checklist: c });
+  };
+  const moverPara = async (e: EtapaId, extra: Partial<Parceiro> = {}) => {
+    if (await acoes.salvar(p.id, { etapa: e, ...extra })) acoes.avisar(`${p.nome} → ${ETAPA[e].nome}`);
+  };
+  const salvarForm = async () => {
+    const patch: Record<string, unknown> = { nome: form.nome.trim() || p.nome };
+    for (const k of CAMPOS_FORM) {
+      const v = form[k].trim();
+      patch[k] = k === "inscritos" || k === "presentes" ? (v === "" ? null : Number(v)) : k === "data_collab" ? (v || null) : v;
+    }
+    if (await acoes.salvar(p.id, patch as Partial<Parceiro>)) acoes.avisar("Dados salvos");
+  };
+  const campo = (k: keyof Form) => ({
+    value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }),
+  });
+
+  return (
+    <div className="wv-fundo" onClick={fechar}>
+      <aside className="wv-painel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={p.nome}>
+        <div className="wv-painel-h">
+          <div className="lin">
+            <div>
+              <h2>{p.nome}</h2>
+              <div className="sub">{[p.empresa, p.segmento, p.whatsapp].filter(Boolean).join(" · ")}</div>
+            </div>
+            <button className="wv-x" onClick={fechar} aria-label="Fechar">✕</button>
+          </div>
+          <nav className="wv-trilha" aria-label="Etapas">
+            {ORDEM.map((id) => {
+              const i = ORDEM.indexOf(id), at = ORDEM.indexOf(p.etapa);
+              return (
+                <button key={id} aria-current={id === p.etapa ? "step" : undefined} className={at > i ? "feita" : ""}
+                  onClick={() => id !== p.etapa && moverPara(id)} title={`Mover para ${ETAPA[id].nome}`}>
+                  {i + 1}. {ETAPA[id].nome}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="wv-painel-b">
+          {p.etapa === "descartado" ? (
+            <div className="wv-bloco">
+              <h3>Não seguiu</h3>
+              {p.motivo_saida && <p className="wv-mut">Motivo: {p.motivo_saida}</p>}
+              <div className="wv-linha"><button className="wv-b" onClick={() => moverPara("a_abordar")}>Voltar para Parceiros a abordar</button></div>
+            </div>
+          ) : (
+            <>
+              {al.map((a) => (
+                <div key={a.texto} className={`wv-al ${a.nivel}`} role="alert"><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span><span><b>{a.nivel === "risco" ? "Risco" : "Atenção"}:</b> {a.texto}</span></div>
+              ))}
+
+              <section className="wv-bloco">
+                <h3><span className="num">{etapa.pop.toUpperCase()}</span>{etapa.nome}</h3>
+                <div className="wv-meta">
+                  <div><span>Dono</span>{etapa.dono}</div>
+                  <div><span>Prazo</span>{etapa.prazo}</div>
+                  <div><span>Pronto quando</span>{etapa.pronto}</div>
+                  {p.data_collab && <div><span>Workshop</span>{p.data_collab.split("-").reverse().join("/")} {p.hora_collab} · {rotuloD(p.data_collab)}</div>}
+                </div>
+              </section>
+
+              <section className="wv-bloco">
+                <h3><span className="num">01</span>Passo a passo</h3>
+                <ul className="wv-passos">
+                  {etapa.passos.map((s) => {
+                    const ok = !!p.checklist?.[s.id];
+                    return (
+                      <li key={s.id} className={ok ? "feito" : ""}>
+                        <label>
+                          <input type="checkbox" checked={ok} onChange={(e) => marcar(s.id, e.target.checked)} />
+                          <span><span className="tx">{s.texto}</span>{s.dono && <span className="dono">{s.dono}</span>}</span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {etapa.atencao?.map((t) => <div key={t} className="wv-caixa at"><b>Atenção:</b> {t}</div>)}
+              </section>
+
+              <section className="wv-bloco">
+                <h3><span className="num">02</span>Mensagem para enviar</h3>
+                {opcoes.length === 0 ? (
+                  <p className="wv-mut">
+                    Esta etapa ainda não tem mensagem padrão. Quando você tiver o texto que usa, cadastre na aba Mensagens padrão
+                    escolhendo a etapa &quot;{etapa.nome}&quot;. Ele aparece aqui.
+                    {p.etapa === "kit" && " As mensagens do kit (alinhamento, convite e lembrete D-7) saem da skill /kit-workshop-collab, feitas para cada parceiro."}
+                  </p>
+                ) : (
+                  <>
+                    {opcoes.length > 1 && (
+                      <label className="wv-mut" style={{ display: "grid", gap: 4 }}>Forma de abordagem
+                        <select value={msg?.forma} onChange={(e) => setForma(e.target.value)}>
+                          {opcoes.map((m) => <option key={m.forma} value={m.forma}>{m.forma}{m.padrao ? " (padrão)" : ""}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <div className="wv-msg" dangerouslySetInnerHTML={{ __html: htmlWhats(texto) }} />
+                    <div className="wv-linha">
+                      <button className="wv-b" onClick={async () => acoes.avisar((await copiar(texto)) ? "Mensagem copiada" : "Não consegui copiar")}>Copiar</button>
+                      {wa ? <a className="wv-b p" href={wa} target="_blank" rel="noopener">Abrir no WhatsApp</a>
+                        : <span className="wv-mut">Sem WhatsApp cadastrado</span>}
+                      {p.etapa === "a_abordar" && (
+                        <button className="wv-b" onClick={() => moverPara("abordado", {
+                          abordado_em: hojeISO(), forma_abordagem: msg?.forma || "",
+                          checklist: { ...(p.checklist || {}), forma: new Date().toISOString(), enviar: new Date().toISOString() },
+                        })}>Enviei: passar para Abordado</button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </section>
+
+              {etapa.links.length > 0 && (
+                <section className="wv-bloco">
+                  <h3><span className="num">03</span>Links do POP</h3>
+                  <div className="wv-links">
+                    {etapa.links.map((l) => <a key={l.url} className="wv-b s" href={l.url} target="_blank" rel="noopener">{l.rotulo} ↗</a>)}
+                  </div>
+                </section>
+              )}
+
+              <section className="wv-bloco">
+                <h3><span className="num">04</span>Próximo passo</h3>
+                {prox && (
+                  <div className="wv-linha">
+                    <button className="wv-b p" onClick={() => moverPara(prox)}>Pronto: passar para {ETAPA[prox].nome}</button>
+                    {faltam > 0 && <span className="wv-mut">Ainda faltam {faltam} {faltam === 1 ? "passo" : "passos"} desta etapa.</span>}
+                  </div>
+                )}
+                <div className="wv-linha">
+                  {!saindo ? <button className="wv-b s" onClick={() => setSaindo(true)}>Não seguiu</button> : (
+                    <>
+                      <input placeholder="Motivo (ex.: pediu para não receber mais contato)" value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+                      <button className="wv-b s" onClick={() => moverPara("descartado", { motivo_saida: motivo.trim() })}>Confirmar</button>
+                      <button className="wv-b s" onClick={() => setSaindo(false)}>Cancelar</button>
+                    </>
+                  )}
+                </div>
+              </section>
+            </>
+          )}
+
+          <section className="wv-bloco">
+            <h3><span className="num">05</span>Dados do parceiro</h3>
+            <div className="wv-form">
+              <label className="larga">Nome<input {...campo("nome")} /></label>
+              <label>Empresa<input {...campo("empresa")} /></label>
+              <label>WhatsApp<input {...campo("whatsapp")} inputMode="tel" /></label>
+              <label>Segmento<input {...campo("segmento")} /></label>
+              <label>Motivação<select {...campo("motivacao")}>{MOTIVACOES.map((m) => <option key={m}>{m}</option>)}</select></label>
+              <label>Quem aborda<input {...campo("quem_aborda")} /></label>
+              <label>Resposta<input {...campo("resposta")} placeholder="Ex.: Quer conversar" /></label>
+              <label>Data da collab<input type="date" {...campo("data_collab")} /></label>
+              <label>Hora<input {...campo("hora_collab")} placeholder="Ex.: 17h" /></label>
+              <label>Contrapartida financeira<select {...campo("contrapartida")}><option value="">A definir</option>{CONTRAPARTIDAS.map((c) => <option key={c}>{c}</option>)}</select></label>
+              <label>Cupom<input {...campo("cupom")} placeholder="CONVIDADO_EMPRESA" /></label>
+              <label>Landing page<input {...campo("lp_url")} placeholder="weevoedu.com/empresa" /></label>
+              <label>Inscritos<input type="number" min={0} {...campo("inscritos")} /></label>
+              <label>Presentes<input type="number" min={0} {...campo("presentes")} /></label>
+              <label className="larga">Observação<textarea {...campo("observacao")} /></label>
+            </div>
+            {p.por_que && <p className="wv-mut">Por que foi sugerido: {p.por_que}</p>}
+            <div className="wv-linha">
+              <button className="wv-b p" disabled={!mudouForm} onClick={salvarForm}>Salvar dados</button>
+              {mudouForm && <button className="wv-b" onClick={() => setForm(formDe(p))}>Desfazer</button>}
+            </div>
+          </section>
+
+          <section className="wv-bloco">
+            <h3><span className="num">06</span>Histórico</h3>
+            <ul className="wv-hist">
+              {hist.map((h) => (
+                <li key={h.id}>
+                  {fmtQuando(h.em)} · {h.tipo === "criado" ? `Entrou em ${ETAPA[h.para as EtapaId]?.nome || h.para}` : `${ETAPA[h.de as EtapaId]?.nome || h.de} → ${ETAPA[h.para as EtapaId]?.nome || h.para}`}
+                  {h.usuario_email && h.usuario_email !== email ? ` · ${h.usuario_email}` : h.usuario_email ? "" : " · planilha"}
+                </li>
+              ))}
+              {p.abordado_em && <li>Abordado em {p.abordado_em.split("-").reverse().join("/")}</li>}
+              <li>Origem: {p.origem === "planilha" ? "planilha" : p.origem === "sugestao" ? "Sugestões" : "cadastrado no sistema"}</li>
+            </ul>
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}
