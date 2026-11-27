@@ -1,5 +1,7 @@
 /* Visual portado de referencia/artefato-atual.html, com os acréscimos da v1 no final. */
 :root{
+  /* Fontes carregadas pelo <link> do Google Fonts em layout.tsx (o next/font quebrava a montagem na Vercel). */
+  --font-corpo:"Hanken Grotesk"; --font-mono:"JetBrains Mono"; --font-inter:"Inter";
   --bg:#F2F5F4; --surface:#FFFFFF; --sunk:#E7EEEC; --line:#D3DEDB;
   --fg:#0F1F20; --muted:#5A6F6E; --accent:#177D81; --accent-ink:#FFFFFF; --deep:#09282A;
   --ok:#1F7A4D; --ok-bg:#DDF1E5; --warn:#8A5A00; --warn-bg:#FBEFD2; --bad:#A33A2F; --bad-bg:#F8E0DC;

@@ -1,11 +1,7 @@
 import { redirect } from "next/navigation";
-import { Inter } from "next/font/google";
 import CollabApp from "@/components/collab/CollabApp";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import "./collab.css";
-
-// Neue Montreal (fonte da marca) não está disponível na web: a Inter é a substituta do Brandbook.
-const inter = Inter({ subsets: ["latin"], weight: ["300", "400", "500", "600"], variable: "--font-inter" });
 
 export const metadata = { title: "Parceiros · Workshop em Collab · Weevo" };
 
@@ -18,7 +14,7 @@ export default async function PaginaCollab() {
   const { data: operacao } = await supabase.rpc("eh_operacao");
   if (!operacao) redirect("/");
   return (
-    <div className={inter.variable}>
+    <div>
       <CollabApp email={email} />
     </div>
   );
