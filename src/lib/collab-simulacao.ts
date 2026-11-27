@@ -71,7 +71,8 @@ function inicial(): Banco {
     perfil("1-1007", "Bianca Ferraz", "Coworking Teste", "Coworking", 6, "Comunidade de 80 empreendedores"),
     perfil("1-1008", "Thiago Moura", "Loja de Exemplo", "Varejo", 4, "", "Não"),
   ];
-  return { collab_parceiros: parceiros, collab_historico: historico, collab_mensagens: mensagens, collab_perfis: perfis };
+  const ajustes = [{ chave: "meta", valor: { quantidade: 3, ate: "2026-12-23" } }];
+  return { collab_parceiros: parceiros, collab_historico: historico, collab_mensagens: mensagens, collab_perfis: perfis, collab_ajustes: ajustes };
 }
 
 let banco: Banco | null = null;

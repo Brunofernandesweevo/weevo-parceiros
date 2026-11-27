@@ -172,3 +172,14 @@
 .wv-soltar .alvo{border:1px dashed #BDDED7;border-radius:999px;padding:6px 12px;color:#E4EAE9;background:transparent}
 .wv-soltar .alvo.sobre{background:#177D81;border-style:solid;border-color:#177D81;color:#fff}
 @media (hover:none){.wv-col-h .setas{opacity:1}}
+
+/* Meta editável */
+.wv-kpi-meta{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.wv-editar{background:none;border:0;padding:0;margin-top:2px;color:var(--accent);font-size:12px;text-decoration:underline;cursor:pointer}
+.wv-meta-campos{display:flex;gap:8px;flex-wrap:wrap}
+.wv-meta-campos label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
+.wv-meta-campos input[type=number]{width:80px}
+.wv-meta-campos input[type=date]{width:150px}
+
+/* Observação no card: até 3 linhas; o texto inteiro aparece ao passar o mouse e no painel */
+.wv-card .obs{font-size:12px;line-height:1.35;color:var(--fg);background:var(--sunk);border-left:2px solid var(--accent);border-radius:6px;padding:4px 8px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

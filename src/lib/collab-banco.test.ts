@@ -51,3 +51,14 @@ describe("migração 0026 (CRM novo do Workshop em Collab)", () => {
     expect(r.rows).toHaveLength(0);
   });
 });
+
+describe("migração 0028 (meta editável do CRM novo)", () => {
+  it("começa com a meta de 3 collabs até 23/12/2026 e guarda quem mudou", async () => {
+    const db = await novoBanco();
+    const r = await db.query<{ valor: { quantidade: number; ate: string } }>("select valor from public.collab_ajustes where chave = 'meta'");
+    expect(r.rows[0].valor).toEqual({ quantidade: 3, ate: "2026-12-23" });
+    await db.query("update public.collab_ajustes set valor = '{\"quantidade\": 5, \"ate\": \"2027-01-31\"}' where chave = 'meta'");
+    const d = await db.query<{ atualizado_por: string }>("select atualizado_por from public.collab_ajustes where chave = 'meta'");
+    expect(d.rows[0].atualizado_por).toBe("bruno@teste.com");
+  });
+});

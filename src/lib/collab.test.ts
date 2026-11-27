@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro,
-} from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -106,5 +105,13 @@ describe("planilha → sistema", () => {
   it("não tira da planilha quem pediu para colocar para depois", () => {
     expect(mesclarLinha({ etapa: "depois", planilha_ultimo: {} }, { nome: "x", abordado: true, data_collab: "12/12/2026" }).etapa).toBeUndefined();
     expect(ORDEM).not.toContain("depois");
+  });
+});
+
+describe("meta do topo do funil", () => {
+  it("lê a meta guardada e cai na padrão quando falta ou vem errada", () => {
+    expect(lerMeta({ quantidade: 5, ate: "2027-01-31" })).toEqual({ quantidade: 5, ate: "2027-01-31" });
+    expect(lerMeta(null)).toEqual(META_PADRAO);
+    expect(lerMeta({ quantidade: 0, ate: "31/01/2027" })).toEqual(META_PADRAO);
   });
 });

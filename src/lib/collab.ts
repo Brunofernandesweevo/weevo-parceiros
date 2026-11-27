@@ -159,6 +159,15 @@ export const ETAPA = Object.fromEntries(ETAPAS.map((e) => [e.id, e])) as Record<
 export const ORDEM: EtapaId[] = ["a_abordar", "abordado", "reuniao", "acordo", "kit", "presenca", "workshop", "pos", "concluido"];
 // Etapas que saem da sequência: a planilha nunca tira o parceiro delas.
 export const FORA_DA_SEQUENCIA: EtapaId[] = ["depois", "descartado"];
+// Meta do topo do funil (tabela collab_ajustes, chave "meta"; migração 0028). Editável na tela.
+export type Meta = { quantidade: number; ate: string };
+export const META_PADRAO: Meta = { quantidade: 3, ate: "2026-12-23" };
+export function lerMeta(valor: unknown): Meta {
+  const v = (valor || {}) as Partial<Meta>;
+  const q = Math.round(Number(v.quantidade));
+  const ate = typeof v.ate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.ate) ? v.ate : META_PADRAO.ate;
+  return { quantidade: Number.isFinite(q) && q > 0 ? q : META_PADRAO.quantidade, ate };
+}
 export const MOTIVACOES = ["A descobrir", "Dinheiro", "Status", "Social"] as const;
 export const CONTRAPARTIDAS = ["10% de comissão", "20% de desconto na Imersão"] as const;
 

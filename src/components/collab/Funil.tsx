@@ -149,6 +149,7 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd }: {
       onDragEnd={onDragEnd}>
       <span className="nm">{p.nome}</span>
       {p.empresa && <span className="em">{p.empresa}</span>}
+      {p.observacao?.trim() && <span className="obs" title={p.observacao}>{p.observacao}</span>}
       {al.map((a) => (
         <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>
       ))}

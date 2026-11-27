@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, ETAPAS, MOTIVACOES, ORDEM, alertas, type EtapaId, type Mensagem, type Parceiro } from "@/lib/collab";
+import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, lerMeta, type EtapaId, type Mensagem, type Meta, type Parceiro } from "@/lib/collab";
 import Logo from "./Logo";
 import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
 import MensagensPadrao from "./MensagensPadrao";
 import Funil from "./Funil";
+import MetaKpi from "./MetaKpi";
 
 type Aba = "funil" | "sugestoes" | "mensagens" | "todos";
 const CHAVE_ABA = "weevo-collab-aba";
@@ -33,6 +34,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   const [quem, setQuem] = useState("");
   const [novo, setNovo] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [meta, setMeta] = useState<Meta>(META_PADRAO);
 
   useEffect(() => {
     try {
@@ -69,6 +71,26 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   }, [sb]);
 
   useEffect(() => { carregar(); }, [carregar]);
+
+  // Meta do topo (migração 0028). Se a tabela ainda não existir, fica a meta padrão.
+  useEffect(() => {
+    (async () => {
+      const { data } = await sb.from("collab_ajustes").select("*").eq("chave", "meta");
+      const linha = (data as { valor: unknown }[] | null)?.[0];
+      if (linha) setMeta(lerMeta(linha.valor));
+    })();
+  }, [sb]);
+  const salvarMeta = async (m: Meta) => {
+    const r = await sb.from("collab_ajustes").update({ valor: m }).eq("chave", "meta").select();
+    const res = !r.error && !(r.data as unknown[] | null)?.length ? await sb.from("collab_ajustes").insert({ chave: "meta", valor: m }).select() : r;
+    if (res.error) {
+      avisar(/collab_ajustes|schema cache|does not exist/i.test(res.error.message) ? "Falta aplicar a migração 0028 no Supabase" : "Não salvou: " + res.error.message);
+      return false;
+    }
+    setMeta(m);
+    avisar("Meta atualizada");
+    return true;
+  };
 
   const acoes: Acoes = {
     avisar,
@@ -166,7 +188,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
 
             <div className="wv-kpis">
-              <div className="wv-kpi"><div className="v">{agendados.length} de 3</div><div className="r">collabs realizados ou agendados (meta até 23/12/2026)</div></div>
+              <MetaKpi feitos={agendados.length} meta={meta} salvar={salvarMeta} />
               <div className="wv-kpi"><div className="v">{porEtapa.get("a_abordar")?.length || 0}</div><div className="r">parceiros a abordar</div></div>
               <div className="wv-kpi"><div className="v">{porEtapa.get("abordado")?.length || 0}</div><div className="r">aguardando resposta</div></div>
               <div className="wv-kpi"><div className="v">{comAlerta.length}</div><div className="r">com alerta do POP</div></div>
