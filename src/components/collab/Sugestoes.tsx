@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { chavePessoa, type Parceiro } from "@/lib/collab";
+import { chavePessoa, possiveisRepetidos, type Parceiro } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
 
 type Perfil = {
@@ -100,7 +100,13 @@ export default function Sugestoes({ sb, parceiros, acoes, abrir }: {
                   <td>{p.segmento}</td>
                   <td>{p.nota ?? ""}</td>
                   <td className="wv-mut">{p.motivo_collab || p.resumo}</td>
-                  <td><button className="wv-b p s" onClick={() => abordar(p)}>Abordar</button></td>
+                  <td>{(() => {
+                    // Mesma pessoa com outro nome ou empresa escrita diferente (ex.: Rilayne · Fly Sales): não sugere de novo.
+                    const ja = possiveisRepetidos({ nome: p.nome, empresa: p.empresa, whatsapp: p.telefone }, parceiros)[0];
+                    return ja
+                      ? <button className="wv-b s" title={`Já no funil como ${ja.p.nome} (${ja.motivo})`} onClick={() => abrir(ja.p.id)}>Já no funil: {ja.p.nome}</button>
+                      : <button className="wv-b p s" onClick={() => abordar(p)}>Abordar</button>;
+                  })()}</td>
                 </tr>
               ))}
               {lista.length === 0 && <tr><td colSpan={6} className="wv-mut">Ninguém com esse filtro.</td></tr>}

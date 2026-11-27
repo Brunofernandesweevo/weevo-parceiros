@@ -308,6 +308,40 @@ export type LinhaPlanilha = {
 
 const so8 = (t: string | null | undefined) => (t || "").replace(/\D/g, "").slice(-8);
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+// ---------- Mesma pessoa em dois cards ----------
+// Exemplo real: "Rilayne · Fly Sales" (sem WhatsApp) e "Rila Alves · FlySales". Mesma pessoa quando bate o WhatsApp,
+// o nome inteiro, ou a empresa junto com o começo do primeiro nome. Cards da mesma sequência de "Repetir" não contam.
+const soLetras = (s: string | null | undefined) => semAcento(s || "").replace(/[^a-z0-9]/g, "");
+export type Pessoa = { id?: string; nome: string; empresa?: string; whatsapp?: string; repete_de?: string | null };
+export function mesmaPessoa(a: Pessoa, b: Pessoa): string | null {
+  const wa = so8(a.whatsapp), wb = so8(b.whatsapp);
+  if (wa.length === 8 && wa === wb) return "mesmo WhatsApp";
+  const na = soLetras(a.nome), nb = soLetras(b.nome);
+  if (na && na === nb) return "mesmo nome";
+  const ea = soLetras(a.empresa), eb = soLetras(b.empresa);
+  const pa = soLetras((a.nome || "").trim().split(/\s+/)[0]), pb = soLetras((b.nome || "").trim().split(/\s+/)[0]);
+  if (ea.length >= 3 && ea === eb && pa.length >= 3 && pb.length >= 3 && pa.slice(0, 3) === pb.slice(0, 3)) return "mesma empresa e nome parecido";
+  return null;
+}
+// Primeiro card da sequência de "Repetir" (2ª collab aponta para a 1ª, a 3ª para a 2ª...).
+function raiz(p: Pessoa, porId: Map<string, Pessoa>) {
+  let atual = p;
+  for (let i = 0; i < 50 && atual.repete_de && porId.has(atual.repete_de); i++) atual = porId.get(atual.repete_de)!;
+  return atual.id || atual.repete_de || "";
+}
+export function possiveisRepetidos<T extends Pessoa>(p: Pessoa, lista: T[]): { p: T; motivo: string }[] {
+  const porId = new Map(lista.filter((o) => o.id).map((o) => [o.id!, o as Pessoa]));
+  const minhaRaiz = raiz(p, porId);
+  const out: { p: T; motivo: string }[] = [];
+  for (const o of lista) {
+    if (p.id && o.id === p.id) continue;
+    if (minhaRaiz && raiz(o, porId) === minhaRaiz) continue;
+    const motivo = mesmaPessoa(p, o);
+    if (motivo) out.push({ p: o, motivo });
+  }
+  return out;
+}
+
 export function chavePessoa(nome: string, whatsapp: string) {
   const d = so8(whatsapp);
   return d.length === 8 ? d : "n:" + semAcento(nome);

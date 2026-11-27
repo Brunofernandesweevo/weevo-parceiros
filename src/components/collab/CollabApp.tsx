@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, dadosDaRepeticao, lerMeta, type EtapaId, type Mensagem, type Meta, type Parceiro } from "@/lib/collab";
+import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro } from "@/lib/collab";
 import Logo from "./Logo";
 import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
@@ -17,8 +17,12 @@ const CHAVE_ABA = "weevo-collab-aba";
 export type Acoes = {
   salvar: (id: string, patch: Partial<Parceiro>) => Promise<boolean>;
   criar: (dados: Partial<Parceiro>) => Promise<Parceiro | null>;
+  excluir: (id: string) => Promise<boolean>;
   avisar: (t: string) => void;
 };
+type Repetido = { p: Parceiro; motivo: string };
+// Pergunta aberta quando alguém tenta criar um card de quem já está no funil.
+type Duvida = { nome: string; iguais: Repetido[]; responder: (r: "criar" | "cancelar" | string) => void };
 
 const fmtData = (iso: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 
@@ -35,6 +39,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   const [novo, setNovo] = useState(false);
   const [aviso, setAviso] = useState("");
   const [meta, setMeta] = useState<Meta>(META_PADRAO);
+  const [duvida, setDuvida] = useState<Duvida | null>(null);
 
   useEffect(() => {
     try {
@@ -101,12 +106,41 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
       return true;
     },
     criar: async (dados) => {
+      // Antes de criar, confere se a pessoa já está no funil (a repetição de uma collab não conta).
+      if (!dados.repete_de) {
+        const iguais = possiveisRepetidos({ nome: dados.nome || "", empresa: dados.empresa, whatsapp: dados.whatsapp }, parceiros);
+        if (iguais.length) {
+          const r = await new Promise<string>((responder) => setDuvida({ nome: dados.nome || "", iguais, responder }));
+          setDuvida(null);
+          if (r === "cancelar") return null;
+          if (r !== "criar") { setNovo(false); setAberto(r); return null; }
+        }
+      }
       const { data, error } = await sb.from("collab_parceiros").insert(dados).select().single();
       if (error) { avisar("Não salvou: " + error.message); return null; }
       setParceiros((l) => [data as Parceiro, ...l]);
       return data as Parceiro;
     },
+    excluir: async (id) => {
+      const p = parceiros.find((x) => x.id === id);
+      const { error } = await sb.from("collab_parceiros").delete().eq("id", id);
+      if (error) { avisar("Não excluiu: " + error.message); return false; }
+      setParceiros((l) => l.filter((x) => x.id !== id));
+      setAberto((a) => (a === id ? null : a));
+      avisar(`${p?.nome || "Card"} excluído`);
+      return true;
+    },
   };
+
+  // Possíveis repetidos: a mesma pessoa em dois cards (fora da sequência de "Repetir").
+  const suspeitos = useMemo(() => {
+    const m = new Map<string, Repetido[]>();
+    for (const p of parceiros) {
+      const l = possiveisRepetidos(p, parceiros);
+      if (l.length) m.set(p.id, l);
+    }
+    return m;
+  }, [parceiros]);
 
   // Arrastar o card para outra coluna muda a etapa, como clicar na etapa no painel do parceiro.
   const mover = async (id: string, etapa: EtapaId) => {
@@ -207,7 +241,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
 
             <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover}
-              repetir={repetir} repetidos={repetidos}
+              repetir={repetir} repetidos={repetidos} suspeitos={suspeitos}
               salvarObs={async (id, observacao) => { const ok = await acoes.salvar(id, { observacao }); if (ok) avisar("Observação salva"); return ok; }} />
             {(porEtapa.get("descartado")?.length || 0) > 0 && (
               <p className="wv-descartados">
@@ -261,8 +295,30 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
         )}
       </main>
 
-      {atual && <PainelParceiro key={atual.id} p={atual} mensagens={mensagens} acoes={acoes} sb={sb} email={email} fechar={() => setAberto(null)} />}
+      {atual && <PainelParceiro key={atual.id} p={atual} mensagens={mensagens} acoes={acoes} sb={sb} email={email} fechar={() => setAberto(null)}
+        repetidos={suspeitos.get(atual.id) || []} abrir={(id) => setAberto(id)} />}
       {novo && <NovoParceiro acoes={acoes} fechar={() => setNovo(false)} abrir={(id) => { setNovo(false); setAberto(id); }} />}
+      {/* Fica por cima do formulário de novo parceiro. */}
+      {duvida && (
+        <div className="wv-modal" onClick={() => duvida.responder("cancelar")}>
+          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Pessoa já está no funil">
+            <h2>{duvida.nome} já parece estar no funil</h2>
+            <p className="wv-mut">Para não ficar repetido, confira antes de criar outro card.</p>
+            <ul className="wv-iguais">
+              {duvida.iguais.map(({ p, motivo }) => (
+                <li key={p.id}>
+                  <span><b>{p.nome}</b>{p.empresa && ` · ${p.empresa}`} · {ETAPA[p.etapa]?.nome}<span className="wv-mut"> ({motivo})</span></span>
+                  <button className="wv-b s p" onClick={() => duvida.responder(p.id)}>Abrir esse card</button>
+                </li>
+              ))}
+            </ul>
+            <div className="wv-linha">
+              <button className="wv-b" onClick={() => duvida.responder("cancelar")}>Cancelar</button>
+              <button className="wv-b s" onClick={() => duvida.responder("criar")}>É outra pessoa: criar mesmo assim</button>
+            </div>
+          </div>
+        </div>
+      )}
       {aviso && <div className="wv-aviso" role="status">{aviso}</div>}
     </div>
   );

@@ -22,13 +22,14 @@ function ordemGuardada(): EtapaId[] {
   return COLUNAS;
 }
 
-export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repetidos }: {
+export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repetidos, suspeitos }: {
   porEtapa: Map<EtapaId, Parceiro[]>;
   abrir: (id: string) => void;
   mover: (id: string, etapa: EtapaId) => void;
   salvarObs: (id: string, observacao: string) => Promise<boolean>;
   repetir: (p: Parceiro) => Promise<void>;
   repetidos: Map<string, Parceiro>; // card concluído → card da repetição
+  suspeitos: Map<string, { p: Parceiro; motivo: string }[]>; // possível mesma pessoa em outro card
 }) {
   const [colunas, setColunas] = useState<EtapaId[]>(COLUNAS);
   const [card, setCard] = useState<Parceiro | null>(null); // card sendo arrastado
@@ -121,6 +122,7 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repe
               {lista.map((p) => (
                 <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)}
                   repetir={() => repetir(p)} repeticao={repetidos.get(p.id) || null} abrirRepeticao={(id) => abrir(id)}
+                  suspeito={(suspeitos.get(p.id) || []).map((x) => x.p.nome)}
                   onDragStart={() => setCard(p)} onDragEnd={terminar} />
               ))}
             </section>
@@ -141,10 +143,10 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repe
   );
 }
 
-function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repetir, repeticao, abrirRepeticao }: {
+function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repetir, repeticao, abrirRepeticao, suspeito }: {
   p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
   salvarObs: (observacao: string) => Promise<boolean>;
-  repetir: () => Promise<void>; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void;
+  repetir: () => Promise<void>; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void; suspeito: string[];
 }) {
   const [repetindo, setRepetindo] = useState(false);
   const rodada = p.rodada || 1;
@@ -160,6 +162,9 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repet
       onDragEnd={onDragEnd}>
       <span className="nm">{p.nome}{rodada > 1 && <span className="wv-tag rodada">{rodada}ª collab</span>}</span>
       {p.empresa && <span className="em">{p.empresa}</span>}
+      {suspeito.length > 0 && (
+        <span className="wv-al atencao" title={`Também em: ${suspeito.join(", ")}`}><span aria-hidden>◐</span>Possível repetido: {suspeito.join(", ")}</span>
+      )}
       <Observacao texto={p.observacao || ""} editando={editando} setEditando={setEditando} salvar={salvarObs} />
       {al.map((a) => (
         <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>

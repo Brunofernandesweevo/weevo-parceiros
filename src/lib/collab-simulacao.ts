@@ -89,7 +89,7 @@ export function recomecarSimulacao() {
 }
 
 class Consulta implements PromiseLike<Resposta> {
-  private op: "select" | "insert" | "update" = "select";
+  private op: "select" | "insert" | "update" | "delete" = "select";
   private dados: Linha | Linha[] | null = null;
   private filtros: ((l: Linha) => boolean)[] = [];
   private ordem: { col: string; asc: boolean }[] = [];
@@ -101,6 +101,7 @@ class Consulta implements PromiseLike<Resposta> {
   select() { return this; }
   insert(d: Linha | Linha[]) { this.op = "insert"; this.dados = d; return this; }
   update(d: Linha) { this.op = "update"; this.dados = d; return this; }
+  delete() { this.op = "delete"; return this; }
   eq(col: string, v: unknown) { this.filtros.push((l) => l[col] === v); return this; }
   in(col: string, vs: unknown[]) { this.filtros.push((l) => vs.includes(l[col])); return this; }
   order(col: string, o?: { ascending?: boolean }) { this.ordem.push({ col, asc: o?.ascending !== false }); return this; }
@@ -125,6 +126,14 @@ class Consulta implements PromiseLike<Resposta> {
       tab.push(...novos);
       if (this.tabela === "collab_parceiros") for (const n of novos) this.historico(n.id as string, "criado", "", n.etapa as string);
       saida = novos;
+    } else if (this.op === "delete") {
+      saida = tab.filter((l) => this.filtros.every((f) => f(l)));
+      db[this.tabela] = tab.filter((l) => !saida.includes(l));
+      if (this.tabela === "collab_parceiros") {
+        const ids = new Set(saida.map((l) => l.id));
+        db.collab_historico = (db.collab_historico || []).filter((h) => !ids.has(h.parceiro_id));
+        for (const l of db.collab_parceiros) if (ids.has(l.repete_de)) l.repete_de = null;
+      }
     } else if (this.op === "update") {
       saida = tab.filter((l) => this.filtros.every((f) => f(l)));
       for (const l of saida) {

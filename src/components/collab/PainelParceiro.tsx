@@ -30,9 +30,20 @@ const formDe = (p: Parceiro): Form => {
   return f;
 };
 
-export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar }: {
+export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar, repetidos, abrir }: {
   p: Parceiro; mensagens: Mensagem[]; acoes: Acoes; sb: SupabaseClient; email: string; fechar: () => void;
+  repetidos: { p: Parceiro; motivo: string }[]; abrir: (id: string) => void;
 }) {
+  const [excluindo, setExcluindo] = useState(false);
+  const excluir = (
+    !excluindo ? <button className="wv-b s perigo" onClick={() => setExcluindo(true)}>Excluir este card</button> : (
+      <>
+        <span>Excluir {p.nome} de vez, com o histórico? Não dá para desfazer.</span>
+        <button className="wv-b s perigo-forte" onClick={() => acoes.excluir(p.id)}>Sim, excluir</button>
+        <button className="wv-b s" onClick={() => setExcluindo(false)}>Cancelar</button>
+      </>
+    )
+  );
   const etapa = ETAPA[p.etapa];
   const opcoes = useMemo(() => mensagensDaEtapa(mensagens, p.etapa, p.forma_abordagem), [mensagens, p.etapa, p.forma_abordagem]);
   const [forma, setForma] = useState(opcoes[0]?.forma || "");
@@ -104,6 +115,21 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar 
         </div>
 
         <div className="wv-painel-b">
+          {repetidos.length > 0 && (
+            <div className="wv-bloco wv-repetido">
+              <div className="wv-al atencao" role="alert"><span aria-hidden>◐</span><span><b>Atenção:</b> parece a mesma pessoa de outro card.</span></div>
+              <ul className="wv-iguais">
+                {repetidos.map(({ p: o, motivo }) => (
+                  <li key={o.id}>
+                    <span><b>{o.nome}</b>{o.empresa && ` · ${o.empresa}`} · {ETAPA[o.etapa]?.nome}<span className="wv-mut"> ({motivo})</span></span>
+                    <button className="wv-b s" onClick={() => abrir(o.id)}>Abrir</button>
+                  </li>
+                ))}
+              </ul>
+              <p className="wv-mut">Se for repetido, abra o card que fica, copie o que faltar nele e exclua este. Se for outra pessoa, pode ignorar.</p>
+              <div className="wv-linha">{excluir}</div>
+            </div>
+          )}
           {p.etapa === "descartado" ? (
             <div className="wv-bloco">
               <h3>Não seguiu</h3>
@@ -257,6 +283,14 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar 
               <li>Origem: {p.origem === "planilha" ? "planilha" : p.origem === "sugestao" ? "Sugestões" : "cadastrado no sistema"}</li>
             </ul>
           </section>
+
+          {repetidos.length === 0 && (
+            <section className="wv-bloco">
+              <h3>Excluir</h3>
+              <p className="wv-mut">Para card criado por engano ou repetido. Quem não quis seguir vai para &quot;Não seguiu&quot;, não precisa excluir.</p>
+              <div className="wv-linha">{excluir}</div>
+            </section>
+          )}
         </div>
       </aside>
     </div>

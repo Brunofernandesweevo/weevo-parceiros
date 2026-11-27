@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -127,5 +127,29 @@ describe("repetir a collab", () => {
     expect(r).not.toHaveProperty("checklist");
     expect(r).not.toHaveProperty("observacao");
     expect(dadosDaRepeticao({ ...p, id: "a2", rodada: 2 }).rodada).toBe(3);
+  });
+});
+
+describe("mesma pessoa em dois cards", () => {
+  it("pega o caso real Rilayne · Fly Sales e Rila Alves · FlySales", () => {
+    expect(mesmaPessoa({ nome: "Rilayne", empresa: "Fly Sales" }, { nome: "Rila Alves", empresa: "FlySales", whatsapp: "(84) 99921-8458" }))
+      .toBe("mesma empresa e nome parecido");
+  });
+  it("pega WhatsApp igual com formato diferente e nome igual sem acento", () => {
+    expect(mesmaPessoa({ nome: "A", whatsapp: "5584999218458" }, { nome: "B", whatsapp: "(84) 99921-8458" })).toBe("mesmo WhatsApp");
+    expect(mesmaPessoa({ nome: "José  Araújo" }, { nome: "jose araujo" })).toBe("mesmo nome");
+  });
+  it("não confunde sócios diferentes da mesma empresa", () => {
+    expect(mesmaPessoa({ nome: "Wagner Melo", empresa: "Mansur Advogados" }, { nome: "Murilo Oliveira", empresa: "Mansur Advogados" })).toBeNull();
+  });
+  it("não conta a 2ª e a 3ª collab da mesma pessoa como repetido", () => {
+    const lista = [
+      { id: "1", nome: "Ana", whatsapp: "84999990000" },
+      { id: "2", nome: "Ana", whatsapp: "84999990000", repete_de: "1" },
+      { id: "3", nome: "Ana", whatsapp: "84999990000", repete_de: "2" },
+      { id: "4", nome: "Ana Souza", whatsapp: "84999990000" },
+    ];
+    expect(possiveisRepetidos(lista[2], lista).map((x) => x.p.id)).toEqual(["4"]);
+    expect(possiveisRepetidos({ nome: "Ana", whatsapp: "84 99999-0000" }, lista).map((x) => x.p.id)).toEqual(["1", "2", "3", "4"]);
   });
 });

@@ -1,6 +1,6 @@
 // Recebe o que o script da planilha "Controle de Parceiros Weevo" manda e grava no CRM novo (só no servidor).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { chavePessoa, mesclarLinha, type LinhaPlanilha } from "./collab";
+import { chavePessoa, mesclarLinha, mesmaPessoa, type EtapaId, type LinhaPlanilha } from "./collab";
 
 export type MensagemPlanilha = { forma: string; texto: string; padrao?: boolean | string };
 export type EnvioPlanilha = { linhas?: LinhaPlanilha[]; mensagens?: MensagemPlanilha[]; perfis?: Record<string, unknown>[] };
@@ -35,8 +35,28 @@ export async function receberPlanilha(admin: SupabaseClient, envio: EnvioPlanilh
     const { data: existentes, error } = await admin.from("collab_parceiros").select("id, etapa, chave_planilha, planilha_ultimo").in("chave_planilha", chaves);
     if (error) throw new Error(error.message);
     const porChave = new Map((existentes || []).map((e) => [e.chave_planilha as string, e]));
+    // Cards criados no próprio CRM (sem linha da planilha), para não duplicar quem já foi cadastrado à mão.
+    let soltos: Record<string, unknown>[] | null = null;
     for (let i = 0; i < linhas.length; i++) {
       const atual = porChave.get(chaves[i]) || null;
+      if (!atual) {
+        soltos ??= ((await admin.from("collab_parceiros").select("*").is("chave_planilha", null)).data || []) as Record<string, unknown>[];
+        const linha = { nome: txt(linhas[i].nome), empresa: txt(linhas[i].empresa), whatsapp: txt(linhas[i].whatsapp || linhas[i].whatsapp_extra) };
+        // Só junta com certeza (mesmo WhatsApp ou mesmo nome), e só com a 1ª collab da pessoa.
+        const igual: Record<string, unknown> | undefined = soltos.find((c) => !c.repete_de && ["mesmo WhatsApp", "mesmo nome"].includes(
+          mesmaPessoa(linha, { nome: txt(c.nome), empresa: txt(c.empresa), whatsapp: txt(c.whatsapp) }) || ""));
+        if (igual) {
+          // A planilha só preenche o que está vazio no card; o que foi escrito no CRM fica.
+          const patch = mesclarLinha({ etapa: igual.etapa as EtapaId, planilha_ultimo: {} }, linhas[i]);
+          for (const k of Object.keys(patch)) {
+            if (k !== "etapa" && k !== "planilha_ultimo" && igual[k] !== null && igual[k] !== undefined && txt(igual[k]) !== "") delete patch[k];
+          }
+          const { error: e } = await admin.from("collab_parceiros").update({ ...patch, chave_planilha: chaves[i] }).eq("id", igual.id as string);
+          if (e) res.erros.push(`${linhas[i].nome}: ${e.message}`);
+          else { res.atualizados++; const usado: Record<string, unknown> = igual; soltos = soltos.filter((c: Record<string, unknown>) => c !== usado); }
+          continue;
+        }
+      }
       const patch = mesclarLinha(atual, linhas[i]);
       if (atual) {
         const { error: e } = await admin.from("collab_parceiros").update(patch).eq("id", atual.id);

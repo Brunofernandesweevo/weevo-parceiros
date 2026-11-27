@@ -203,3 +203,9 @@
 .wv-card .nm .rodada{margin-left:8px;vertical-align:middle;background:#177D81;color:#fff;border-color:#177D81;font-weight:400}
 .wv-card .wv-repetir{align-self:flex-start;margin-top:2px}
 .wv-card .wv-repetida{align-self:flex-start;background:none;border:0;padding:0;color:var(--accent);font-size:12px;text-decoration:underline;cursor:pointer}
+
+/* Repetidos e excluir */
+.wv-iguais{list-style:none;margin:6px 0;padding:0;display:grid;gap:6px}
+.wv-iguais li{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.wv-b.perigo{color:var(--risco);border-color:var(--risco)}
+.wv-b.perigo-forte{background:var(--risco);border-color:var(--risco);color:#fff}
