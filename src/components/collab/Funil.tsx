@@ -22,10 +22,11 @@ function ordemGuardada(): EtapaId[] {
   return COLUNAS;
 }
 
-export default function Funil({ porEtapa, abrir, mover }: {
+export default function Funil({ porEtapa, abrir, mover, salvarObs }: {
   porEtapa: Map<EtapaId, Parceiro[]>;
   abrir: (id: string) => void;
   mover: (id: string, etapa: EtapaId) => void;
+  salvarObs: (id: string, observacao: string) => Promise<boolean>;
 }) {
   const [colunas, setColunas] = useState<EtapaId[]>(COLUNAS);
   const [card, setCard] = useState<Parceiro | null>(null); // card sendo arrastado
@@ -116,7 +117,7 @@ export default function Funil({ porEtapa, abrir, mover }: {
               </div>
               {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
               {lista.map((p) => (
-                <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id}
+                <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)}
                   onDragStart={() => setCard(p)} onDragEnd={terminar} />
               ))}
             </section>
@@ -137,19 +138,23 @@ export default function Funil({ porEtapa, abrir, mover }: {
   );
 }
 
-function Card({ p, onClick, arrastando, onDragStart, onDragEnd }: {
+function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs }: {
   p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
+  salvarObs: (observacao: string) => Promise<boolean>;
 }) {
   const al = alertas(p);
   const pr = progresso(p);
+  const [editando, setEditando] = useState(false);
   return (
-    <button className={`wv-card${arrastando ? " arrastando" : ""}`} onClick={onClick} draggable
-      title="Clique para abrir ou arraste para outra coluna"
+    <div className={`wv-card${arrastando ? " arrastando" : ""}${editando ? " editando" : ""}`} role="button" tabIndex={0}
+      onClick={() => { if (!editando) onClick(); }}
+      onKeyDown={(e) => { if (!editando && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onClick(); } }}
+      draggable={!editando} title={editando ? undefined : "Clique para abrir ou arraste para outra coluna"}
       onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); onDragStart(); }}
       onDragEnd={onDragEnd}>
       <span className="nm">{p.nome}</span>
       {p.empresa && <span className="em">{p.empresa}</span>}
-      {p.observacao?.trim() && <span className="obs" title={p.observacao}>{p.observacao}</span>}
+      <Observacao texto={p.observacao || ""} editando={editando} setEditando={setEditando} salvar={salvarObs} />
       {al.map((a) => (
         <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>
       ))}
@@ -164,6 +169,46 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd }: {
           <span className="wv-mut" style={{ fontSize: 12 }}>{pr.feitos} de {pr.total} passos</span>
         </>
       )}
-    </button>
+    </div>
   );
+}
+
+// Observação editável direto no card: clique no texto (ou em "+ Observação"), escreva e saia do campo para salvar.
+// Esc desfaz; Ctrl+Enter salva.
+function Observacao({ texto, editando, setEditando, salvar }: {
+  texto: string; editando: boolean; setEditando: (v: boolean) => void; salvar: (t: string) => Promise<boolean>;
+}) {
+  const [valor, setValor] = useState(texto);
+  const [salvando, setSalvando] = useState(false);
+  const cancelado = useRef(false); // Esc: o blur que vem junto não pode salvar
+  const parar = (e: React.SyntheticEvent) => e.stopPropagation();
+  const abrir = (e: React.SyntheticEvent) => { e.stopPropagation(); cancelado.current = false; setValor(texto); setEditando(true); };
+  const concluir = async () => {
+    if (cancelado.current) return;
+    const novo = valor.trim();
+    if (novo === texto.trim()) { setEditando(false); return; }
+    setSalvando(true);
+    const ok = await salvar(novo);
+    setSalvando(false);
+    if (ok) setEditando(false);
+  };
+
+  if (editando) {
+    return (
+      <span className="obs-edit" onClick={parar} onMouseDown={parar}>
+        <textarea autoFocus rows={3} value={valor} disabled={salvando} aria-label="Observação" placeholder="Escreva a observação"
+          onChange={(e) => setValor(e.target.value)} onBlur={concluir}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") { cancelado.current = true; setValor(texto); setEditando(false); }
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); concluir(); }
+          }} />
+        <span className="dica">{salvando ? "Salvando…" : "Sai do campo para salvar · Esc desfaz"}</span>
+      </span>
+    );
+  }
+  return texto.trim()
+    ? <span className="obs" role="button" tabIndex={0} title="Clique para editar a observação" onClick={abrir}
+        onKeyDown={(e) => { if (e.key === "Enter") abrir(e); }}>{texto}</span>
+    : <span className="obs-nova" role="button" tabIndex={0} onClick={abrir} onKeyDown={(e) => { if (e.key === "Enter") abrir(e); }}>+ Observação</span>;
 }

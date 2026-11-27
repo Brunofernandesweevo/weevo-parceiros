@@ -194,7 +194,8 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               <div className="wv-kpi"><div className="v">{comAlerta.length}</div><div className="r">com alerta do POP</div></div>
             </div>
 
-            <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover} />
+            <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover}
+              salvarObs={async (id, observacao) => { const ok = await acoes.salvar(id, { observacao }); if (ok) avisar("Observação salva"); return ok; }} />
             {(porEtapa.get("descartado")?.length || 0) > 0 && (
               <p className="wv-descartados">
                 Não seguiram: {porEtapa.get("descartado")!.map((p, i) => (
