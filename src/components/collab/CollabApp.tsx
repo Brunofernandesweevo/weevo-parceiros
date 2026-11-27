@@ -32,6 +32,8 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   const [quem, setQuem] = useState("");
   const [novo, setNovo] = useState(false);
   const [aviso, setAviso] = useState("");
+  const [arrastando, setArrastando] = useState<string | null>(null);
+  const [sobre, setSobre] = useState<EtapaId | null>(null);
 
   useEffect(() => {
     try {
@@ -83,6 +85,15 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
       setParceiros((l) => [data as Parceiro, ...l]);
       return data as Parceiro;
     },
+  };
+
+  // Arrastar o card para outra coluna muda a etapa, como clicar na etapa no painel do parceiro.
+  const soltar = async (etapa: EtapaId) => {
+    const p = parceiros.find((x) => x.id === arrastando);
+    setArrastando(null);
+    setSobre(null);
+    if (!p || p.etapa === etapa) return;
+    if (await acoes.salvar(p.id, { etapa })) avisar(`${p.nome} → ${ETAPA[etapa].nome}`);
   };
 
   const quemAborda = useMemo(() => [...new Set(parceiros.map((p) => p.quem_aborda).filter(Boolean))].sort(), [parceiros]);
@@ -168,14 +179,20 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               {ORDEM.map((id, i) => {
                 const lista = porEtapa.get(id) || [];
                 return (
-                  <section key={id} className="wv-col" aria-label={ETAPA[id].nome}>
+                  <section key={id} className={`wv-col${sobre === id ? " sobre" : ""}`} aria-label={ETAPA[id].nome}
+                    onDragOver={(e) => { if (!arrastando) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (sobre !== id) setSobre(id); }}
+                    onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre((s) => (s === id ? null : s)); }}
+                    onDrop={(e) => { e.preventDefault(); soltar(id); }}>
                     <div className="wv-col-h">
                       <span className="num">{String(i + 1).padStart(2, "0")}</span>
                       <h3>{ETAPA[id].nome}</h3>
                       <span className="q">{lista.length}</span>
                     </div>
                     {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : "Vazio"}</div>}
-                    {lista.map((p) => <Card key={p.id} p={p} onClick={() => setAberto(p.id)} />)}
+                    {lista.map((p) => (
+                      <Card key={p.id} p={p} onClick={() => setAberto(p.id)} arrastando={arrastando === p.id}
+                        onDragStart={() => setArrastando(p.id)} onDragEnd={() => { setArrastando(null); setSobre(null); }} />
+                    ))}
                   </section>
                 );
               })}
@@ -239,11 +256,16 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   );
 }
 
-function Card({ p, onClick }: { p: Parceiro; onClick: () => void }) {
+function Card({ p, onClick, arrastando, onDragStart, onDragEnd }: {
+  p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
+}) {
   const al = alertas(p);
   const pr = progresso(p);
   return (
-    <button className="wv-card" onClick={onClick}>
+    <button className={`wv-card${arrastando ? " arrastando" : ""}`} onClick={onClick} draggable
+      title="Clique para abrir ou arraste para outra coluna"
+      onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); onDragStart(); }}
+      onDragEnd={onDragEnd}>
       <span className="nm">{p.nome}</span>
       {p.empresa && <span className="em">{p.empresa}</span>}
       {al.map((a) => (
