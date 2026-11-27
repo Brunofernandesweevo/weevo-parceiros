@@ -62,3 +62,15 @@ describe("migração 0028 (meta editável do CRM novo)", () => {
     expect(d.rows[0].atualizado_por).toBe("bruno@teste.com");
   });
 });
+
+describe("migração 0029 (repetir a collab)", () => {
+  it("o card da repetição guarda a rodada e aponta para o anterior", async () => {
+    const db = await novoBanco();
+    const a = await db.query<{ id: string; rodada: number }>("insert into public.collab_parceiros (nome, etapa) values ('Ana', 'concluido') returning id, rodada");
+    expect(a.rows[0].rodada).toBe(1);
+    const b = await db.query<{ rodada: number; repete_de: string }>(
+      "insert into public.collab_parceiros (nome, etapa, rodada, repete_de) values ('Ana', 'reuniao', 2, $1) returning rodada, repete_de", [a.rows[0].id]);
+    expect(b.rows[0]).toEqual({ rodada: 2, repete_de: a.rows[0].id });
+    await expect(db.query("insert into public.collab_parceiros (nome, rodada) values ('x', 0)")).rejects.toThrow();
+  });
+});

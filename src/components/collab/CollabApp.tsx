@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, lerMeta, type EtapaId, type Mensagem, type Meta, type Parceiro } from "@/lib/collab";
+import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, dadosDaRepeticao, lerMeta, type EtapaId, type Mensagem, type Meta, type Parceiro } from "@/lib/collab";
 import Logo from "./Logo";
 import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
@@ -115,6 +115,18 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
     if (await acoes.salvar(p.id, { etapa })) avisar(`${p.nome} → ${ETAPA[etapa].nome}`);
   };
 
+  // "Repetir" num card concluído: card novo da mesma pessoa, na rodada seguinte (migração 0029).
+  const repetidos = useMemo(() => {
+    const m = new Map<string, Parceiro>();
+    for (const p of parceiros) if (p.repete_de) m.set(p.repete_de, p);
+    return m;
+  }, [parceiros]);
+  const repetir = async (p: Parceiro) => {
+    if (repetidos.has(p.id)) return;
+    const novo = await acoes.criar(dadosDaRepeticao(p));
+    if (novo) avisar(`${p.nome}: ${novo.rodada || 2}ª collab em ${ETAPA[novo.etapa].nome}`);
+  };
+
   const quemAborda = useMemo(() => [...new Set(parceiros.map((p) => p.quem_aborda).filter(Boolean))].sort(), [parceiros]);
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
@@ -195,6 +207,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
 
             <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover}
+              repetir={repetir} repetidos={repetidos}
               salvarObs={async (id, observacao) => { const ok = await acoes.salvar(id, { observacao }); if (ok) avisar("Observação salva"); return ok; }} />
             {(porEtapa.get("descartado")?.length || 0) > 0 && (
               <p className="wv-descartados">
@@ -229,7 +242,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
                 <tbody>
                   {filtrados.map((p) => (
                     <tr key={p.id} onClick={() => setAberto(p.id)} style={{ cursor: "pointer" }}>
-                      <td><b>{p.nome}</b><div className="wv-mut">{p.whatsapp}</div></td>
+                      <td><b>{p.nome}</b>{(p.rodada || 1) > 1 && <span className="wv-tag" style={{ marginLeft: 6 }}>{p.rodada}ª collab</span>}<div className="wv-mut">{p.whatsapp}</div></td>
                       <td>{p.empresa}</td>
                       <td>{ETAPA[p.etapa]?.nome}</td>
                       <td>{p.quem_aborda}</td>

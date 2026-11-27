@@ -177,8 +177,22 @@ export type Parceiro = {
   data_collab: string | null; hora_collab: string; contrapartida: string; cupom: string; lp_url: string;
   inscritos: number | null; presentes: number | null; observacao: string; por_que: string; nota: number | null;
   checklist: Record<string, string>; motivo_saida: string; origem: string; criado_em: string; atualizado_em: string; atualizado_por: string;
+  // Repetição (migração 0029): rodada 1 na primeira collab; repete_de = card da collab anterior.
+  rodada?: number; repete_de?: string | null;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
+
+// "Repetir" num card concluído: card novo da mesma pessoa para a próxima collab. Leva os dados de contato e o
+// combinado; data, inscritos, presença, passo a passo e observação começam do zero. Começa na reunião de fechamento
+// (o parceiro já é conhecido: o próximo passo é escolher a data).
+export function dadosDaRepeticao(p: Parceiro): Partial<Parceiro> {
+  return {
+    nome: p.nome, empresa: p.empresa, whatsapp: p.whatsapp, segmento: p.segmento, motivacao: p.motivacao,
+    quem_aborda: p.quem_aborda, forma_abordagem: p.forma_abordagem, contrapartida: p.contrapartida, cupom: p.cupom,
+    lp_url: p.lp_url, nota: p.nota, por_que: p.por_que, etapa: "reuniao", origem: "sistema",
+    rodada: (p.rodada || 1) + 1, repete_de: p.id,
+  };
+}
 
 export function proximaEtapa(e: EtapaId): EtapaId | null {
   const i = ORDEM.indexOf(e);

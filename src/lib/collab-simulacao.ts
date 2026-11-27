@@ -17,7 +17,7 @@ const PADRAO_PARCEIRO: Linha = {
   nome: "", empresa: "", whatsapp: "", segmento: "", motivacao: "A descobrir", quem_aborda: "Bruno", forma_abordagem: "",
   etapa: "a_abordar", resposta: "", abordado_em: null, data_collab: null, hora_collab: "", contrapartida: "", cupom: "",
   lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, motivo_saida: "",
-  origem: "sistema", chave_planilha: null, planilha_ultimo: {}, atualizado_por: "simulacao",
+  origem: "sistema", chave_planilha: null, planilha_ultimo: {}, atualizado_por: "simulacao", rodada: 1, repete_de: null,
 };
 
 // Todos os nomes, empresas e telefones abaixo são inventados.

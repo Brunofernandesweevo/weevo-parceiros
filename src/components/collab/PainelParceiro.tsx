@@ -86,7 +86,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar 
           <div className="lin">
             <div>
               <h2>{p.nome}</h2>
-              <div className="sub">{[p.empresa, p.segmento, p.whatsapp].filter(Boolean).join(" · ")}</div>
+              <div className="sub">{[(p.rodada || 1) > 1 ? `${p.rodada}ª collab` : "", p.empresa, p.segmento, p.whatsapp].filter(Boolean).join(" · ")}</div>
             </div>
             <button className="wv-x" onClick={fechar} aria-label="Fechar">✕</button>
           </div>

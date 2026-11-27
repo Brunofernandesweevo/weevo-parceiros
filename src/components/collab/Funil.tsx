@@ -22,11 +22,13 @@ function ordemGuardada(): EtapaId[] {
   return COLUNAS;
 }
 
-export default function Funil({ porEtapa, abrir, mover, salvarObs }: {
+export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repetidos }: {
   porEtapa: Map<EtapaId, Parceiro[]>;
   abrir: (id: string) => void;
   mover: (id: string, etapa: EtapaId) => void;
   salvarObs: (id: string, observacao: string) => Promise<boolean>;
+  repetir: (p: Parceiro) => Promise<void>;
+  repetidos: Map<string, Parceiro>; // card concluído → card da repetição
 }) {
   const [colunas, setColunas] = useState<EtapaId[]>(COLUNAS);
   const [card, setCard] = useState<Parceiro | null>(null); // card sendo arrastado
@@ -118,6 +120,7 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs }: {
               {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
               {lista.map((p) => (
                 <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)}
+                  repetir={() => repetir(p)} repeticao={repetidos.get(p.id) || null} abrirRepeticao={(id) => abrir(id)}
                   onDragStart={() => setCard(p)} onDragEnd={terminar} />
               ))}
             </section>
@@ -138,21 +141,24 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs }: {
   );
 }
 
-function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs }: {
+function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repetir, repeticao, abrirRepeticao }: {
   p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
   salvarObs: (observacao: string) => Promise<boolean>;
+  repetir: () => Promise<void>; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void;
 }) {
+  const [repetindo, setRepetindo] = useState(false);
+  const rodada = p.rodada || 1;
   const al = alertas(p);
   const pr = progresso(p);
   const [editando, setEditando] = useState(false);
   return (
-    <div className={`wv-card${arrastando ? " arrastando" : ""}${editando ? " editando" : ""}`} role="button" tabIndex={0}
+    <div className={`wv-card${rodada > 1 ? " repeticao" : ""}${arrastando ? " arrastando" : ""}${editando ? " editando" : ""}`} role="button" tabIndex={0}
       onClick={() => { if (!editando) onClick(); }}
       onKeyDown={(e) => { if (!editando && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onClick(); } }}
       draggable={!editando} title={editando ? undefined : "Clique para abrir ou arraste para outra coluna"}
       onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); onDragStart(); }}
       onDragEnd={onDragEnd}>
-      <span className="nm">{p.nome}</span>
+      <span className="nm">{p.nome}{rodada > 1 && <span className="wv-tag rodada">{rodada}ª collab</span>}</span>
       {p.empresa && <span className="em">{p.empresa}</span>}
       <Observacao texto={p.observacao || ""} editando={editando} setEditando={setEditando} salvar={salvarObs} />
       {al.map((a) => (
@@ -169,6 +175,16 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs }: {
           <span className="wv-mut" style={{ fontSize: 12 }}>{pr.feitos} de {pr.total} passos</span>
         </>
       )}
+      {p.etapa === "concluido" && (repeticao ? (
+        <button type="button" className="wv-repetida" onClick={(e) => { e.stopPropagation(); abrirRepeticao(repeticao.id); }}>
+          ↻ {repeticao.rodada || rodada + 1}ª collab em andamento
+        </button>
+      ) : (
+        <button type="button" className="wv-b s p wv-repetir" disabled={repetindo}
+          onClick={async (e) => { e.stopPropagation(); setRepetindo(true); await repetir(); setRepetindo(false); }}>
+          {repetindo ? "Criando…" : "↻ Repetir"}
+        </button>
+      ))}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -113,5 +113,19 @@ describe("meta do topo do funil", () => {
     expect(lerMeta({ quantidade: 5, ate: "2027-01-31" })).toEqual({ quantidade: 5, ate: "2027-01-31" });
     expect(lerMeta(null)).toEqual(META_PADRAO);
     expect(lerMeta({ quantidade: 0, ate: "31/01/2027" })).toEqual(META_PADRAO);
+  });
+});
+
+describe("repetir a collab", () => {
+  it("cria a próxima rodada na reunião de fechamento, com o contato e sem a data e o passo a passo", () => {
+    const p = { id: "a1", nome: "Carlos Lima", empresa: "NTW", whatsapp: "(84) 99107-3249", segmento: "Contabilidade", motivacao: "Dinheiro",
+      quem_aborda: "Bruno", forma_abordagem: "Workshop em Collab", contrapartida: "10% de comissão", cupom: "CONVIDADO_NTW", lp_url: "",
+      nota: 4, por_que: "", data_collab: "2026-12-12", inscritos: 20, checklist: { sala: "x" }, observacao: "obs", rodada: 1 } as unknown as Parceiro;
+    const r = dadosDaRepeticao(p);
+    expect(r).toMatchObject({ nome: "Carlos Lima", whatsapp: "(84) 99107-3249", cupom: "CONVIDADO_NTW", etapa: "reuniao", rodada: 2, repete_de: "a1" });
+    expect(r).not.toHaveProperty("data_collab");
+    expect(r).not.toHaveProperty("checklist");
+    expect(r).not.toHaveProperty("observacao");
+    expect(dadosDaRepeticao({ ...p, id: "a2", rodada: 2 }).rodada).toBe(3);
   });
 });

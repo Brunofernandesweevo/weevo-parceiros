@@ -197,3 +197,9 @@
 .wv-card .obs-edit .dica{font-size:11px;color:var(--muted)}
 .wv-card.editando{cursor:default;border-color:var(--accent)}
 @media (hover:none){.wv-card .obs-nova{opacity:1}}
+
+/* Repetição: card da 2ª collab em diante com outra cor (menta da marca) e botão Repetir no concluído */
+.wv-card.repeticao{background:color-mix(in srgb,#BDDED7 22%,var(--surface));border-color:#177D81;box-shadow:inset 4px 0 0 #177D81}
+.wv-card .nm .rodada{margin-left:8px;vertical-align:middle;background:#177D81;color:#fff;border-color:#177D81;font-weight:400}
+.wv-card .wv-repetir{align-self:flex-start;margin-top:2px}
+.wv-card .wv-repetida{align-self:flex-start;background:none;border:0;padding:0;color:var(--accent);font-size:12px;text-decoration:underline;cursor:pointer}
