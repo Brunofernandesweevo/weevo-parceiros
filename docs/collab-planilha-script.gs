@@ -4,7 +4,8 @@
 // inclusive a Base de perfis (de onde saem as Sugestões).
 //
 // Como instalar (uma vez só):
-// 1. Na planilha: Extensões > Apps Script. Apague o que estiver no arquivo Código.gs e cole este texto inteiro.
+// 1. Na planilha: Extensões > Apps Script. Crie um arquivo novo (+ > Script) chamado CrmNovo e cole este texto inteiro.
+//    Não apague os outros arquivos: eles têm as automações das abas Hoje e 4. Segunda fase.
 // 2. Troque COLE_AQUI_A_SENHA pela senha COLLAB_PLANILHA_TOKEN (a mesma das variáveis da Vercel).
 // 3. Salve (ícone de disquete). Volte para a planilha e recarregue a página.
 // 4. Menu "CRM novo" > "Ativar envio automático". O Google pede permissão: aceite com a sua conta.
@@ -95,7 +96,10 @@ function enviarPerfis() {
 }
 
 function ativarAutomatico() {
-  for (const t of ScriptApp.getProjectTriggers()) ScriptApp.deleteTrigger(t);
+  // Só troca os gatilhos deste arquivo; os das outras automações da planilha ficam como estão.
+  for (const t of ScriptApp.getProjectTriggers()) {
+    if (["aoEditar", "enviarPerfis"].includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t);
+  }
   ScriptApp.newTrigger("aoEditar").forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
   ScriptApp.newTrigger("enviarPerfis").timeBased().everyDays(1).atHour(5).create();
   SpreadsheetApp.getUi().alert("Pronto. Cada edição no Registro da aba " + ABA_COLLAB + " vai para o CRM novo, e a Base de perfis vai todo dia às 5h.");
