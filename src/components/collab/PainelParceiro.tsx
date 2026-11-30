@@ -7,6 +7,7 @@ import {
   type EtapaId, type Mensagem, type Parceiro,
 } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
+import PopDaEtapa from "./PopDaEtapa";
 
 type Hist = { id: number; tipo: string; de: string | null; para: string | null; usuario_email: string; em: string };
 
@@ -213,9 +214,11 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
                 )}
               </section>
 
+              <PopDaEtapa etapa={p.etapa} />
+
               {etapa.links.length > 0 && (
                 <section className="wv-bloco">
-                  <h3><span className="num">03</span>Links do POP</h3>
+                  <h3><span className="num">03</span>Atalhos da etapa</h3>
                   <div className="wv-links">
                     {etapa.links.map((l) => <a key={l.url} className="wv-b s" href={l.url} target="_blank" rel="noopener">{l.rotulo} ↗</a>)}
                   </div>

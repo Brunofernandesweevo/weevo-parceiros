@@ -193,6 +193,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               <span className="tit"><b>Parceiros</b> · Workshop em Collab</span>
             </div>
             <div className="wv-acoes">
+              <a className="wv-btn-antigo" href="/collab/pop" target="_blank" rel="noopener" title="POP-COL-001 Workshop em Collab, com os links">POP</a>
               <a className="wv-btn-antigo" href="/parceiros" title="Abre o CRM de Parceiros como era antes">Ver sistema antigo</a>
             </div>
           </div>

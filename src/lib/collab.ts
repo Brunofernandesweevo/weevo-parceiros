@@ -157,6 +157,11 @@ export const ETAPAS: Etapa[] = [
 export const ETAPA = Object.fromEntries(ETAPAS.map((e) => [e.id, e])) as Record<EtapaId, Etapa>;
 // Ordem do funil ("Pediu para colocar para depois" e "Não seguiu" ficam de fora: não são um passo à frente).
 export const ORDEM: EtapaId[] = ["a_abordar", "abordado", "reuniao", "acordo", "kit", "presenca", "workshop", "pos", "concluido"];
+// Etapas do POP-COL-001 (tabela "03 As 8 etapas") que cada coluna do CRM cobre. Mostradas no card, com os links.
+export const POP_DA_ETAPA: Record<EtapaId, number[]> = {
+  a_abordar: [1, 2, 3], abordado: [3], reuniao: [4], acordo: [4], kit: [5], presenca: [6], workshop: [7], pos: [8],
+  concluido: [8], depois: [], descartado: [],
+};
 // Etapas que saem da sequência: a planilha nunca tira o parceiro delas.
 export const FORA_DA_SEQUENCIA: EtapaId[] = ["depois", "descartado"];
 // Meta do topo do funil (tabela collab_ajustes, chave "meta"; migração 0028). Editável na tela.
