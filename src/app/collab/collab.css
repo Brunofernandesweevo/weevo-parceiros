@@ -228,3 +228,11 @@
 .wv-pop tr{scroll-margin-top:16px}
 .wv-pop tr:target td{background:color-mix(in srgb,#BDDED7 30%,var(--surface));border-color:#177D81}
 @media (max-width:640px){.wv-pop table{display:block;overflow-x:auto}}
+
+/* Celular: o cabeçalho do card (com as 9 etapas) não fica preso no topo, para não cobrir o conteúdo */
+@media (max-width:640px),(max-height:560px){
+  .wv-painel-h{position:static;padding:14px 16px}
+  .wv-painel-h h2{font-size:20px}
+  .wv-painel-b{padding:14px 16px 32px}
+  .wv-trilha button{padding:2px 8px;font-size:11px}
+}
