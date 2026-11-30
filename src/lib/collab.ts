@@ -6,7 +6,8 @@ export type EtapaId =
   | "a_abordar" | "abordado" | "reuniao" | "acordo" | "kit" | "presenca" | "workshop" | "pos" | "concluido" | "depois" | "descartado";
 
 export type Link = { rotulo: string; url: string };
-export type Passo = { id: string; texto: string; dono?: string };
+// pop: etapa do POP-COL-001 a que o passo pertence (quando a coluna cobre mais de uma; senão, a da coluna).
+export type Passo = { id: string; texto: string; dono?: string; pop?: number };
 export type Etapa = {
   id: EtapaId;
   nome: string;
@@ -35,10 +36,10 @@ export const ETAPAS: Etapa[] = [
     prazo: "1ª mensagem até 2 dias úteis depois de aprovar",
     pronto: "1ª mensagem enviada no WhatsApp pessoal.",
     passos: [
-      { id: "icp", texto: "Estudo de ICP (perfil de cliente ideal) feito e confirmado pelo Walter ou pelo Raí", dono: "Bruno + Walter ou Raí" },
-      { id: "motivacao", texto: "Motivação marcada: A descobrir, Dinheiro, Status ou Social" },
-      { id: "forma", texto: "Escolher a forma de abordagem (mensagem padrão) e quem aborda" },
-      { id: "enviar", texto: "Enviar a 1ª mensagem pelo WhatsApp pessoal, abrindo conversa. A data do workshop fica para o 2º contato" },
+      { id: "motivacao", texto: "Motivação marcada: A descobrir, Dinheiro, Status ou Social", pop: 1 },
+      { id: "icp", texto: "Estudo de ICP (perfil de cliente ideal) feito e confirmado pelo Walter ou pelo Raí", dono: "Bruno + Walter ou Raí", pop: 2 },
+      { id: "forma", texto: "Escolher a forma de abordagem (mensagem padrão) e quem aborda", pop: 3 },
+      { id: "enviar", texto: "Enviar a 1ª mensagem pelo WhatsApp pessoal, abrindo conversa. A data do workshop fica para o 2º contato", pop: 3 },
     ],
     links: [LINKS.baseDePerfis, LINKS.porSegmento, LINKS.registro],
     atencao: ["Contrapartida financeira não abre conversa. Para perfil Status ou Social, ela pode ofender."],
@@ -162,6 +163,13 @@ export const POP_DA_ETAPA: Record<EtapaId, number[]> = {
   a_abordar: [1, 2, 3], abordado: [3], reuniao: [4], acordo: [4], kit: [5], presenca: [6], workshop: [7], pos: [8],
   concluido: [8], depois: [], descartado: [],
 };
+// Passos da coluna agrupados pela etapa do POP (ordem do POP). Coluna fora do POP: lista vazia.
+export function passosPorPop(etapa: EtapaId): { n: number; passos: Passo[] }[] {
+  const numeros = POP_DA_ETAPA[etapa] || [];
+  const passos = ETAPA[etapa]?.passos || [];
+  return numeros.map((n) => ({ n, passos: passos.filter((s) => (s.pop ?? numeros[0]) === n) }));
+}
+
 // Etapas que saem da sequência: a planilha nunca tira o parceiro delas.
 export const FORA_DA_SEQUENCIA: EtapaId[] = ["depois", "descartado"];
 // Meta do topo do funil (tabela collab_ajustes, chave "meta"; migração 0028). Editável na tela.

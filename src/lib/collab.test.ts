@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -151,5 +151,21 @@ describe("mesma pessoa em dois cards", () => {
     ];
     expect(possiveisRepetidos(lista[2], lista).map((x) => x.p.id)).toEqual(["4"]);
     expect(possiveisRepetidos({ nome: "Ana", whatsapp: "84 99999-0000" }, lista).map((x) => x.p.id)).toEqual(["1", "2", "3", "4"]);
+  });
+});
+
+describe("passo a passo no formato do POP", () => {
+  it("agrupa os passos de Parceiros a abordar nas etapas 1, 2 e 3 do POP", () => {
+    expect(passosPorPop("a_abordar").map((g) => [g.n, g.passos.map((p) => p.id)])).toEqual([
+      [1, ["motivacao"]], [2, ["icp"]], [3, ["forma", "enviar"]],
+    ]);
+  });
+  it("toda coluna do POP tem pelo menos um passo em cada etapa e nenhum passo some", () => {
+    for (const id of ["a_abordar", "abordado", "reuniao", "acordo", "kit", "presenca", "workshop", "pos"] as const) {
+      const g = passosPorPop(id);
+      for (const x of g) expect(x.passos.length).toBeGreaterThan(0);
+      expect(g.flatMap((x) => x.passos).length).toBe(ETAPA[id].passos.length);
+    }
+    expect(passosPorPop("depois")).toEqual([]);
   });
 });

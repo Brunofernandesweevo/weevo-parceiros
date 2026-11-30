@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CONTRAPARTIDAS, ETAPA, MOTIVACOES, ORDEM, alertas, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa, rotuloD,
+  CONTRAPARTIDAS, ETAPA, MOTIVACOES, ORDEM, alertas, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
   type EtapaId, type Mensagem, type Parceiro,
 } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
@@ -71,9 +71,11 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
     return () => window.removeEventListener("keydown", esc);
   }, [fechar]);
 
-  const marcar = (id: string, v: boolean) => {
+  // Marca ou desmarca vários passos de uma vez (o quadradinho da etapa do POP).
+  const marcarVarios = (ids: string[], v: boolean) => {
     const c = { ...(p.checklist || {}) };
-    if (v) c[id] = new Date().toISOString(); else delete c[id];
+    const agora = new Date().toISOString();
+    for (const id of ids) { if (v) c[id] = c[id] || agora; else delete c[id]; }
     acoes.salvar(p.id, { checklist: c });
   };
   const moverPara = async (e: EtapaId, extra: Partial<Parceiro> = {}) => {
@@ -153,36 +155,15 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
                 <div key={a.texto} className={`wv-al ${a.nivel}`} role="alert"><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span><span><b>{a.nivel === "risco" ? "Risco" : "Atenção"}:</b> {a.texto}</span></div>
               ))}
 
-              <section className="wv-bloco">
-                <h3><span className="num">{etapa.pop.toUpperCase()}</span>{etapa.nome}</h3>
-                <div className="wv-meta">
-                  <div><span>Dono</span>{etapa.dono}</div>
-                  <div><span>Prazo</span>{etapa.prazo}</div>
-                  <div><span>Pronto quando</span>{etapa.pronto}</div>
-                  {p.data_collab && <div><span>Workshop</span>{p.data_collab.split("-").reverse().join("/")} {p.hora_collab} · {rotuloD(p.data_collab)}</div>}
-                </div>
-              </section>
+              {passosPorPop(p.etapa).length > 0 ? <PopDaEtapa p={p} marcar={marcarVarios} /> : (
+                <section className="wv-bloco">
+                  <h3>{etapa.nome}</h3>
+                  {etapa.atencao?.map((t) => <div key={t} className="wv-caixa at"><b>Atenção:</b> {t}</div>)}
+                </section>
+              )}
 
               <section className="wv-bloco">
-                <h3><span className="num">01</span>Passo a passo</h3>
-                <ul className="wv-passos">
-                  {etapa.passos.map((s) => {
-                    const ok = !!p.checklist?.[s.id];
-                    return (
-                      <li key={s.id} className={ok ? "feito" : ""}>
-                        <label>
-                          <input type="checkbox" checked={ok} onChange={(e) => marcar(s.id, e.target.checked)} />
-                          <span><span className="tx">{s.texto}</span>{s.dono && <span className="dono">{s.dono}</span>}</span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {etapa.atencao?.map((t) => <div key={t} className="wv-caixa at"><b>Atenção:</b> {t}</div>)}
-              </section>
-
-              <section className="wv-bloco">
-                <h3><span className="num">02</span>Mensagem para enviar</h3>
+                <h3><span className="num">01</span>Mensagem para enviar</h3>
                 {opcoes.length === 0 ? (
                   <p className="wv-mut">
                     Esta etapa ainda não tem mensagem padrão. Quando você tiver o texto que usa, cadastre na aba Mensagens padrão
@@ -214,11 +195,9 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
                 )}
               </section>
 
-              <PopDaEtapa etapa={p.etapa} />
-
               {etapa.links.length > 0 && (
                 <section className="wv-bloco">
-                  <h3><span className="num">03</span>Atalhos da etapa</h3>
+                  <h3><span className="num">02</span>Atalhos da etapa</h3>
                   <div className="wv-links">
                     {etapa.links.map((l) => <a key={l.url} className="wv-b s" href={l.url} target="_blank" rel="noopener">{l.rotulo} ↗</a>)}
                   </div>
@@ -226,7 +205,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               )}
 
               <section className="wv-bloco">
-                <h3><span className="num">04</span>Próximo passo</h3>
+                <h3><span className="num">03</span>Próximo passo</h3>
                 {prox && (
                   <div className="wv-linha">
                     <button className="wv-b p" onClick={() => moverPara(prox)}>Pronto: passar para {ETAPA[prox].nome}</button>
@@ -248,7 +227,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
           )}
 
           <section className="wv-bloco">
-            <h3><span className="num">05</span>Dados do parceiro</h3>
+            <h3><span className="num">04</span>Dados do parceiro</h3>
             <div className="wv-form">
               <label className="larga">Nome<input {...campo("nome")} /></label>
               <label>Empresa<input {...campo("empresa")} /></label>
@@ -274,7 +253,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
           </section>
 
           <section className="wv-bloco">
-            <h3><span className="num">06</span>Histórico</h3>
+            <h3><span className="num">05</span>Histórico</h3>
             <ul className="wv-hist">
               {hist.map((h) => (
                 <li key={h.id}>

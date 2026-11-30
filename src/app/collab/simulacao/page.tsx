@@ -11,6 +11,8 @@ export default async function PaginaSimulacao() {
   const supabase = await criarClienteServidor();
   const { data } = await supabase.auth.getClaims();
   const email = (data?.claims?.email as string | undefined)?.toLowerCase();
+  // Só no computador (npm run dev) abre sem login, para testar as telas. No site publicado exige login de Operação.
+  if (!email && process.env.NODE_ENV === "development") return <div><CollabApp email="teste-local@weevo" simulacao /></div>;
   if (!email) redirect("/login");
   const { data: operacao } = await supabase.rpc("eh_operacao");
   if (!operacao) redirect("/");

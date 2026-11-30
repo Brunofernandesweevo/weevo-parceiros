@@ -236,3 +236,43 @@
   .wv-painel-b{padding:14px 16px 32px}
   .wv-trilha button{padding:2px 8px;font-size:11px}
 }
+
+/* Etapa do card no formato do POP-COL-001: cabeçalho petróleo, linhas alternadas, bordas menta, checklist */
+.wv-pop-card{display:grid;gap:14px}
+.wv-pop-topo{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.wv-pop-topo .rot{color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.wv-pop-topo a{color:var(--accent);font-weight:500}
+.wv-pop-etapa{border:1px solid #BDDED7;border-radius:12px;overflow:hidden;background:var(--surface)}
+.wv-pop-etapa .cab{display:flex;align-items:center;gap:10px;background:#09282A;color:#E4EAE9;padding:10px 12px}
+.wv-pop-etapa .cab input{width:18px;height:18px;accent-color:#177D81;flex:none}
+.wv-pop-etapa .cab .n{color:#BDDED7;font-weight:500;font-size:13px;min-width:12px}
+.wv-pop-etapa .cab .nome{font-weight:500;flex:1}
+.wv-pop-etapa .cab .cont{font-size:12px;color:#BDDED7}
+.wv-pop-etapa .cab a{color:#BDDED7;font-size:12px;text-decoration:none;border:1px solid #1D5053;border-radius:999px;padding:2px 9px}
+.wv-pop-etapa .cab a:hover{border-color:#BDDED7}
+.wv-pop-etapa table{width:100%;border-collapse:collapse;font-size:13px}
+.wv-pop-etapa th,.wv-pop-etapa td{border-bottom:1px solid var(--line);padding:8px 12px;vertical-align:top;text-align:left}
+.wv-pop-etapa th{width:120px;font-weight:600;color:var(--title)}
+.wv-pop-etapa tbody tr:nth-child(odd){background:#E4EAE9}
+.wv-pop-etapa tbody tr:nth-child(even){background:#EEF2F1}
+.wv-pop-etapa .como p{margin:0 0 6px;line-height:1.5}
+.wv-pop-etapa .como p:last-child{margin:0}
+.wv-pop-etapa .como a{color:#177D81;text-decoration:underline;font-weight:500}
+.wv-pop-etapa .sub{list-style:none;margin:0;padding:6px 8px 8px;display:grid;gap:4px}
+.wv-pop-etapa .sub li label{display:flex;gap:10px;align-items:flex-start;padding:7px 8px;border-radius:8px;cursor:pointer}
+.wv-pop-etapa .sub li label:hover{background:var(--sunk)}
+.wv-pop-etapa .sub input{width:16px;height:16px;margin-top:2px;accent-color:#177D81;flex:none}
+.wv-pop-etapa .sub .tx{flex:1;font-size:14px}
+.wv-pop-etapa .sub .dono{font-size:11px;color:var(--accent);white-space:nowrap}
+.wv-pop-etapa .sub li.feito .tx{color:var(--muted);text-decoration:line-through}
+.wv-pop-atencao{display:grid;gap:4px;border:1px solid #BDDED7;border-left:4px solid #177D81;background:#E4EAE9;color:#0F1515;border-radius:10px;padding:10px 12px;font-size:13px}
+.wv-pop-atencao b{color:#177D81;letter-spacing:.04em;font-size:12px}
+@media (prefers-color-scheme: dark){
+  .wv-pop-etapa{border-color:#1D5053}
+  .wv-pop-etapa tbody tr:nth-child(odd){background:#112123}
+  .wv-pop-etapa tbody tr:nth-child(even){background:#0E1B1C}
+  .wv-pop-etapa .como a{color:#4FB3B1}
+  .wv-pop-atencao{background:#0E1B1C;color:#E4EAE9;border-color:#1D5053;border-left-color:#177D81}
+  .wv-pop-atencao b{color:#4FB3B1}
+}
+@media (max-width:640px){.wv-pop-etapa th{width:90px}}

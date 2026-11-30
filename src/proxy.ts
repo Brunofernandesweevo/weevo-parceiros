@@ -20,8 +20,10 @@ export async function proxy(request: NextRequest) {
   // Integrações entre sistemas não fazem login: cada rota confere a própria senha (Bearer token).
   const p = request.nextUrl.pathname;
   const publica = p.startsWith("/login") || p.startsWith("/auth") || p.startsWith("/api/integracao/") || p.startsWith("/api/cron/");
+  // Só no computador (npm run dev): a simulação do CRM novo, que tem só dados inventados, abre sem login para testes.
+  const testeLocal = process.env.NODE_ENV === "development" && p === "/collab/simulacao";
 
-  if (!logado && !publica) {
+  if (!logado && !publica && !testeLocal) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
