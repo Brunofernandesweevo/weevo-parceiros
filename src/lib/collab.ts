@@ -163,11 +163,54 @@ export const POP_DA_ETAPA: Record<EtapaId, number[]> = {
   a_abordar: [1, 2, 3], abordado: [3], reuniao: [4], acordo: [4], kit: [5], presenca: [6], workshop: [7], pos: [8],
   concluido: [8], depois: [], descartado: [],
 };
+// Checklist editável do card (migração 0030): para cada etapa que a pessoa mudou, a lista de itens daquele card.
+// Chave "<coluna>:<etapa do POP>". Etapa sem chave usa o checklist padrão do POP.
+export type ItensChecklist = Record<string, Passo[]>;
+export const chaveItens = (etapa: EtapaId, n: number) => `${etapa}:${n}`;
+
 // Passos da coluna agrupados pela etapa do POP (ordem do POP). Coluna fora do POP: lista vazia.
-export function passosPorPop(etapa: EtapaId): { n: number; passos: Passo[] }[] {
+// Com os itens do card, usa a lista que a pessoa editou no lugar da padrão.
+export function passosPorPop(etapa: EtapaId, itens?: ItensChecklist | null): { n: number; passos: Passo[]; editado: boolean }[] {
   const numeros = POP_DA_ETAPA[etapa] || [];
   const passos = ETAPA[etapa]?.passos || [];
-  return numeros.map((n) => ({ n, passos: passos.filter((s) => (s.pop ?? numeros[0]) === n) }));
+  return numeros.map((n) => {
+    const proprio = itens?.[chaveItens(etapa, n)];
+    return Array.isArray(proprio)
+      ? { n, passos: proprio, editado: true }
+      : { n, passos: passos.filter((s) => (s.pop ?? numeros[0]) === n), editado: false };
+  });
+}
+// Todos os itens do checklist do card na coluna em que ele está.
+export const passosDoCard = (p: Parceiro) => passosPorPop(p.etapa, p.checklist_itens).flatMap((g) => g.passos);
+
+export type MudancaItem =
+  | { tipo: "adicionar"; texto: string }
+  | { tipo: "editar"; id: string; texto: string }
+  | { tipo: "remover"; id: string }
+  | { tipo: "padrao" };
+// Aplica uma mudança no checklist de uma etapa do card e devolve os itens novos (sem mexer nos antigos).
+// Item do POP editado mantém o id: o que já estava marcado continua marcado.
+export function mudarItens(itens: ItensChecklist | null | undefined, etapa: EtapaId, n: number, m: MudancaItem, novoId = () => `x_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`): ItensChecklist {
+  const out: ItensChecklist = { ...(itens || {}) };
+  const chave = chaveItens(etapa, n);
+  const padrao = passosPorPop(etapa).find((g) => g.n === n)?.passos || [];
+  if (m.tipo === "padrao") { delete out[chave]; return out; }
+  let lista = (out[chave] ?? padrao).map((s) => ({ ...s }));
+  if (m.tipo === "adicionar") {
+    const texto = m.texto.trim();
+    if (!texto) return out;
+    lista.push({ id: novoId(), texto });
+  } else if (m.tipo === "editar") {
+    const texto = m.texto.trim();
+    if (!texto) return out;
+    lista = lista.map((s) => (s.id === m.id ? { ...s, texto } : s));
+  } else {
+    lista = lista.filter((s) => s.id !== m.id);
+  }
+  // Voltou a ficar igual ao POP: não guarda nada.
+  const igual = lista.length === padrao.length && lista.every((s, i) => s.id === padrao[i].id && s.texto === padrao[i].texto);
+  if (igual) delete out[chave]; else out[chave] = lista.map(({ pop: _pop, ...s }) => s);
+  return out;
 }
 
 // Etapas que saem da sequência: a planilha nunca tira o parceiro delas.
@@ -192,6 +235,8 @@ export type Parceiro = {
   checklist: Record<string, string>; motivo_saida: string; origem: string; criado_em: string; atualizado_em: string; atualizado_por: string;
   // Repetição (migração 0029): rodada 1 na primeira collab; repete_de = card da collab anterior.
   rodada?: number; repete_de?: string | null;
+  // Checklist editado neste card (migração 0030). Sem a etapa aqui: checklist padrão do POP.
+  checklist_itens?: ItensChecklist;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 
@@ -307,7 +352,7 @@ export function alertas(p: Parceiro, agora = new Date()): Alerta[] {
 }
 
 export function progresso(p: Parceiro) {
-  const passos = ETAPA[p.etapa]?.passos || [];
+  const passos = passosDoCard(p);
   return { feitos: passos.filter((s) => feito(p, s.id)).length, total: passos.length };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -167,5 +167,46 @@ describe("passo a passo no formato do POP", () => {
       expect(g.flatMap((x) => x.passos).length).toBe(ETAPA[id].passos.length);
     }
     expect(passosPorPop("depois")).toEqual([]);
+  });
+});
+
+describe("checklist editável em cada card", () => {
+  const id = () => "novo1";
+
+  it("adiciona item só na etapa do POP escolhida, começando da lista padrão", () => {
+    const itens = mudarItens({}, "a_abordar", 3, { tipo: "adicionar", texto: "  Mandar áudio  " }, id);
+    expect(itens["a_abordar:3"].map((s) => s.id)).toEqual(["forma", "enviar", "novo1"]);
+    expect(itens["a_abordar:3"][2].texto).toBe("Mandar áudio");
+    const grupos = passosPorPop("a_abordar", itens);
+    expect(grupos.map((g) => g.editado)).toEqual([false, false, true]);
+    expect(grupos[0].passos.map((s) => s.id)).toEqual(["motivacao"]);
+  });
+
+  it("edita mantendo o id (o que estava marcado continua marcado) e remove", () => {
+    let itens = mudarItens(null, "abordado", 3, { tipo: "editar", id: "deck", texto: "Usar o deck certo" });
+    expect(itens["abordado:3"].find((s) => s.id === "deck")?.texto).toBe("Usar o deck certo");
+    itens = mudarItens(itens, "abordado", 3, { tipo: "remover", id: "respondeu" });
+    const p = parceiro({ etapa: "abordado", checklist_itens: itens, checklist: { deck: "2026-11-27", respondeu: "2026-11-27" } });
+    expect(passosDoCard(p).map((s) => s.id)).toEqual(["deck", "como_funciona", "reuniao_aceita"]);
+    expect(progresso(p)).toEqual({ feitos: 1, total: 3 });
+  });
+
+  it("texto vazio não muda nada; voltar ao igual ao POP não guarda nada", () => {
+    expect(mudarItens({}, "abordado", 3, { tipo: "adicionar", texto: "   " })).toEqual({});
+    const um = mudarItens({}, "abordado", 3, { tipo: "adicionar", texto: "Extra" }, id);
+    expect(mudarItens(um, "abordado", 3, { tipo: "remover", id: "novo1" })).toEqual({});
+    expect(mudarItens(um, "abordado", 3, { tipo: "padrao" })).toEqual({});
+  });
+
+  it("não mexe nos itens de outra etapa nem no objeto original", () => {
+    const antes = mudarItens({}, "reuniao", 4, { tipo: "adicionar", texto: "A" }, id);
+    const copia = JSON.parse(JSON.stringify(antes));
+    const depois = mudarItens(antes, "kit", 5, { tipo: "adicionar", texto: "B" }, () => "novo2");
+    expect(antes).toEqual(copia);
+    expect(Object.keys(depois).sort()).toEqual(["kit:5", "reuniao:4"]);
+  });
+
+  it("card sem nada editado segue o POP", () => {
+    expect(passosDoCard(parceiro({ etapa: "abordado" })).map((s) => s.id)).toEqual(ETAPA.abordado.passos.map((s) => s.id));
   });
 });

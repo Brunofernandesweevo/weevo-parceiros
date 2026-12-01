@@ -265,6 +265,27 @@
 .wv-pop-etapa .sub .tx{flex:1;font-size:14px}
 .wv-pop-etapa .sub .dono{font-size:11px;color:var(--accent);white-space:nowrap}
 .wv-pop-etapa .sub li.feito .tx{color:var(--muted);text-decoration:line-through}
+/* Checklist editável: ✎ e × aparecem ao passar o mouse (no celular ficam sempre à mostra) */
+.wv-pop-etapa .sub li{display:flex;align-items:flex-start;gap:2px;border-radius:8px}
+.wv-pop-etapa .sub li label{flex:1;min-width:0}
+.wv-pop-etapa .sub li.vazio{color:var(--muted);font-size:13px;padding:7px 8px}
+.wv-pop-etapa .sub .acoes{display:flex;align-items:center;gap:2px;padding-top:4px;opacity:0;transition:opacity .12s}
+.wv-pop-etapa .sub li:hover .acoes,.wv-pop-etapa .sub li:focus-within .acoes,.wv-pop-etapa .sub .acoes.sim{opacity:1}
+@media (hover:none){.wv-pop-etapa .sub .acoes{opacity:1}}
+.wv-pop-etapa .sub .acoes button{border:1px solid transparent;background:none;color:var(--muted);border-radius:6px;font-size:14px;line-height:1;padding:4px 7px;cursor:pointer}
+.wv-pop-etapa .sub .acoes button:hover,.wv-pop-etapa .sub .acoes button:focus-visible{border-color:var(--line);color:var(--fg);background:var(--sunk)}
+.wv-pop-etapa .sub .acoes.sim{font-size:12px;color:var(--fg);gap:4px}
+.wv-pop-etapa .sub .acoes.sim button{font-size:12px;border-color:var(--line)}
+.wv-pop-etapa .sub .acoes .rem{color:#B3261E}
+.wv-pop-etapa .sub li.editando{padding:3px 0}
+.wv-pop-mais{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:0 16px 12px}
+.wv-pop-mais .add{border:1px dashed var(--line);background:none;color:var(--accent);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500;cursor:pointer}
+.wv-pop-mais .add:hover{border-color:var(--accent);background:var(--sunk)}
+.wv-pop-mais .padrao{border:none;background:none;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer;padding:4px}
+.wv-pop-campo{display:flex;gap:6px;align-items:center;flex:1;min-width:0;flex-wrap:wrap}
+.wv-pop-etapa .wv-pop-campo input{flex:1;min-width:180px;width:auto;height:auto;margin:0;padding:6px 10px;font-size:14px;border-radius:8px}
+.wv-pop-campo button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+.wv-pop-campo button:first-of-type{background:#177D81;border-color:#177D81;color:#fff}
 .wv-pop-atencao{display:grid;gap:4px;border:1px solid #BDDED7;border-left:4px solid #177D81;background:#E4EAE9;color:#0F1515;border-radius:10px;padding:10px 12px;font-size:13px}
 .wv-pop-atencao b{color:#177D81;letter-spacing:.04em;font-size:12px}
 @media (prefers-color-scheme: dark){
@@ -274,6 +295,7 @@
   .wv-pop-etapa .como a{color:#4FB3B1}
   .wv-pop-atencao{background:#0E1B1C;color:#E4EAE9;border-color:#1D5053;border-left-color:#177D81}
   .wv-pop-atencao b{color:#4FB3B1}
+  .wv-pop-etapa .sub .acoes .rem{color:#ff7a6e}
 }
 @media (max-width:640px){.wv-pop-etapa th{width:90px}}
 

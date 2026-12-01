@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CONTRAPARTIDAS, ETAPA, MOTIVACOES, ORDEM, alertas, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
+  CONTRAPARTIDAS, ETAPA, MOTIVACOES, ORDEM, alertas, passosDoCard, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
   type EtapaId, type Mensagem, type Parceiro,
 } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
@@ -58,7 +58,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
   const mudouForm = JSON.stringify(form) !== JSON.stringify(formDe(p));
   const al = alertas(p);
   const prox = proximaEtapa(p.etapa);
-  const faltam = etapa.passos.filter((s) => !p.checklist?.[s.id]).length;
+  const faltam = passosDoCard(p).filter((s) => !p.checklist?.[s.id]).length;
 
   useEffect(() => { setForma(opcoes[0]?.forma || ""); }, [p.etapa]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -155,7 +155,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
                 <div key={a.texto} className={`wv-al ${a.nivel}`} role="alert"><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span><span><b>{a.nivel === "risco" ? "Risco" : "Atenção"}:</b> {a.texto}</span></div>
               ))}
 
-              {passosPorPop(p.etapa).length > 0 ? <PopDaEtapa p={p} marcar={marcarVarios} /> : (
+              {passosPorPop(p.etapa).length > 0 ? <PopDaEtapa p={p} marcar={marcarVarios} salvarItens={(itens) => acoes.salvar(p.id, { checklist_itens: itens })} /> : (
                 <section className="wv-bloco">
                   <h3>{etapa.nome}</h3>
                   {etapa.atencao?.map((t) => <div key={t} className="wv-caixa at"><b>Atenção:</b> {t}</div>)}
