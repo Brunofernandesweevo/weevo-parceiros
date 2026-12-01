@@ -276,3 +276,8 @@
   .wv-pop-atencao b{color:#4FB3B1}
 }
 @media (max-width:640px){.wv-pop-etapa th{width:90px}}
+
+/* Aba Calendário: o calendário de workshops num quadro do tamanho da tela */
+.wv-calendario{display:grid;gap:8px}
+.wv-calendario-ferr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.wv-calendario iframe{width:100%;height:calc(100vh - 190px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:#0F1515}

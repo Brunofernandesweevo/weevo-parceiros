@@ -11,7 +11,7 @@ import MensagensPadrao from "./MensagensPadrao";
 import Funil from "./Funil";
 import MetaKpi from "./MetaKpi";
 
-type Aba = "funil" | "sugestoes" | "mensagens" | "todos";
+type Aba = "funil" | "sugestoes" | "mensagens" | "todos" | "calendario";
 const CHAVE_ABA = "weevo-collab-aba";
 
 export type Acoes = {
@@ -44,7 +44,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   useEffect(() => {
     try {
       const a = localStorage.getItem(CHAVE_ABA) as Aba | null;
-      if (a && ["funil", "sugestoes", "mensagens", "todos"].includes(a)) setAba(a);
+      if (a && ["funil", "sugestoes", "mensagens", "todos", "calendario"].includes(a)) setAba(a);
     } catch {}
   }, []);
   const trocarAba = (a: Aba) => {
@@ -198,7 +198,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
           </div>
           <nav className="wv-abas" role="tablist">
-            {([["funil", "Funil", ativos.length], ["sugestoes", "Sugestões", null], ["mensagens", "Mensagens padrão", mensagens.length], ["todos", "Todos os parceiros", parceiros.length]] as const).map(([id, nome, n]) => (
+            {([["funil", "Funil", ativos.length], ["sugestoes", "Sugestões", null], ["mensagens", "Mensagens padrão", mensagens.length], ["todos", "Todos os parceiros", parceiros.length], ["calendario", "Calendário", null]] as const).map(([id, nome, n]) => (
               <button key={id} role="tab" className="wv-aba" aria-selected={aba === id} onClick={() => trocarAba(id)}>
                 {nome}{n !== null && <span className="n">{n}</span>}
               </button>
@@ -293,6 +293,16 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               </table>
             </div>
           </>
+        )}
+        {/* Calendário de Workshops Weevo: o HTML do Bruno, servido por /collab/calendario/conteudo, dentro de um quadro. */}
+        {aba === "calendario" && (
+          <div className="wv-calendario">
+            <div className="wv-calendario-ferr">
+              <span className="wv-mut">As alterações do calendário ficam salvas neste navegador. Para levar a outro computador, use &quot;Backup e restauração dos dados&quot; no fim do calendário.</span>
+              <a className="wv-b s" href="/collab/calendario/conteudo" target="_blank" rel="noopener">Abrir em tela cheia ↗</a>
+            </div>
+            <iframe src="/collab/calendario/conteudo" title="Calendário de Workshops Weevo" />
+          </div>
         )}
       </main>
 

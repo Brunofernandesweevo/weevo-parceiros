@@ -21,7 +21,7 @@ export async function proxy(request: NextRequest) {
   const p = request.nextUrl.pathname;
   const publica = p.startsWith("/login") || p.startsWith("/auth") || p.startsWith("/api/integracao/") || p.startsWith("/api/cron/");
   // Só no computador (npm run dev): a simulação do CRM novo, que tem só dados inventados, abre sem login para testes.
-  const testeLocal = process.env.NODE_ENV === "development" && p === "/collab/simulacao";
+  const testeLocal = process.env.NODE_ENV === "development" && (p === "/collab/simulacao" || p === "/collab/calendario/conteudo");
 
   if (!logado && !publica && !testeLocal) {
     const url = request.nextUrl.clone();
