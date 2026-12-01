@@ -294,11 +294,11 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
           </>
         )}
-        {/* Calendário de Workshops Weevo: o HTML do Bruno, servido por /collab/calendario/conteudo, dentro de um quadro. */}
+        {/* Calendário de Workshops Weevo: o HTML do Bruno, servido por /collab/calendario/conteudo, dentro de um quadro (salvo no sistema: src/lib/calendario-sync.ts). */}
         {aba === "calendario" && (
           <div className="wv-calendario">
             <div className="wv-calendario-ferr">
-              <span className="wv-mut">As alterações do calendário ficam salvas neste navegador. Para levar a outro computador, use &quot;Backup e restauração dos dados&quot; no fim do calendário.</span>
+              <span className="wv-mut">As alterações do calendário ficam salvas no sistema, iguais para todo o time. Se duas pessoas mexerem ao mesmo tempo, vale a última que salvou.</span>
               <a className="wv-b s" href="/collab/calendario/conteudo" target="_blank" rel="noopener">Abrir em tela cheia ↗</a>
             </div>
             <iframe src="/collab/calendario/conteudo" title="Calendário de Workshops Weevo" />
