@@ -336,3 +336,6 @@
 .wv .wv-num{width:80px}
 @media (prefers-color-scheme: dark){.wv-falta{color:#E0B45A}}
 :root[data-theme="dark"] .wv-falta{color:#E0B45A}
+.wv-mes .wv-mes-add{margin-left:auto}
+.wv-add-tit{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:.02em}
+@media (max-width:640px){.wv-mes .wv-mes-add{margin-left:0;width:100%;justify-content:center}}

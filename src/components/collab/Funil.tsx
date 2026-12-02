@@ -29,7 +29,7 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscrit
   salvarObs: (id: string, observacao: string) => Promise<boolean>;
   salvarInscritos: (id: string, inscritos: number | null) => Promise<boolean>;
   repetir: (p: Parceiro) => Promise<void>;
-  tornarPadrao: (p: Parceiro) => Promise<void>; // card concluído vira parceiro padrão (migração 0031)
+  tornarPadrao: (p: Parceiro) => Promise<unknown>; // card concluído vira parceiro padrão (migração 0031)
   verPadroes: () => void; // abre a aba Parceiros padrão
   repetidos: Map<string, Parceiro>; // card concluído → card da repetição
   suspeitos: Map<string, { p: Parceiro; motivo: string }[]>; // possível mesma pessoa em outro card
@@ -150,7 +150,7 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salva
   p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
   salvarObs: (observacao: string) => Promise<boolean>;
   salvarInscritos: (inscritos: number | null) => Promise<boolean>;
-  repetir: () => Promise<void>; tornarPadrao: () => Promise<void>; verPadroes: () => void; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void; suspeito: string[];
+  repetir: () => Promise<void>; tornarPadrao: () => Promise<unknown>; verPadroes: () => void; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void; suspeito: string[];
 }) {
   const [repetindo, setRepetindo] = useState(false);
   const [tornando, setTornando] = useState(false);

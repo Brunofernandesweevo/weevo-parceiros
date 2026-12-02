@@ -10,7 +10,7 @@ import Sugestoes from "./Sugestoes";
 import MensagensPadrao from "./MensagensPadrao";
 import Funil from "./Funil";
 import MetaKpi from "./MetaKpi";
-import ParceirosPadrao from "./ParceirosPadrao";
+import ParceirosPadrao, { type NovoPadrao } from "./ParceirosPadrao";
 
 type Aba = "funil" | "sugestoes" | "mensagens" | "todos" | "calendario";
 const CHAVE_ABA = "weevo-collab-aba";
@@ -166,9 +166,23 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
 
   const quemAborda = useMemo(() => [...new Set(parceiros.map((p) => p.quem_aborda).filter(Boolean))].sort(), [parceiros]);
   // Parceiro padrão (migração 0031): card concluído que passa a mandar convidados todo mês.
-  const tornarPadrao = async (p: Parceiro) => {
-    if (p.padrao_desde) return;
-    if (await acoes.salvar(p.id, { padrao_desde: new Date().toISOString() })) avisar(`${p.nome} agora é parceiro padrão`);
+  // desde: "2026-12-02" (escolhido na janela de adicionar). Sem data: agora.
+  const quandoPadrao = (desde?: string) => {
+    const hoje = new Date();
+    const dia = desde ? new Date(`${desde}T12:00:00`) : hoje;
+    return (dia > hoje ? hoje : dia).toISOString();
+  };
+  const tornarPadrao = async (p: Parceiro, desde?: string) => {
+    if (p.padrao_desde) return true;
+    const ok = await acoes.salvar(p.id, { padrao_desde: quandoPadrao(desde) });
+    if (ok) avisar(`${p.nome} agora é parceiro padrão`);
+    return ok;
+  };
+  // Quem ainda não está no CRM: entra no funil já em Concluído, marcado como padrão.
+  const criarPadrao = async (d: NovoPadrao, desde?: string) => {
+    const p = await acoes.criar({ ...d, etapa: "concluido", origem: "sistema", padrao_desde: quandoPadrao(desde) });
+    if (p) avisar(`${p.nome} cadastrado como parceiro padrão`);
+    return !!p;
   };
   const deixarDeSerPadrao = async (p: Parceiro) => {
     const ok = await acoes.salvar(p.id, { padrao_desde: null });
@@ -299,7 +313,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               <button role="tab" aria-selected={subTodos === "padrao"} onClick={() => setSubTodos("padrao")}>★ Parceiros padrão <span className="n">{padroes.length}</span></button>
             </div>
             {subTodos === "padrao" ? (
-              <ParceirosPadrao sb={sb} padroes={padroes} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} avisar={avisar} />
+              <ParceirosPadrao sb={sb} padroes={padroes} todos={parceiros} tornarPadrao={tornarPadrao} criarPadrao={criarPadrao} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} avisar={avisar} />
             ) : (
             <div className="wv-tab-wrap">
               <table className="wv-tab">
