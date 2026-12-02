@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ETAPA, ORDEM, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
+import { ETAPA, ORDEM, VAGAS, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
 
 // Colunas do funil: as etapas do POP e, no fim, quem pediu para colocar para depois.
 export const COLUNAS: EtapaId[] = [...ORDEM, "depois"];
@@ -22,11 +22,12 @@ function ordemGuardada(): EtapaId[] {
   return COLUNAS;
 }
 
-export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repetidos, suspeitos }: {
+export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscritos, repetir, repetidos, suspeitos }: {
   porEtapa: Map<EtapaId, Parceiro[]>;
   abrir: (id: string) => void;
   mover: (id: string, etapa: EtapaId) => void;
   salvarObs: (id: string, observacao: string) => Promise<boolean>;
+  salvarInscritos: (id: string, inscritos: number | null) => Promise<boolean>;
   repetir: (p: Parceiro) => Promise<void>;
   repetidos: Map<string, Parceiro>; // card concluído → card da repetição
   suspeitos: Map<string, { p: Parceiro; motivo: string }[]>; // possível mesma pessoa em outro card
@@ -120,7 +121,7 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repe
               </div>
               {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
               {lista.map((p) => (
-                <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)}
+                <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)} salvarInscritos={(n) => salvarInscritos(p.id, n)}
                   repetir={() => repetir(p)} repeticao={repetidos.get(p.id) || null} abrirRepeticao={(id) => abrir(id)}
                   suspeito={(suspeitos.get(p.id) || []).map((x) => x.p.nome)}
                   onDragStart={() => setCard(p)} onDragEnd={terminar} />
@@ -143,9 +144,10 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, repetir, repe
   );
 }
 
-function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repetir, repeticao, abrirRepeticao, suspeito }: {
+function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salvarInscritos, repetir, repeticao, abrirRepeticao, suspeito }: {
   p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
   salvarObs: (observacao: string) => Promise<boolean>;
+  salvarInscritos: (inscritos: number | null) => Promise<boolean>;
   repetir: () => Promise<void>; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void; suspeito: string[];
 }) {
   const [repetindo, setRepetindo] = useState(false);
@@ -153,7 +155,9 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repet
   const al = alertas(p);
   const pr = progresso(p);
   const ins = inscritosNoCard(p);
-  const [editando, setEditando] = useState(false);
+  const [editandoObs, setEditandoObs] = useState(false);
+  const [editandoIns, setEditandoIns] = useState(false);
+  const editando = editandoObs || editandoIns; // editando algo no card: não abre nem arrasta
   return (
     <div className={`wv-card${rodada > 1 ? " repeticao" : ""}${arrastando ? " arrastando" : ""}${editando ? " editando" : ""}`} role="button" tabIndex={0}
       onClick={() => { if (!editando) onClick(); }}
@@ -166,12 +170,12 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repet
       {suspeito.length > 0 && (
         <span className="wv-al atencao" title={`Também em: ${suspeito.join(", ")}`}><span aria-hidden>◐</span>Possível repetido: {suspeito.join(", ")}</span>
       )}
-      <Observacao texto={p.observacao || ""} editando={editando} setEditando={setEditando} salvar={salvarObs} />
+      <Observacao texto={p.observacao || ""} editando={editandoObs} setEditando={setEditandoObs} salvar={salvarObs} />
       {al.map((a) => (
         <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>
       ))}
       <span className="rod">
-        {ins && <span className={`wv-tag${(p.inscritos ?? 0) >= 15 ? " t" : ""}`} title="Inscritos / vagas da turma">{ins} inscritos</span>}
+        {ins && <Inscritos valor={p.inscritos} editando={editandoIns} setEditando={setEditandoIns} salvar={salvarInscritos} />}
         {p.motivacao && p.motivacao !== "A descobrir" && <span className="wv-tag">{p.motivacao}</span>}
         {p.data_collab && <span className="wv-tag t">{rotuloD(p.data_collab)} · {fmtData(p.data_collab)}</span>}
         {p.quem_aborda && p.quem_aborda !== "Bruno" && <span className="wv-tag">{p.quem_aborda}</span>}
@@ -193,6 +197,49 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repet
         </button>
       ))}
     </div>
+  );
+}
+
+// Inscritos editáveis direto no card: clique em "3/25 inscritos", digite o número e aperte Enter (ou saia do campo).
+// Esc desfaz. Campo vazio apaga o número.
+function Inscritos({ valor, editando, setEditando, salvar }: {
+  valor: number | null; editando: boolean; setEditando: (v: boolean) => void; salvar: (n: number | null) => Promise<boolean>;
+}) {
+  const [texto, setTexto] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const cancelado = useRef(false);
+  const parar = (e: React.SyntheticEvent) => e.stopPropagation();
+  const abrir = (e: React.SyntheticEvent) => { e.stopPropagation(); cancelado.current = false; setTexto(valor == null ? "" : String(valor)); setEditando(true); };
+  const concluir = async () => {
+    if (cancelado.current) return;
+    const t = texto.trim();
+    const n = t === "" ? null : Math.round(Number(t));
+    if (n !== null && (!Number.isFinite(n) || n < 0)) { setEditando(false); return; }
+    if (n === valor) { setEditando(false); return; }
+    setSalvando(true);
+    const ok = await salvar(n);
+    setSalvando(false);
+    if (ok) setEditando(false);
+  };
+  if (editando) {
+    return (
+      <span className="wv-tag ins-edit" onClick={parar} onMouseDown={parar}>
+        <input autoFocus type="number" min={0} inputMode="numeric" value={texto} disabled={salvando} aria-label="Inscritos"
+          onChange={(e) => setTexto(e.target.value)} onBlur={concluir}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") { cancelado.current = true; setEditando(false); }
+            if (e.key === "Enter") { e.preventDefault(); concluir(); }
+          }} />
+        /{VAGAS} inscritos
+      </span>
+    );
+  }
+  return (
+    <span className={`wv-tag ins${(valor ?? 0) >= 15 ? " t" : ""}`} role="button" tabIndex={0} title="Clique para mudar o número de inscritos"
+      onClick={abrir} onKeyDown={(e) => { if (e.key === "Enter") abrir(e); }}>
+      {valor ?? 0}/{VAGAS} inscritos <span className="lapis" aria-hidden>✎</span>
+    </span>
   );
 }
 

@@ -303,3 +303,13 @@
 .wv-calendario{display:grid;gap:8px}
 .wv-calendario-ferr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
 .wv-calendario iframe{width:100%;height:calc(100vh - 190px);min-height:560px;border:1px solid var(--line);border-radius:14px;background:#0F1515}
+
+/* Inscritos editáveis no card ("3/25 inscritos"): clique para mudar o número */
+.wv-card .wv-tag.ins{cursor:text;display:inline-flex;align-items:center;gap:4px}
+.wv-card .wv-tag.ins .lapis{font-size:10px;opacity:0;transition:opacity .15s}
+.wv-card .wv-tag.ins:hover,.wv-card .wv-tag.ins:focus-visible{border-color:var(--accent)}
+.wv-card .wv-tag.ins:hover .lapis,.wv-card .wv-tag.ins:focus-visible .lapis{opacity:1}
+@media (hover:none){.wv-card .wv-tag.ins .lapis{opacity:.6}}
+.wv-card .wv-tag.ins-edit{display:inline-flex;align-items:center;gap:2px;border-color:var(--accent);padding:1px 8px 1px 3px}
+.wv .wv-card .wv-tag.ins-edit input{width:52px;padding:1px 6px;font-size:12px;border-radius:999px;text-align:right;-moz-appearance:textfield}
+.wv-card .wv-tag.ins-edit input::-webkit-outer-spin-button,.wv-card .wv-tag.ins-edit input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

@@ -243,7 +243,8 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
 
             <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover}
               repetir={repetir} repetidos={repetidos} suspeitos={suspeitos}
-              salvarObs={async (id, observacao) => { const ok = await acoes.salvar(id, { observacao }); if (ok) avisar("Observação salva"); return ok; }} />
+              salvarObs={async (id, observacao) => { const ok = await acoes.salvar(id, { observacao }); if (ok) avisar("Observação salva"); return ok; }}
+              salvarInscritos={async (id, inscritos) => { const ok = await acoes.salvar(id, { inscritos }); if (ok) avisar("Inscritos salvos"); return ok; }} />
             {(porEtapa.get("descartado")?.length || 0) > 0 && (
               <p className="wv-descartados">
                 Não seguiram: {porEtapa.get("descartado")!.map((p, i) => (
