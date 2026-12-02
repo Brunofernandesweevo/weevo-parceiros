@@ -1,4 +1,4 @@
-// Regras do CRM novo do Workshop em Collab (POP-COL-001 v1.9, 02/12/2026).
+// Regras do CRM novo do Workshop em Collab (POP-COL-001 v1.10, 02/12/2026).
 // Etapas, passo a passo, prazos e alertas vêm do POP. As mensagens vêm da tabela collab_mensagens
 // (as mesmas da planilha): nada de texto inventado aqui.
 
@@ -73,12 +73,12 @@ export const ETAPAS: Etapa[] = [
   {
     id: "acordo", nome: "Acordo fechado", pop: "Etapa 4", dono: "Bruno",
     prazo: "Sala reservada no mesmo dia da reunião",
-    pronto: "Parceiro respondeu \"ok\" ao resumo. Sala reservada na agenda da sede.",
+    pronto: "Parceiro assinou o acordo. Sala reservada na agenda da sede.",
     passos: [
       { id: "sala", texto: "Reservar a sala na agenda da sede no mesmo dia" },
-      { id: "resumo", texto: "Mandar resumo por escrito: data, local, meta de 15 a 25 convidados, contrapartidas" },
+      { id: "resumo", texto: "Mandar o acordo por escrito para o parceiro assinar: data, local, meta de 15 a 25 convidados, contrapartidas" },
       { id: "data_registrada", texto: "Registrar a data da collab" },
-      { id: "ok", texto: "Parceiro respondeu \"ok\" ao resumo" },
+      { id: "assinou", texto: "Parceiro assinou o acordo" },
     ],
     links: [LINKS.registro],
   },

@@ -8,7 +8,7 @@ describe("POP-COL-001 dentro do CRM", () => {
     for (const e of Object.values(POP_ETAPAS)) {
       expect(e.nome && e.dono && e.prazo && e.pronto).toBeTruthy();
     }
-    expect(POP_VERSAO).toContain("v1.9");
+    expect(POP_VERSAO).toContain("v1.10");
   });
 
   it("toda coluna do CRM aponta para etapas que existem no POP", () => {
