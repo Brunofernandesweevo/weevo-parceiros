@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ETAPA, ORDEM, alertas, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
+import { ETAPA, ORDEM, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
 
 // Colunas do funil: as etapas do POP e, no fim, quem pediu para colocar para depois.
 export const COLUNAS: EtapaId[] = [...ORDEM, "depois"];
@@ -152,6 +152,7 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repet
   const rodada = p.rodada || 1;
   const al = alertas(p);
   const pr = progresso(p);
+  const ins = inscritosNoCard(p);
   const [editando, setEditando] = useState(false);
   return (
     <div className={`wv-card${rodada > 1 ? " repeticao" : ""}${arrastando ? " arrastando" : ""}${editando ? " editando" : ""}`} role="button" tabIndex={0}
@@ -170,6 +171,7 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, repet
         <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>
       ))}
       <span className="rod">
+        {ins && <span className={`wv-tag${(p.inscritos ?? 0) >= 15 ? " t" : ""}`} title="Inscritos / vagas da turma">{ins} inscritos</span>}
         {p.motivacao && p.motivacao !== "A descobrir" && <span className="wv-tag">{p.motivacao}</span>}
         {p.data_collab && <span className="wv-tag t">{rotuloD(p.data_collab)} · {fmtData(p.data_collab)}</span>}
         {p.quem_aborda && p.quem_aborda !== "Bruno" && <span className="wv-tag">{p.quem_aborda}</span>}

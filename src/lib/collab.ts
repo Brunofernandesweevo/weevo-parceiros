@@ -351,6 +351,15 @@ export function alertas(p: Parceiro, agora = new Date()): Alerta[] {
   return out;
 }
 
+// Vagas da turma do Workshop em Collab (POP: até 25 convidados; meta de 15 a 25).
+export const VAGAS = 25;
+const ETAPAS_COM_INSCRITOS: EtapaId[] = ["kit", "presenca", "workshop", "pos", "concluido"];
+// "3/25" no card: aparece quando já tem inscritos, data marcada ou o kit em diante. Antes disso não faz sentido.
+export function inscritosNoCard(p: Parceiro): string | null {
+  if (p.inscritos == null && !p.data_collab && !ETAPAS_COM_INSCRITOS.includes(p.etapa)) return null;
+  return `${p.inscritos ?? 0}/${VAGAS}`;
+}
+
 export function progresso(p: Parceiro) {
   const passos = passosDoCard(p);
   return { feitos: passos.filter((s) => feito(p, s.id)).length, total: passos.length };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -208,5 +208,18 @@ describe("checklist editável em cada card", () => {
 
   it("card sem nada editado segue o POP", () => {
     expect(passosDoCard(parceiro({ etapa: "abordado" })).map((s) => s.id)).toEqual(ETAPA.abordado.passos.map((s) => s.id));
+  });
+});
+
+describe("inscritos no card", () => {
+  it("mostra inscritos sobre as 25 vagas quando já faz sentido", () => {
+    expect(inscritosNoCard(parceiro({ etapa: "kit", inscritos: 3 }))).toBe("3/25");
+    expect(inscritosNoCard(parceiro({ etapa: "presenca" }))).toBe("0/25");
+    expect(inscritosNoCard(parceiro({ etapa: "acordo", data_collab: "2026-12-20" }))).toBe("0/25");
+    expect(inscritosNoCard(parceiro({ etapa: "abordado", inscritos: 2 }))).toBe("2/25");
+  });
+  it("não aparece antes de ter data ou inscritos", () => {
+    expect(inscritosNoCard(parceiro({ etapa: "a_abordar" }))).toBeNull();
+    expect(inscritosNoCard(parceiro({ etapa: "reuniao" }))).toBeNull();
   });
 });
