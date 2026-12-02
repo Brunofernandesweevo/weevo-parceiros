@@ -1,4 +1,4 @@
-// Regras do CRM novo do Workshop em Collab (POP-COL-001 v1.8, 26/11/2026).
+// Regras do CRM novo do Workshop em Collab (POP-COL-001 v1.9, 02/12/2026).
 // Etapas, passo a passo, prazos e alertas vêm do POP. As mensagens vêm da tabela collab_mensagens
 // (as mesmas da planilha): nada de texto inventado aqui.
 
@@ -94,7 +94,7 @@ export const ETAPAS: Etapa[] = [
       { id: "alinhamento", texto: "Mandar a mensagem de alinhamento e esperar o parceiro confirmar o combinado" },
       { id: "kit_entregue", texto: "Mandar o kit: flyer, modelo de convite e modelo de lembrete D-7" },
       { id: "post", texto: "Marketing publicou o post de divulgação (até D-10)", dono: "Marketing" },
-      { id: "inscritos", texto: "Acompanhar inscritos 2x por semana" },
+      { id: "parcial", texto: "Enviar a parcial de inscritos ao parceiro todo dia, até o D0", dono: "Bruno" },
     ],
     links: [LINKS.skillKit, LINKS.cupom],
     atencao: [
@@ -109,6 +109,7 @@ export const ETAPAS: Etapa[] = [
     pronto: "Lista final de presença enviada ao Bruno.",
     passos: [
       { id: "regua", texto: "SDR roda a régua de presença com os inscritos", dono: "SDR" },
+      { id: "parcial_presenca", texto: "Seguir enviando a parcial de inscritos ao parceiro todo dia, até o D0", dono: "Bruno" },
       { id: "d7", texto: "D-7: contar inscritos. Menos de 15: acionar o plano B com o parceiro", dono: "Bruno" },
       { id: "d1", texto: "D-1: ligação da véspera", dono: "SDR" },
       { id: "lista", texto: "Lista final de presença enviada ao Bruno" },
@@ -119,8 +120,9 @@ export const ETAPAS: Etapa[] = [
   {
     id: "workshop", nome: "Workshop (D0)", pop: "Etapa 7", dono: "Equipe Weevo",
     prazo: "D0",
-    pronto: "Presença registrada. Material do post separado.",
+    pronto: "Walter no grupo com o parceiro. Presença registrada. Material do post separado.",
     passos: [
+      { id: "walter_grupo", texto: "Colocar o Walter no grupo do WhatsApp com o parceiro", dono: "Bruno" },
       { id: "palco", texto: "Palco de 10 min do parceiro, se combinado" },
       { id: "fotos", texto: "Registrar fotos e vídeo para o post collab" },
       { id: "presenca", texto: "Registrar a presença" },
