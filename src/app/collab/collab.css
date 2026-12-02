@@ -313,3 +313,26 @@
 .wv-card .wv-tag.ins-edit{display:inline-flex;align-items:center;gap:2px;border-color:var(--accent);padding:1px 8px 1px 3px}
 .wv .wv-card .wv-tag.ins-edit input{width:52px;padding:1px 6px;font-size:12px;border-radius:999px;text-align:right;-moz-appearance:textfield}
 .wv-card .wv-tag.ins-edit input::-webkit-outer-spin-button,.wv-card .wv-tag.ins-edit input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+/* Parceiro padrão (migração 0031): botões do card concluído e a aba dentro de Todos os parceiros */
+.wv-card .wv-concluido-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.wv-card .wv-concluido-acoes .wv-repetir{margin-top:0}
+.wv-card .wv-padrao{text-decoration:none;font-weight:600}
+.wv-card .wv-padrao:hover{text-decoration:underline}
+.wv-subabas{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:12px}
+.wv-subabas button{border:0;background:none;color:var(--muted);font:inherit;font-size:14px;padding:8px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.wv-subabas button:hover{color:var(--fg)}
+.wv-subabas button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent);font-weight:500}
+.wv-subabas .n{font-size:11px;background:var(--sunk);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+.wv-padroes{display:grid;gap:12px}
+.wv-mes{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wv-mes b{font-weight:500;font-size:16px;min-width:150px;text-align:center}
+.wv-kpi .v small{font-size:14px;color:var(--muted)}
+.wv-link{border:0;background:none;padding:0;color:var(--fg);font:inherit;cursor:pointer;text-align:left}
+.wv-link:hover{color:var(--accent);text-decoration:underline}
+.wv-oferecido{display:flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap}
+.wv .wv-oferecido input{width:18px;height:18px;accent-color:#177D81;flex:none;padding:0}
+.wv-falta{color:#8A5A00;font-weight:500}
+.wv .wv-num{width:80px}
+@media (prefers-color-scheme: dark){.wv-falta{color:#E0B45A}}
+:root[data-theme="dark"] .wv-falta{color:#E0B45A}

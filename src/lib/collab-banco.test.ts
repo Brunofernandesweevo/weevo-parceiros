@@ -74,3 +74,22 @@ describe("migração 0029 (repetir a collab)", () => {
     await expect(db.query("insert into public.collab_parceiros (nome, rodada) values ('x', 0)")).rejects.toThrow();
   });
 });
+
+describe("migração 0031 (parceiro padrão)", () => {
+  it("guarda o controle de cada mês, um por parceiro e mês, e some junto com o card", async () => {
+    const db = await novoBanco();
+    const a = await db.query<{ id: string; padrao_desde: string | null }>("insert into public.collab_parceiros (nome, etapa) values ('Ana', 'concluido') returning id, padrao_desde");
+    const id = a.rows[0].id;
+    expect(a.rows[0].padrao_desde).toBeNull();
+    await db.query("update public.collab_parceiros set padrao_desde = now() where id = $1", [id]);
+    await db.query("insert into public.collab_padrao_mes (parceiro_id, mes, oferecido, convidados, vieram) values ($1, '2026-12', true, 8, 5)", [id]);
+    const r = await db.query<{ atualizado_por: string; obs: string }>("select atualizado_por, obs from public.collab_padrao_mes where parceiro_id = $1", [id]);
+    expect(r.rows[0]).toEqual({ atualizado_por: "bruno@teste.com", obs: "" });
+    await expect(db.query("insert into public.collab_padrao_mes (parceiro_id, mes) values ($1, '2026-12')", [id])).rejects.toThrow();
+    await expect(db.query("insert into public.collab_padrao_mes (parceiro_id, mes) values ($1, '2026-13')", [id])).rejects.toThrow();
+    await expect(db.query("insert into public.collab_padrao_mes (parceiro_id, mes, vieram) values ($1, '2027-01', -1)", [id])).rejects.toThrow();
+    await db.query("delete from public.collab_parceiros where id = $1", [id]);
+    const sobra = await db.query("select * from public.collab_padrao_mes");
+    expect(sobra.rows).toHaveLength(0);
+  });
+});

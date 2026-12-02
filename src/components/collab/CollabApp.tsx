@@ -10,6 +10,7 @@ import Sugestoes from "./Sugestoes";
 import MensagensPadrao from "./MensagensPadrao";
 import Funil from "./Funil";
 import MetaKpi from "./MetaKpi";
+import ParceirosPadrao from "./ParceirosPadrao";
 
 type Aba = "funil" | "sugestoes" | "mensagens" | "todos" | "calendario";
 const CHAVE_ABA = "weevo-collab-aba";
@@ -40,6 +41,8 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   const [aviso, setAviso] = useState("");
   const [meta, setMeta] = useState<Meta>(META_PADRAO);
   const [duvida, setDuvida] = useState<Duvida | null>(null);
+  // Dentro de "Todos os parceiros": o registro de abordagens ou os parceiros padrão (migração 0031).
+  const [subTodos, setSubTodos] = useState<"registro" | "padrao">("registro");
 
   useEffect(() => {
     try {
@@ -162,6 +165,19 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   };
 
   const quemAborda = useMemo(() => [...new Set(parceiros.map((p) => p.quem_aborda).filter(Boolean))].sort(), [parceiros]);
+  // Parceiro padrão (migração 0031): card concluído que passa a mandar convidados todo mês.
+  const tornarPadrao = async (p: Parceiro) => {
+    if (p.padrao_desde) return;
+    if (await acoes.salvar(p.id, { padrao_desde: new Date().toISOString() })) avisar(`${p.nome} agora é parceiro padrão`);
+  };
+  const deixarDeSerPadrao = async (p: Parceiro) => {
+    const ok = await acoes.salvar(p.id, { padrao_desde: null });
+    if (ok) avisar(`${p.nome} saiu dos parceiros padrão`);
+    return ok;
+  };
+  const verPadroes = () => { setSubTodos("padrao"); trocarAba("todos"); };
+  const padroes = parceiros.filter((p) => p.padrao_desde);
+
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase();
     return parceiros.filter((p) => (!quem || p.quem_aborda === quem) &&
@@ -242,7 +258,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
 
             <Funil porEtapa={porEtapa} abrir={(id) => setAberto(id)} mover={mover}
-              repetir={repetir} repetidos={repetidos} suspeitos={suspeitos}
+              repetir={repetir} tornarPadrao={tornarPadrao} verPadroes={verPadroes} repetidos={repetidos} suspeitos={suspeitos}
               salvarObs={async (id, observacao) => { const ok = await acoes.salvar(id, { observacao }); if (ok) avisar("Observação salva"); return ok; }}
               salvarInscritos={async (id, inscritos) => { const ok = await acoes.salvar(id, { inscritos }); if (ok) avisar("Inscritos salvos"); return ok; }} />
             {(porEtapa.get("descartado")?.length || 0) > 0 && (
@@ -266,19 +282,32 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
         {!carregando && !erro && aba === "todos" && (
           <>
             <div className="wv-cabeca">
-              <div><h1>Todos os <em>parceiros</em></h1><p>O antigo Registro de abordagens, com a etapa de cada um.</p></div>
-              <div className="wv-ferr">
-                <input type="search" placeholder="Buscar…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
-                <button className="wv-b p" onClick={() => setNovo(true)}>+ Parceiro a abordar</button>
+              <div>
+                <h1>Todos os <em>parceiros</em></h1>
+                <p>{subTodos === "registro" ? "O antigo Registro de abordagens, com a etapa de cada um."
+                  : "Quem virou parceiro padrão: convites do mês, quantos ele convidou e quantos vieram."}</p>
               </div>
+              {subTodos === "registro" && (
+                <div className="wv-ferr">
+                  <input type="search" placeholder="Buscar…" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar" />
+                  <button className="wv-b p" onClick={() => setNovo(true)}>+ Parceiro a abordar</button>
+                </div>
+              )}
             </div>
+            <div className="wv-subabas" role="tablist" aria-label="Todos os parceiros">
+              <button role="tab" aria-selected={subTodos === "registro"} onClick={() => setSubTodos("registro")}>Registro de abordagens <span className="n">{parceiros.length}</span></button>
+              <button role="tab" aria-selected={subTodos === "padrao"} onClick={() => setSubTodos("padrao")}>★ Parceiros padrão <span className="n">{padroes.length}</span></button>
+            </div>
+            {subTodos === "padrao" ? (
+              <ParceirosPadrao sb={sb} padroes={padroes} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} avisar={avisar} />
+            ) : (
             <div className="wv-tab-wrap">
               <table className="wv-tab">
                 <thead><tr><th>Nome</th><th>Empresa</th><th>Etapa</th><th>Quem aborda</th><th>Forma de abordagem</th><th>Abordado em</th><th>Resposta</th><th>Data da collab</th><th>Observação</th></tr></thead>
                 <tbody>
                   {filtrados.map((p) => (
                     <tr key={p.id} onClick={() => setAberto(p.id)} style={{ cursor: "pointer" }}>
-                      <td><b>{p.nome}</b>{(p.rodada || 1) > 1 && <span className="wv-tag" style={{ marginLeft: 6 }}>{p.rodada}ª collab</span>}<div className="wv-mut">{p.whatsapp}</div></td>
+                      <td><b>{p.nome}</b>{(p.rodada || 1) > 1 && <span className="wv-tag" style={{ marginLeft: 6 }}>{p.rodada}ª collab</span>}{p.padrao_desde && <span className="wv-tag t" style={{ marginLeft: 6 }}>★ Padrão</span>}<div className="wv-mut">{p.whatsapp}</div></td>
                       <td>{p.empresa}</td>
                       <td>{ETAPA[p.etapa]?.nome}</td>
                       <td>{p.quem_aborda}</td>
@@ -293,6 +322,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
                 </tbody>
               </table>
             </div>
+            )}
           </>
         )}
         {/* Calendário de Workshops Weevo: o HTML do Bruno, servido por /collab/calendario/conteudo, dentro de um quadro (salvo no sistema: src/lib/calendario-sync.ts). */}

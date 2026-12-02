@@ -239,6 +239,8 @@ export type Parceiro = {
   rodada?: number; repete_de?: string | null;
   // Checklist editado neste card (migração 0030). Sem a etapa aqui: checklist padrão do POP.
   checklist_itens?: ItensChecklist;
+  // Parceiro padrão (migração 0031): quando virou padrão. Vazio = não é padrão.
+  padrao_desde?: string | null;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 
@@ -464,4 +466,47 @@ export function mesclarLinha(atual: (Partial<Parceiro> & { planilha_ultimo?: Rec
 
   patch.planilha_ultimo = valores;
   return patch;
+}
+
+// ---------- Parceiro padrão (migração 0031) ----------
+// Card concluído que virou "parceiro padrão": manda convidados todo mês. O controle de cada mês
+// fica na tabela collab_padrao_mes (convites do mês oferecidos, quantos ele convidou, quantos vieram).
+export type MesPadrao = {
+  parceiro_id: string; mes: string; oferecido: boolean; oferecido_em: string | null;
+  convidados: number | null; vieram: number | null; obs: string;
+};
+export const ehPadrao = (p: Parceiro) => !!p.padrao_desde;
+
+// "2026-12": o mês de uma data, no horário do navegador.
+export function mesDe(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+export function mudarMes(mes: string, delta: number) {
+  const [a, m] = mes.split("-").map(Number);
+  const d = new Date(a, m - 1 + delta, 1);
+  return mesDe(d);
+}
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+export function rotuloMes(mes: string) {
+  const [a, m] = mes.split("-").map(Number);
+  return `${MESES[m - 1]} de ${a}`;
+}
+export const linhaVazia = (parceiro_id: string, mes: string): MesPadrao => ({
+  parceiro_id, mes, oferecido: false, oferecido_em: null, convidados: null, vieram: null, obs: "",
+});
+// Totais do mês para o topo da aba: quantos padrão, a quantos já oferecemos, convidados e quem veio.
+export function resumoDoMes(padroes: Parceiro[], linhas: MesPadrao[], mes: string) {
+  const doMes = new Map(linhas.filter((l) => l.mes === mes).map((l) => [l.parceiro_id, l]));
+  let oferecidos = 0, convidados = 0, vieram = 0;
+  for (const p of padroes) {
+    const l = doMes.get(p.id);
+    if (l?.oferecido) oferecidos++;
+    convidados += l?.convidados ?? 0;
+    vieram += l?.vieram ?? 0;
+  }
+  return { parceiros: padroes.length, oferecidos, convidados, vieram };
+}
+// Total de convidados que vieram desde que virou padrão (todos os meses).
+export function vieramNoTotal(parceiroId: string, linhas: MesPadrao[]) {
+  return linhas.filter((l) => l.parceiro_id === parceiroId).reduce((s, l) => s + (l.vieram ?? 0), 0);
 }

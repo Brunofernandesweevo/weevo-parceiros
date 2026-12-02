@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, linhaVazia } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -221,5 +221,27 @@ describe("inscritos no card", () => {
   it("não aparece antes de ter data ou inscritos", () => {
     expect(inscritosNoCard(parceiro({ etapa: "a_abordar" }))).toBeNull();
     expect(inscritosNoCard(parceiro({ etapa: "reuniao" }))).toBeNull();
+  });
+});
+
+describe("parceiro padrão: controle do mês", () => {
+  it("navega entre os meses, virando o ano", () => {
+    expect(mesDe(new Date(2026, 11, 2))).toBe("2026-12");
+    expect(mudarMes("2026-12", 1)).toBe("2027-01");
+    expect(mudarMes("2027-01", -1)).toBe("2026-12");
+    expect(rotuloMes("2026-03")).toBe("março de 2026");
+  });
+
+  it("soma oferecidos, convidados e quem veio só do mês escolhido", () => {
+    const a = parceiro({ id: "a", padrao_desde: "2026-11-01T12:00:00Z" });
+    const b = parceiro({ id: "b", padrao_desde: "2026-12-01T12:00:00Z" });
+    const linhas = [
+      { ...linhaVazia("a", "2026-12"), oferecido: true, convidados: 8, vieram: 5 },
+      { ...linhaVazia("b", "2026-12"), convidados: 3 },
+      { ...linhaVazia("a", "2026-11"), oferecido: true, convidados: 10, vieram: 7 },
+    ];
+    expect(resumoDoMes([a, b], linhas, "2026-12")).toEqual({ parceiros: 2, oferecidos: 1, convidados: 11, vieram: 5 });
+    expect(vieramNoTotal("a", linhas)).toBe(12);
+    expect(vieramNoTotal("b", linhas)).toBe(0);
   });
 });

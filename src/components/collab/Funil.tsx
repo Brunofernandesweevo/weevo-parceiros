@@ -22,13 +22,15 @@ function ordemGuardada(): EtapaId[] {
   return COLUNAS;
 }
 
-export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscritos, repetir, repetidos, suspeitos }: {
+export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscritos, repetir, tornarPadrao, verPadroes, repetidos, suspeitos }: {
   porEtapa: Map<EtapaId, Parceiro[]>;
   abrir: (id: string) => void;
   mover: (id: string, etapa: EtapaId) => void;
   salvarObs: (id: string, observacao: string) => Promise<boolean>;
   salvarInscritos: (id: string, inscritos: number | null) => Promise<boolean>;
   repetir: (p: Parceiro) => Promise<void>;
+  tornarPadrao: (p: Parceiro) => Promise<void>; // card concluído vira parceiro padrão (migração 0031)
+  verPadroes: () => void; // abre a aba Parceiros padrão
   repetidos: Map<string, Parceiro>; // card concluído → card da repetição
   suspeitos: Map<string, { p: Parceiro; motivo: string }[]>; // possível mesma pessoa em outro card
 }) {
@@ -122,7 +124,7 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscrit
               {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
               {lista.map((p) => (
                 <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)} salvarInscritos={(n) => salvarInscritos(p.id, n)}
-                  repetir={() => repetir(p)} repeticao={repetidos.get(p.id) || null} abrirRepeticao={(id) => abrir(id)}
+                  repetir={() => repetir(p)} tornarPadrao={() => tornarPadrao(p)} verPadroes={verPadroes} repeticao={repetidos.get(p.id) || null} abrirRepeticao={(id) => abrir(id)}
                   suspeito={(suspeitos.get(p.id) || []).map((x) => x.p.nome)}
                   onDragStart={() => setCard(p)} onDragEnd={terminar} />
               ))}
@@ -144,13 +146,14 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscrit
   );
 }
 
-function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salvarInscritos, repetir, repeticao, abrirRepeticao, suspeito }: {
+function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salvarInscritos, repetir, tornarPadrao, verPadroes, repeticao, abrirRepeticao, suspeito }: {
   p: Parceiro; onClick: () => void; arrastando: boolean; onDragStart: () => void; onDragEnd: () => void;
   salvarObs: (observacao: string) => Promise<boolean>;
   salvarInscritos: (inscritos: number | null) => Promise<boolean>;
-  repetir: () => Promise<void>; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void; suspeito: string[];
+  repetir: () => Promise<void>; tornarPadrao: () => Promise<void>; verPadroes: () => void; repeticao: Parceiro | null; abrirRepeticao: (id: string) => void; suspeito: string[];
 }) {
   const [repetindo, setRepetindo] = useState(false);
+  const [tornando, setTornando] = useState(false);
   const rodada = p.rodada || 1;
   const al = alertas(p);
   const pr = progresso(p);
@@ -186,16 +189,33 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salva
           <span className="wv-mut" style={{ fontSize: 12 }}>{pr.feitos} de {pr.total} passos</span>
         </>
       )}
-      {p.etapa === "concluido" && (repeticao ? (
+      {p.etapa === "concluido" && repeticao && (
         <button type="button" className="wv-repetida" onClick={(e) => { e.stopPropagation(); abrirRepeticao(repeticao.id); }}>
           ↻ {repeticao.rodada || rodada + 1}ª collab em andamento
         </button>
-      ) : (
-        <button type="button" className="wv-b s p wv-repetir" disabled={repetindo}
-          onClick={async (e) => { e.stopPropagation(); setRepetindo(true); await repetir(); setRepetindo(false); }}>
-          {repetindo ? "Criando…" : "↻ Repetir"}
+      )}
+      {p.padrao_desde && (
+        <button type="button" className="wv-repetida wv-padrao" title="Ver o controle do mês na aba Parceiros padrão"
+          onClick={(e) => { e.stopPropagation(); verPadroes(); }}>
+          ★ Parceiro padrão
         </button>
-      ))}
+      )}
+      {p.etapa === "concluido" && (!repeticao || !p.padrao_desde) && (
+        <span className="wv-concluido-acoes">
+          {!repeticao && (
+            <button type="button" className="wv-b s p wv-repetir" disabled={repetindo}
+              onClick={async (e) => { e.stopPropagation(); setRepetindo(true); await repetir(); setRepetindo(false); }}>
+              {repetindo ? "Criando…" : "↻ Repetir"}
+            </button>
+          )}
+          {!p.padrao_desde && (
+            <button type="button" className="wv-b s wv-repetir" disabled={tornando}
+              onClick={async (e) => { e.stopPropagation(); setTornando(true); await tornarPadrao(); setTornando(false); }}>
+              {tornando ? "Salvando…" : "★ Tornar parceiro padrão"}
+            </button>
+          )}
+        </span>
+      )}
     </div>
   );
 }

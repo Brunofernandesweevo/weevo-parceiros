@@ -16,7 +16,7 @@ const novoId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random())
 const PADRAO_PARCEIRO: Linha = {
   nome: "", empresa: "", whatsapp: "", segmento: "", motivacao: "A descobrir", quem_aborda: "Bruno", forma_abordagem: "",
   etapa: "a_abordar", resposta: "", abordado_em: null, data_collab: null, hora_collab: "", contrapartida: "", cupom: "",
-  lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, checklist_itens: {}, motivo_saida: "",
+  lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, checklist_itens: {}, padrao_desde: null, motivo_saida: "",
   origem: "sistema", chave_planilha: null, planilha_ultimo: {}, atualizado_por: "simulacao", rodada: 1, repete_de: null,
 };
 
@@ -133,6 +133,7 @@ class Consulta implements PromiseLike<Resposta> {
         const ids = new Set(saida.map((l) => l.id));
         db.collab_historico = (db.collab_historico || []).filter((h) => !ids.has(h.parceiro_id));
         for (const l of db.collab_parceiros) if (ids.has(l.repete_de)) l.repete_de = null;
+        db.collab_padrao_mes = (db.collab_padrao_mes || []).filter((m) => !ids.has(m.parceiro_id));
       }
     } else if (this.op === "update") {
       saida = tab.filter((l) => this.filtros.every((f) => f(l)));
