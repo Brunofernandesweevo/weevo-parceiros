@@ -383,3 +383,15 @@
 .wv-filtro-pessoa{margin-left:auto;display:flex;align-items:center;gap:8px;padding:4px 0 6px;font-size:13px;color:var(--muted)}
 .wv .wv-filtro-pessoa select{width:auto;min-width:200px;max-width:280px;padding:5px 8px}
 @media (max-width:640px){.wv-filtro-pessoa{margin-left:0;width:100%}.wv .wv-filtro-pessoa select{flex:1;max-width:none}}
+/* Cupons do parceiro (migração 0033) */
+.wv-cupons{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;align-items:center}
+.wv-cupom{display:inline-flex;align-items:center;gap:4px;font-size:12px;background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 8px;white-space:nowrap}
+.wv-cupom button{border:0;background:none;color:var(--muted);cursor:pointer;font:inherit;font-size:13px;line-height:1;padding:0 4px;border-radius:999px}
+.wv-cupom button:hover{color:var(--fg);background:var(--sunk)}
+.wv-cupom.tirar{background:var(--atencao-bg);color:var(--atencao);border-color:transparent}
+.wv-cupom.tirar button{color:inherit;font-weight:600;font-size:12px}
+.wv-cupom-mais{border:1px dashed var(--line);background:none;color:var(--accent);font:inherit;font-size:12px;border-radius:999px;padding:1px 8px;cursor:pointer}
+.wv-cupom-mais:hover{border-color:var(--accent)}
+.wv .wv-cupom-campo{width:170px;padding:3px 8px;font-size:12px;border-radius:999px}
+.wv-usos{display:block;margin-top:4px;border:0;background:none;padding:0;color:var(--accent);font:inherit;font-size:12px;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:2px}
+.wv-modal>.wv-usos-modal{width:min(860px,100%)}

@@ -243,6 +243,8 @@ export type Parceiro = {
   padrao_desde?: string | null;
   // Interno ou externo (migração 0032). Vazio = ainda não classificado.
   padrao_tipo?: TipoPadrao | null;
+  // Cupons que representam o parceiro (migração 0033). Pode ser mais de um.
+  cupons?: string[];
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 
@@ -539,4 +541,23 @@ export function serieMensal(parceiros: Parceiro[], linhas: MesPadrao[], meses: s
     }
     return ponto;
   });
+}
+
+// ---------- Cupons do parceiro (migração 0033) ----------
+// Quem usou cada cupom vem de usos_cupom (site weevoedu.com). Código compara sem diferença de maiúscula.
+export type UsoCupom = {
+  codigo: string; nome: string; email: string; whatsapp: string; empresa: string;
+  situacao: string; turma: string; usado_em: string | null; registrado_em: string;
+};
+export const codigoValido = (c: string) => /^[A-Za-z0-9_-]{2,60}$/.test(c);
+export function usosDoParceiro(p: Parceiro, usos: UsoCupom[]) {
+  const meus = new Set((p.cupons || []).map((c) => c.toLowerCase()));
+  return usos.filter((u) => meus.has(u.codigo.toLowerCase()))
+    .sort((a, b) => (b.usado_em || b.registrado_em).localeCompare(a.usado_em || a.registrado_em));
+}
+export const mesDoUso = (u: UsoCupom) => mesDe(new Date(u.usado_em || u.registrado_em));
+// Outro parceiro que já tem esse cupom (para não ligar o mesmo cupom a duas pessoas).
+export function donoDoCupom(codigo: string, parceiros: Parceiro[], menos?: string) {
+  const c = codigo.toLowerCase();
+  return parceiros.find((p) => p.id !== menos && (p.cupons || []).some((x) => x.toLowerCase() === c)) || null;
 }

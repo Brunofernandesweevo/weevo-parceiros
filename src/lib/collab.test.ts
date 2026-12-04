@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, linhaVazia } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, usosDoParceiro, mesDoUso, donoDoCupom, codigoValido, linhaVazia } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -264,5 +264,21 @@ describe("parceiro padrão: controle do mês", () => {
     expect(dez.interno).toEqual({ convidados: 8, vieram: 5 });
     expect(dez.externo).toEqual({ convidados: 3, vieram: 1 });
     expect(dez.sem).toEqual({ convidados: 2, vieram: 0 });
+  });
+});
+
+describe("cupons do parceiro", () => {
+  it("acha os usos dos cupons do parceiro sem diferença de maiúscula, do mais novo ao mais velho", () => {
+    const uso = (codigo: string, nome: string, usado_em: string | null, registrado_em = "2026-11-01T12:00:00Z") =>
+      ({ codigo, nome, email: "", whatsapp: "", empresa: "", situacao: "", turma: "", usado_em, registrado_em });
+    const p = parceiro({ id: "a", cupons: ["Convidados_Ana", "ANA10"] });
+    const usos = [uso("convidados_ana", "Bia", "2026-11-10T12:00:00Z"), uso("ana10", "Caio", null, "2026-12-03T12:00:00Z"), uso("OUTRO", "Duda", "2026-12-01T12:00:00Z")];
+    const meus = usosDoParceiro(p, usos);
+    expect(meus.map((u) => u.nome)).toEqual(["Caio", "Bia"]);
+    expect(meus.map(mesDoUso)).toEqual(["2026-12", "2026-11"]);
+    expect(donoDoCupom("ana10", [p])?.id).toBe("a");
+    expect(donoDoCupom("ana10", [p], "a")).toBeNull();
+    expect(codigoValido("Convidados_Ana-2")).toBe(true);
+    expect(codigoValido("tem espaço")).toBe(false);
   });
 });

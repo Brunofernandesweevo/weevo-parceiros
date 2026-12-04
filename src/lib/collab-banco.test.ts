@@ -106,3 +106,13 @@ describe("migração 0032 (parceiro padrão interno ou externo)", () => {
     await expect(db.query("update public.collab_parceiros set padrao_tipo = 'outro' where id = $1", [id])).rejects.toThrow();
   });
 });
+
+describe("migração 0033 (cupons do parceiro)", () => {
+  it("guarda uma lista de cupons, vazia por padrão", async () => {
+    const db = await novoBanco();
+    const a = await db.query<{ id: string; cupons: string[] }>("insert into public.collab_parceiros (nome) values ('Ana') returning id, cupons");
+    expect(a.rows[0].cupons).toEqual([]);
+    const b = await db.query<{ cupons: string[] }>("update public.collab_parceiros set cupons = array['Convidados_Ana','ANA10'] where id = $1 returning cupons", [a.rows[0].id]);
+    expect(b.rows[0].cupons).toEqual(["Convidados_Ana", "ANA10"]);
+  });
+});

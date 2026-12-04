@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ETAPA, TIPOS_PADRAO, linhaVazia, mesDe, mudarMes, resumoDoMes, rotuloMes, serieMensal, ultimosMeses, vieramNoTotal, type MesPadrao, type Parceiro, type TipoPadrao } from "@/lib/collab";
+import { ETAPA, TIPOS_PADRAO, linhaVazia, mesDe, mudarMes, resumoDoMes, rotuloMes, serieMensal, ultimosMeses, vieramNoTotal, type MesPadrao, type Parceiro, type TipoPadrao,
+  codigoValido, donoDoCupom, mesDoUso, usosDoParceiro, type UsoCupom } from "@/lib/collab";
 import GraficoPadrao, { type SerieGrafico } from "./GraficoPadrao";
 
 // Aba "Parceiros padrão" (dentro de Todos os parceiros). Quem virou parceiro padrão no funil (botão no card
@@ -22,13 +23,14 @@ type Filtro = "todos" | TipoPadrao | "sem";
 const SERIES: SerieGrafico[] = TIPOS_PADRAO.map((t) => ({ id: t.id, nome: t.plural, classe: `s-${t.id}` }));
 const MESES_GRAFICO = 6;
 
-export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, criarPadrao, abrir, deixarDeSer, mudarTipo, avisar }: {
+export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, criarPadrao, abrir, deixarDeSer, mudarTipo, salvarCupons, avisar }: {
   sb: SupabaseClient;
   padroes: Parceiro[];
   todos: Parceiro[]; // para escolher quem vira padrão
   tornarPadrao: (p: Parceiro, desde: string, tipo: TipoPadrao) => Promise<boolean>;
   criarPadrao: (dados: NovoPadrao, desde: string, tipo: TipoPadrao) => Promise<boolean>;
   abrir: (id: string) => void;
+  salvarCupons: (p: Parceiro, cupons: string[]) => Promise<boolean>;
   deixarDeSer: (p: Parceiro) => Promise<boolean>;
   mudarTipo: (p: Parceiro, tipo: TipoPadrao | null) => Promise<boolean>;
   avisar: (t: string) => void;
@@ -53,6 +55,19 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
     setLinhas((data || []) as MesPadrao[]);
   }, [sb]);
   useEffect(() => { carregar(); }, [carregar]);
+
+  // Usos dos cupons dos parceiros padrão (tabela usos_cupom: quem usou e quando, vindo do weevoedu.com).
+  const [usos, setUsos] = useState<UsoCupom[]>([]);
+  const [verUsos, setVerUsos] = useState<Parceiro | null>(null);
+  const codigos = useMemo(() => [...new Set(padroes.flatMap((p) => p.cupons || []).map((c) => c.toLowerCase()))].sort(), [padroes]);
+  useEffect(() => {
+    if (!codigos.length) { setUsos([]); return; }
+    let vivo = true;
+    sb.from("usos_cupom").select("codigo, nome, email, whatsapp, empresa, situacao, turma, usado_em, registrado_em")
+      .or(codigos.map((c) => `codigo.ilike.${c}`).join(","))
+      .then(({ data, error }) => { if (vivo && !error) setUsos((data || []) as UsoCupom[]); });
+    return () => { vivo = false; };
+  }, [sb, codigos]);
 
   // Só quem já era padrão no mês escolhido.
   const doMes = useMemo(() => padroes
@@ -163,6 +178,7 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
                   <td>
                     <button type="button" className="wv-link" onClick={() => abrir(p.id)}><b>{p.nome}</b></button>
                     {p.empresa && <div>{p.empresa}</div>}
+                    <Cupons p={p} todos={todos} avisar={avisar} salvar={(c) => salvarCupons(p, c)} />
                     <div className="wv-mut">Padrão desde {fmtData(p.padrao_desde)}</div>
                   </td>
                   <td>
@@ -181,7 +197,13 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
                         : <span className="wv-falta">Ainda não</span>}
                     </label>
                   </td>
-                  <td><Numero valor={l.convidados} rotulo={`Convidados de ${p.nome} no mês`} salvar={(n) => salvar(p.id, { convidados: n }, "Convidados salvos")} /></td>
+                  <td>
+                    <Numero valor={l.convidados} rotulo={`Convidados de ${p.nome} no mês`} salvar={(n) => salvar(p.id, { convidados: n }, "Convidados salvos")} />
+                    {(p.cupons || []).length > 0 && (() => {
+                      const n = usosDoParceiro(p, usos).filter((u) => mesDoUso(u) === mes).length;
+                      return <button type="button" className="wv-usos" onClick={() => setVerUsos(p)} title="Ver quem usou os cupons e quando">{n === 1 ? "1 uso" : `${n} usos`} do cupom no mês</button>;
+                    })()}
+                  </td>
                   <td><Numero valor={l.vieram} rotulo={`Convidados de ${p.nome} que vieram`} salvar={(n) => salvar(p.id, { vieram: n }, "Salvo")} /></td>
                   <td>{vieramNoTotal(p.id, linhas)}</td>
                   <td><Texto valor={l.obs} rotulo={`Observação de ${p.nome} no mês`} salvar={(t) => salvar(p.id, { obs: t }, "Observação salva")} /></td>
@@ -208,6 +230,7 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
           </tbody>
         </table>
       </div>
+      {verUsos && <UsosDoCupom p={verUsos} usos={usosDoParceiro(verUsos, usos)} mes={mes} fechar={() => setVerUsos(null)} />}
       {adicionando && (
         <AdicionarPadrao candidatos={todos.filter((p) => !p.padrao_desde)} fechar={() => setAdicionando(false)}
           tipoInicial={filtro === "interno" || filtro === "externo" ? filtro : null}
@@ -319,5 +342,87 @@ function Texto({ valor, rotulo, salvar }: { valor: string; rotulo: string; salva
     <input aria-label={rotulo} placeholder="Ex.: mandou no grupo dele" value={v} maxLength={300}
       onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() !== valor) salvar(v.trim()); }}
       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setV(valor); }} />
+  );
+}
+
+// Cupons que representam o parceiro: etiquetas com × para tirar e "+ cupom" para incluir.
+function Cupons({ p, todos, salvar, avisar }: { p: Parceiro; todos: Parceiro[]; salvar: (c: string[]) => Promise<boolean>; avisar: (t: string) => void }) {
+  const [novo, setNovo] = useState<string | null>(null);
+  const [tirando, setTirando] = useState<string | null>(null);
+  const lista = p.cupons || [];
+  const incluir = async () => {
+    const c = (novo || "").trim();
+    if (!c) { setNovo(null); return; }
+    if (!codigoValido(c)) { avisar("Cupom só com letras, números, _ e - (sem espaço)"); return; }
+    if (lista.some((x) => x.toLowerCase() === c.toLowerCase())) { setNovo(null); return; }
+    const dono = donoDoCupom(c, todos, p.id);
+    if (dono) { avisar(`Esse cupom já está com ${dono.nome}`); return; }
+    if (await salvar([...lista, c])) { setNovo(null); avisar(`Cupom ${c} ligado a ${p.nome}`); }
+  };
+  return (
+    <div className="wv-cupons" aria-label={`Cupons de ${p.nome}`}>
+      {lista.map((c) => tirando === c ? (
+        <span key={c} className="wv-cupom tirar">Tirar {c}?
+          <button type="button" onClick={async () => { if (await salvar(lista.filter((x) => x !== c))) { setTirando(null); avisar(`Cupom ${c} tirado`); } }}>Sim</button>
+          <button type="button" onClick={() => setTirando(null)}>Não</button>
+        </span>
+      ) : (
+        <span key={c} className="wv-cupom">🎟 {c}<button type="button" aria-label={`Tirar o cupom ${c}`} onClick={() => setTirando(c)}>×</button></span>
+      ))}
+      {novo === null ? (
+        <button type="button" className="wv-cupom-mais" onClick={() => setNovo("")}>+ cupom</button>
+      ) : (
+        <input className="wv-cupom-campo" autoFocus value={novo} placeholder="Código do cupom" aria-label={`Novo cupom de ${p.nome}`} maxLength={60}
+          onChange={(e) => setNovo(e.target.value.replace(/\s/g, ""))} onBlur={incluir}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); incluir(); } if (e.key === "Escape") { e.stopPropagation(); setNovo(null); } }} />
+      )}
+    </div>
+  );
+}
+
+// Janela "Usos do cupom": quem usou os cupons do parceiro, quando e em qual turma.
+function UsosDoCupom({ p, usos, mes, fechar }: { p: Parceiro; usos: UsoCupom[]; mes: string; fechar: () => void }) {
+  const [todosMeses, setTodosMeses] = useState(false);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [fechar]);
+  const lista = todosMeses ? usos : usos.filter((u) => mesDoUso(u) === mes);
+  const dataHora = (u: UsoCupom) => new Date(u.usado_em || u.registrado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="wv-modal" onClick={fechar}>
+      <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Usos dos cupons de ${p.nome}`} className="wv-usos-modal">
+        <h2>Quem usou os cupons de {p.nome}</h2>
+        <div className="wv-cupons">{(p.cupons || []).map((c) => <span key={c} className="wv-cupom">🎟 {c}</span>)}</div>
+        <div className="wv-subabas" role="tablist" aria-label="Período">
+          <button role="tab" aria-selected={!todosMeses} onClick={() => setTodosMeses(false)}>{rotuloMes(mes).replace(/^./, (c) => c.toUpperCase())} <span className="n">{usos.filter((u) => mesDoUso(u) === mes).length}</span></button>
+          <button role="tab" aria-selected={todosMeses} onClick={() => setTodosMeses(true)}>Todos os meses <span className="n">{usos.length}</span></button>
+        </div>
+        {lista.length ? (
+          <div className="wv-tab-wrap">
+            <table className="wv-tab">
+              <thead><tr><th>Quando</th><th>Quem</th><th>Contato</th><th>Cupom</th><th>Turma</th><th>Situação</th></tr></thead>
+              <tbody>
+                {lista.map((u, i) => (
+                  <tr key={`${u.codigo}-${u.email}-${i}`}>
+                    <td style={{ whiteSpace: "nowrap" }}>{dataHora(u)}</td>
+                    <td><b>{u.nome || "Sem nome"}</b>{u.empresa && <div className="wv-mut">{u.empresa}</div>}</td>
+                    <td>{u.whatsapp && <div>{u.whatsapp}</div>}{u.email && <div className="wv-mut">{u.email}</div>}</td>
+                    <td>{u.codigo}</td>
+                    <td>{u.turma}</td>
+                    <td>{u.situacao}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="wv-mut">Ninguém usou esses cupons {todosMeses ? "ainda" : `em ${rotuloMes(mes)}`}. Os usos chegam do site weevoedu.com.</p>
+        )}
+        <p className="wv-mut" style={{ margin: 0, fontSize: 12 }}>Use esta lista para preencher "Convidou no mês" e "Vieram". O número não é preenchido sozinho.</p>
+        <div className="wv-linha"><button className="wv-b" onClick={fechar}>Fechar</button></div>
+      </div>
+    </div>
   );
 }

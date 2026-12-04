@@ -319,7 +319,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               <button role="tab" aria-selected={subTodos === "padrao"} onClick={() => setSubTodos("padrao")}>★ Parceiros padrão <span className="n">{padroes.length}</span></button>
             </div>
             {subTodos === "padrao" ? (
-              <ParceirosPadrao sb={sb} padroes={padroes} todos={parceiros} tornarPadrao={tornarPadrao} criarPadrao={criarPadrao} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} mudarTipo={mudarTipoPadrao} avisar={avisar} />
+              <ParceirosPadrao sb={sb} padroes={padroes} todos={parceiros} tornarPadrao={tornarPadrao} criarPadrao={criarPadrao} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} mudarTipo={mudarTipoPadrao} salvarCupons={(p, cupons) => acoes.salvar(p.id, { cupons })} avisar={avisar} />
             ) : (
             <div className="wv-tab-wrap">
               <table className="wv-tab">

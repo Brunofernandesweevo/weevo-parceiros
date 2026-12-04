@@ -16,7 +16,7 @@ const novoId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random())
 const PADRAO_PARCEIRO: Linha = {
   nome: "", empresa: "", whatsapp: "", segmento: "", motivacao: "A descobrir", quem_aborda: "Bruno", forma_abordagem: "",
   etapa: "a_abordar", resposta: "", abordado_em: null, data_collab: null, hora_collab: "", contrapartida: "", cupom: "",
-  lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, checklist_itens: {}, padrao_desde: null, padrao_tipo: null, motivo_saida: "",
+  lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, checklist_itens: {}, padrao_desde: null, padrao_tipo: null, cupons: [], motivo_saida: "",
   origem: "sistema", chave_planilha: null, planilha_ultimo: {}, atualizado_por: "simulacao", rodada: 1, repete_de: null,
 };
 
@@ -104,6 +104,12 @@ class Consulta implements PromiseLike<Resposta> {
   delete() { this.op = "delete"; return this; }
   eq(col: string, v: unknown) { this.filtros.push((l) => l[col] === v); return this; }
   in(col: string, vs: unknown[]) { this.filtros.push((l) => vs.includes(l[col])); return this; }
+  // Só o que o CRM usa: "codigo.ilike.X,codigo.ilike.Y" (igual sem diferença de maiúscula).
+  or(expr: string) {
+    const conds = expr.split(",").map((c) => { const [col, , ...v] = c.split("."); return { col, v: v.join(".").toLowerCase() }; });
+    this.filtros.push((l) => conds.some(({ col, v }) => String(l[col] ?? "").toLowerCase() === v));
+    return this;
+  }
   order(col: string, o?: { ascending?: boolean }) { this.ordem.push({ col, asc: o?.ascending !== false }); return this; }
   range(a: number, b: number) { this.de = a; this.ate = b + 1; return this; }
   limit(n: number) { this.ate = this.de + n; return this; }
