@@ -154,6 +154,12 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salva
 }) {
   const [repetindo, setRepetindo] = useState(false);
   const [tornando, setTornando] = useState(false);
+  const botaoPadrao = (
+    <button type="button" className="wv-b s wv-repetir" disabled={tornando}
+      onClick={async (e) => { e.stopPropagation(); setTornando(true); await tornarPadrao(); setTornando(false); }}>
+      {tornando ? "Salvando…" : "★ Tornar parceiro padrão"}
+    </button>
+  );
   const rodada = p.rodada || 1;
   const al = alertas(p);
   const pr = progresso(p);
@@ -208,13 +214,12 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salva
               {repetindo ? "Criando…" : "↻ Repetir"}
             </button>
           )}
-          {!p.padrao_desde && (
-            <button type="button" className="wv-b s wv-repetir" disabled={tornando}
-              onClick={async (e) => { e.stopPropagation(); setTornando(true); await tornarPadrao(); setTornando(false); }}>
-              {tornando ? "Salvando…" : "★ Tornar parceiro padrão"}
-            </button>
-          )}
+          {!p.padrao_desde && botaoPadrao}
         </span>
+      )}
+      {/* A partir de Abordado já dá para marcar como parceiro padrão (antes era só no Concluído). */}
+      {p.etapa !== "concluido" && !p.padrao_desde && ORDEM.indexOf(p.etapa) >= ORDEM.indexOf("abordado") && (
+        <span className="wv-concluido-acoes">{botaoPadrao}</span>
       )}
     </div>
   );
