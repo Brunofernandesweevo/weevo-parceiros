@@ -380,3 +380,6 @@
 .wv-graf-dica span{margin-left:auto;font-weight:600;padding-left:12px}
 .wv-graf-tab summary{font-size:12px;color:var(--accent);cursor:pointer;width:max-content}
 .wv-graf-tab table{margin-top:6px}
+.wv-filtro-pessoa{margin-left:auto;display:flex;align-items:center;gap:8px;padding:4px 0 6px;font-size:13px;color:var(--muted)}
+.wv .wv-filtro-pessoa select{width:auto;min-width:200px;max-width:280px;padding:5px 8px}
+@media (max-width:640px){.wv-filtro-pessoa{margin-left:0;width:100%}.wv .wv-filtro-pessoa select{flex:1;max-width:none}}

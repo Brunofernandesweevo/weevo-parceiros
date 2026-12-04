@@ -39,6 +39,7 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
   const [tirando, setTirando] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
   const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [pessoa, setPessoa] = useState(""); // "" = todas as pessoas
 
   const carregar = useCallback(async () => {
     const { data, error } = await sb.from("collab_padrao_mes").select("*");
@@ -60,7 +61,11 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
   const tipoDe = (p: Parceiro): Exclude<Filtro, "todos"> => p.padrao_tipo || "sem";
   const conta = (f: Exclude<Filtro, "todos">) => doMes.filter((p) => tipoDe(p) === f).length;
   const semTipo = conta("sem");
-  const filtrados = filtro === "todos" ? doMes : doMes.filter((p) => tipoDe(p) === filtro);
+  // Filtro por pessoa: tabela, números do topo e gráficos mostram só ela.
+  const pessoas = useMemo(() => [...padroes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")), [padroes]);
+  const escolhida = pessoa ? todos.find((p) => p.id === pessoa) || null : null;
+  const filtrados = escolhida ? doMes.filter((p) => p.id === escolhida.id)
+    : filtro === "todos" ? doMes : doMes.filter((p) => tipoDe(p) === filtro);
   const resumo = resumoDoMes(filtrados, linhas, mes);
   // Grupos da tabela: Internos, Externos e (se houver) Sem tipo.
   const grupos = ([...TIPOS_PADRAO.map((t) => ({ id: t.id as Exclude<Filtro, "todos">, nome: t.plural })), { id: "sem" as const, nome: "Sem tipo" }])
@@ -69,8 +74,16 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
   // Gráficos: últimos 6 meses até o mês escolhido, por tipo (inclui quem já deixou de ser padrão).
   const meses = ultimosMeses(mes, MESES_GRAFICO);
   const serie = useMemo(() => serieMensal(todos, linhas, meses), [todos, linhas, meses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pontos = (k: "convidados" | "vieram") => serie.map((pt) => ({ mes: pt.mes, valores: { interno: pt.interno[k], externo: pt.externo[k] } }));
-  const semTipoNoGrafico = serie.reduce((s, pt) => s + pt.sem.convidados + pt.sem.vieram, 0) > 0;
+  const seriesGrafico: SerieGrafico[] = escolhida
+    ? [{ id: "pessoa", nome: escolhida.nome, classe: `s-${escolhida.padrao_tipo || "interno"}` }]
+    : SERIES;
+  const pontos = (k: "convidados" | "vieram") => escolhida
+    ? meses.map((m) => {
+        const l = linhas.find((x) => x.parceiro_id === escolhida.id && x.mes === m);
+        return { mes: m, valores: { pessoa: l?.[k] ?? 0 } };
+      })
+    : serie.map((pt) => ({ mes: pt.mes, valores: { interno: pt.interno[k], externo: pt.externo[k] } }));
+  const semTipoNoGrafico = !escolhida && serie.reduce((s, pt) => s + pt.sem.convidados + pt.sem.vieram, 0) > 0;
   const linhaDe = (pid: string) => linhas.find((l) => l.parceiro_id === pid && l.mes === mes) || linhaVazia(pid, mes);
 
   // Grava a linha do mês: muda se já existe; senão, cria.
@@ -100,11 +113,19 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
       </div>
 
       <div className="wv-subabas wv-filtro-tipo" role="tablist" aria-label="Tipo de parceiro padrão">
-        <button role="tab" aria-selected={filtro === "todos"} onClick={() => setFiltro("todos")}>Todos <span className="n">{doMes.length}</span></button>
+        <button role="tab" aria-selected={!pessoa && filtro === "todos"} onClick={() => { setFiltro("todos"); setPessoa(""); }}>Todos <span className="n">{doMes.length}</span></button>
         {TIPOS_PADRAO.map((t) => (
-          <button key={t.id} role="tab" aria-selected={filtro === t.id} onClick={() => setFiltro(t.id)}><i className={`wv-ponto s-${t.id}`} aria-hidden />{t.plural} <span className="n">{conta(t.id)}</span></button>
+          <button key={t.id} role="tab" aria-selected={!pessoa && filtro === t.id} onClick={() => { setFiltro(t.id); setPessoa(""); }}><i className={`wv-ponto s-${t.id}`} aria-hidden />{t.plural} <span className="n">{conta(t.id)}</span></button>
         ))}
-        {(semTipo > 0 || filtro === "sem") && <button role="tab" aria-selected={filtro === "sem"} onClick={() => setFiltro("sem")}>Sem tipo <span className="n">{semTipo}</span></button>}
+        {(semTipo > 0 || filtro === "sem") && <button role="tab" aria-selected={!pessoa && filtro === "sem"} onClick={() => { setFiltro("sem"); setPessoa(""); }}>Sem tipo <span className="n">{semTipo}</span></button>}
+        <label className="wv-filtro-pessoa">
+          <span>Pessoa</span>
+          <select value={pessoa} onChange={(e) => { setPessoa(e.target.value); if (e.target.value) setFiltro("todos"); }} aria-label="Filtrar por pessoa">
+            <option value="">Todas as pessoas</option>
+            {pessoas.map((p) => <option key={p.id} value={p.id}>{p.nome}{p.empresa ? ` · ${p.empresa}` : ""}</option>)}
+          </select>
+          {pessoa && <button type="button" className="wv-b s" onClick={() => setPessoa("")}>Limpar</button>}
+        </label>
       </div>
       {semTipo > 0 && (
         <div className="wv-al atencao" role="status"><span aria-hidden>⚠</span><span><b>Atenção:</b> {semTipo === 1 ? "1 parceiro padrão está" : `${semTipo} parceiros padrão estão`} sem tipo. Escolha Interno ou Externo na coluna Tipo da tabela.</span></div>
@@ -118,10 +139,10 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
       </div>
 
       <div className="wv-grafs">
-        <GraficoPadrao titulo="Convidados por mês" subtitulo={`Quantos os parceiros padrão convidaram · ${rotuloMes(meses[0])} a ${rotuloMes(mes)}`}
-          series={SERIES} pontos={pontos("convidados")} destaque={mes} />
-        <GraficoPadrao titulo="Vieram por mês" subtitulo={`Convidados deles que vieram · ${rotuloMes(meses[0])} a ${rotuloMes(mes)}`}
-          series={SERIES} pontos={pontos("vieram")} destaque={mes} />
+        <GraficoPadrao titulo="Convidados por mês" subtitulo={`${escolhida ? `Quantos ${escolhida.nome} convidou` : "Quantos os parceiros padrão convidaram"} · ${rotuloMes(meses[0])} a ${rotuloMes(mes)}`}
+          series={seriesGrafico} pontos={pontos("convidados")} destaque={mes} />
+        <GraficoPadrao titulo="Vieram por mês" subtitulo={`${escolhida ? `Convidados de ${escolhida.nome} que vieram` : "Convidados deles que vieram"} · ${rotuloMes(meses[0])} a ${rotuloMes(mes)}`}
+          series={seriesGrafico} pontos={pontos("vieram")} destaque={mes} />
       </div>
       {semTipoNoGrafico && <p className="wv-mut" style={{ margin: 0, fontSize: 12 }}>Os números de parceiros sem tipo não entram nos gráficos até você escolher Interno ou Externo.</p>}
 
@@ -181,7 +202,7 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
               <tr><td colSpan={8} className="wv-mut">
                 {doMes.length === 0
                   ? `Nenhum parceiro padrão em ${rotuloMes(mes)}. Use o botão + Adicionar parceiro padrão, ou o botão ★ Tornar parceiro padrão no card concluído do Funil.`
-                  : "Nenhum parceiro padrão desse tipo neste mês."}
+                  : escolhida ? `${escolhida.nome} ainda não era parceiro padrão em ${rotuloMes(mes)}.` : "Nenhum parceiro padrão desse tipo neste mês."}
               </td></tr>
             )}
           </tbody>

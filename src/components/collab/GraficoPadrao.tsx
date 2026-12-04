@@ -68,9 +68,11 @@ export default function GraficoPadrao({ titulo, subtitulo, series, pontos, desta
         <b>{titulo}</b>
         <span className="wv-mut">{subtitulo}</span>
       </figcaption>
-      <ul className="wv-graf-leg" aria-label="Legenda">
-        {series.map((s) => <li key={s.id}><i className={s.classe} aria-hidden />{s.nome}</li>)}
-      </ul>
+      {series.length > 1 && (
+        <ul className="wv-graf-leg" aria-label="Legenda">
+          {series.map((s) => <li key={s.id}><i className={s.classe} aria-hidden />{s.nome}</li>)}
+        </ul>
+      )}
       <div className="wv-graf-area" ref={area} onMouseLeave={() => setFoco(null)}>
         <svg viewBox={`0 0 ${L} ${A}`} role="img" aria-label={`${titulo}. ${pontos.map((pt) => `${rotuloMes(pt.mes)}: ${series.map((s) => `${s.nome} ${pt.valores[s.id] || 0}`).join(", ")}`).join(". ")}`}>
           {ticks.map((t) => (
