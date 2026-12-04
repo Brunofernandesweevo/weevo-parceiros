@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro } from "@/lib/collab";
+import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
 import Logo from "./Logo";
 import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
@@ -172,21 +172,27 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
     const dia = desde ? new Date(`${desde}T12:00:00`) : hoje;
     return (dia > hoje ? hoje : dia).toISOString();
   };
-  const tornarPadrao = async (p: Parceiro, desde?: string) => {
+  // tipo: interno ou externo (migração 0032). Sem tipo (botão do Funil): classifica depois na aba.
+  const tornarPadrao = async (p: Parceiro, desde?: string, tipo?: TipoPadrao) => {
     if (p.padrao_desde) return true;
-    const ok = await acoes.salvar(p.id, { padrao_desde: quandoPadrao(desde) });
+    const ok = await acoes.salvar(p.id, { padrao_desde: quandoPadrao(desde), ...(tipo ? { padrao_tipo: tipo } : {}) });
     if (ok) avisar(`${p.nome} agora é parceiro padrão`);
     return ok;
   };
   // Quem ainda não está no CRM: entra no funil já em Concluído, marcado como padrão.
-  const criarPadrao = async (d: NovoPadrao, desde?: string) => {
-    const p = await acoes.criar({ ...d, etapa: "concluido", origem: "sistema", padrao_desde: quandoPadrao(desde) });
+  const criarPadrao = async (d: NovoPadrao, desde?: string, tipo?: TipoPadrao) => {
+    const p = await acoes.criar({ ...d, etapa: "concluido", origem: "sistema", padrao_desde: quandoPadrao(desde), ...(tipo ? { padrao_tipo: tipo } : {}) });
     if (p) avisar(`${p.nome} cadastrado como parceiro padrão`);
     return !!p;
   };
   const deixarDeSerPadrao = async (p: Parceiro) => {
     const ok = await acoes.salvar(p.id, { padrao_desde: null });
     if (ok) avisar(`${p.nome} saiu dos parceiros padrão`);
+    return ok;
+  };
+  const mudarTipoPadrao = async (p: Parceiro, tipo: TipoPadrao | null) => {
+    const ok = await acoes.salvar(p.id, { padrao_tipo: tipo });
+    if (ok) avisar(tipo ? `${p.nome} agora é parceiro padrão ${tipo}` : `${p.nome} ficou sem tipo`);
     return ok;
   };
   const verPadroes = () => { setSubTodos("padrao"); trocarAba("todos"); };
@@ -313,7 +319,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
               <button role="tab" aria-selected={subTodos === "padrao"} onClick={() => setSubTodos("padrao")}>★ Parceiros padrão <span className="n">{padroes.length}</span></button>
             </div>
             {subTodos === "padrao" ? (
-              <ParceirosPadrao sb={sb} padroes={padroes} todos={parceiros} tornarPadrao={tornarPadrao} criarPadrao={criarPadrao} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} avisar={avisar} />
+              <ParceirosPadrao sb={sb} padroes={padroes} todos={parceiros} tornarPadrao={tornarPadrao} criarPadrao={criarPadrao} abrir={(id) => setAberto(id)} deixarDeSer={deixarDeSerPadrao} mudarTipo={mudarTipoPadrao} avisar={avisar} />
             ) : (
             <div className="wv-tab-wrap">
               <table className="wv-tab">

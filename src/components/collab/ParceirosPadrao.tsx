@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ETAPA, linhaVazia, mesDe, mudarMes, resumoDoMes, rotuloMes, vieramNoTotal, type MesPadrao, type Parceiro } from "@/lib/collab";
+import { ETAPA, TIPOS_PADRAO, linhaVazia, mesDe, mudarMes, resumoDoMes, rotuloMes, serieMensal, ultimosMeses, vieramNoTotal, type MesPadrao, type Parceiro, type TipoPadrao } from "@/lib/collab";
+import GraficoPadrao, { type SerieGrafico } from "./GraficoPadrao";
 
 // Aba "Parceiros padrão" (dentro de Todos os parceiros). Quem virou parceiro padrão no funil (botão no card
 // concluído) aparece aqui, com o controle de cada mês: convites do mês oferecidos, quantos ele convidou e
 // quantos convidados dele vieram. Fica na tabela collab_padrao_mes (migração 0031).
 // "+ Adicionar parceiro padrão": escolhe alguém que já está no CRM ou cadastra quem ainda não está.
+// Divididos em internos e externos (migração 0032), com gráficos dos últimos 6 meses.
 const fmtData = (iso: string | null | undefined) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const hoje = () => {
   const d = new Date();
@@ -16,14 +18,19 @@ const hoje = () => {
 
 export type NovoPadrao = { nome: string; empresa: string; whatsapp: string; segmento: string };
 
-export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, criarPadrao, abrir, deixarDeSer, avisar }: {
+type Filtro = "todos" | TipoPadrao | "sem";
+const SERIES: SerieGrafico[] = TIPOS_PADRAO.map((t) => ({ id: t.id, nome: t.plural, classe: `s-${t.id}` }));
+const MESES_GRAFICO = 6;
+
+export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, criarPadrao, abrir, deixarDeSer, mudarTipo, avisar }: {
   sb: SupabaseClient;
   padroes: Parceiro[];
   todos: Parceiro[]; // para escolher quem vira padrão
-  tornarPadrao: (p: Parceiro, desde: string) => Promise<boolean>;
-  criarPadrao: (dados: NovoPadrao, desde: string) => Promise<boolean>;
+  tornarPadrao: (p: Parceiro, desde: string, tipo: TipoPadrao) => Promise<boolean>;
+  criarPadrao: (dados: NovoPadrao, desde: string, tipo: TipoPadrao) => Promise<boolean>;
   abrir: (id: string) => void;
   deixarDeSer: (p: Parceiro) => Promise<boolean>;
+  mudarTipo: (p: Parceiro, tipo: TipoPadrao | null) => Promise<boolean>;
   avisar: (t: string) => void;
 }) {
   const [mes, setMes] = useState(mesDe());
@@ -31,6 +38,7 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
   const [erro, setErro] = useState("");
   const [tirando, setTirando] = useState<string | null>(null);
   const [adicionando, setAdicionando] = useState(false);
+  const [filtro, setFiltro] = useState<Filtro>("todos");
 
   const carregar = useCallback(async () => {
     const { data, error } = await sb.from("collab_padrao_mes").select("*");
@@ -49,7 +57,20 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
   const doMes = useMemo(() => padroes
     .filter((p) => !p.padrao_desde || mesDe(new Date(p.padrao_desde)) <= mes)
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")), [padroes, mes]);
-  const resumo = resumoDoMes(doMes, linhas, mes);
+  const tipoDe = (p: Parceiro): Exclude<Filtro, "todos"> => p.padrao_tipo || "sem";
+  const conta = (f: Exclude<Filtro, "todos">) => doMes.filter((p) => tipoDe(p) === f).length;
+  const semTipo = conta("sem");
+  const filtrados = filtro === "todos" ? doMes : doMes.filter((p) => tipoDe(p) === filtro);
+  const resumo = resumoDoMes(filtrados, linhas, mes);
+  // Grupos da tabela: Internos, Externos e (se houver) Sem tipo.
+  const grupos = ([...TIPOS_PADRAO.map((t) => ({ id: t.id as Exclude<Filtro, "todos">, nome: t.plural })), { id: "sem" as const, nome: "Sem tipo" }])
+    .map((g) => ({ ...g, lista: filtrados.filter((p) => tipoDe(p) === g.id) }))
+    .filter((g) => g.lista.length > 0);
+  // Gráficos: últimos 6 meses até o mês escolhido, por tipo (inclui quem já deixou de ser padrão).
+  const meses = ultimosMeses(mes, MESES_GRAFICO);
+  const serie = useMemo(() => serieMensal(todos, linhas, meses), [todos, linhas, meses.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pontos = (k: "convidados" | "vieram") => serie.map((pt) => ({ mes: pt.mes, valores: { interno: pt.interno[k], externo: pt.externo[k] } }));
+  const semTipoNoGrafico = serie.reduce((s, pt) => s + pt.sem.convidados + pt.sem.vieram, 0) > 0;
   const linhaDe = (pid: string) => linhas.find((l) => l.parceiro_id === pid && l.mes === mes) || linhaVazia(pid, mes);
 
   // Grava a linha do mês: muda se já existe; senão, cria.
@@ -78,6 +99,17 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
         <button className="wv-b p wv-mes-add" onClick={() => setAdicionando(true)}>+ Adicionar parceiro padrão</button>
       </div>
 
+      <div className="wv-subabas wv-filtro-tipo" role="tablist" aria-label="Tipo de parceiro padrão">
+        <button role="tab" aria-selected={filtro === "todos"} onClick={() => setFiltro("todos")}>Todos <span className="n">{doMes.length}</span></button>
+        {TIPOS_PADRAO.map((t) => (
+          <button key={t.id} role="tab" aria-selected={filtro === t.id} onClick={() => setFiltro(t.id)}><i className={`wv-ponto s-${t.id}`} aria-hidden />{t.plural} <span className="n">{conta(t.id)}</span></button>
+        ))}
+        {(semTipo > 0 || filtro === "sem") && <button role="tab" aria-selected={filtro === "sem"} onClick={() => setFiltro("sem")}>Sem tipo <span className="n">{semTipo}</span></button>}
+      </div>
+      {semTipo > 0 && (
+        <div className="wv-al atencao" role="status"><span aria-hidden>⚠</span><span><b>Atenção:</b> {semTipo === 1 ? "1 parceiro padrão está" : `${semTipo} parceiros padrão estão`} sem tipo. Escolha Interno ou Externo na coluna Tipo da tabela.</span></div>
+      )}
+
       <div className="wv-kpis">
         <div className="wv-kpi"><div className="v">{resumo.parceiros}</div><div className="r">parceiros padrão</div></div>
         <div className="wv-kpi"><div className="v">{resumo.oferecidos}<small> de {resumo.parceiros}</small></div><div className="r">com os convites do mês oferecidos</div></div>
@@ -85,13 +117,25 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
         <div className="wv-kpi"><div className="v">{resumo.vieram}</div><div className="r">convidados que vieram</div></div>
       </div>
 
+      <div className="wv-grafs">
+        <GraficoPadrao titulo="Convidados por mês" subtitulo={`Quantos os parceiros padrão convidaram · ${rotuloMes(meses[0])} a ${rotuloMes(mes)}`}
+          series={SERIES} pontos={pontos("convidados")} destaque={mes} />
+        <GraficoPadrao titulo="Vieram por mês" subtitulo={`Convidados deles que vieram · ${rotuloMes(meses[0])} a ${rotuloMes(mes)}`}
+          series={SERIES} pontos={pontos("vieram")} destaque={mes} />
+      </div>
+      {semTipoNoGrafico && <p className="wv-mut" style={{ margin: 0, fontSize: 12 }}>Os números de parceiros sem tipo não entram nos gráficos até você escolher Interno ou Externo.</p>}
+
       <div className="wv-tab-wrap">
         <table className="wv-tab">
           <thead>
-            <tr><th>Parceiro</th><th>Convites do mês oferecidos?</th><th>Convidou no mês</th><th>Vieram</th><th>Vieram no total</th><th>Observação do mês</th><th></th></tr>
+            <tr><th>Parceiro</th><th>Tipo</th><th>Convites do mês oferecidos?</th><th>Convidou no mês</th><th>Vieram</th><th>Vieram no total</th><th>Observação do mês</th><th></th></tr>
           </thead>
           <tbody>
-            {doMes.map((p) => {
+            {grupos.map((g) => [
+              <tr key={`g-${g.id}`} className="wv-grupo"><th colSpan={8} scope="colgroup">
+                {g.id !== "sem" && <i className={`wv-ponto s-${g.id}`} aria-hidden />}{g.nome} <span className="wv-mut">· {g.lista.length}</span>
+              </th></tr>,
+              ...g.lista.map((p) => {
               const l = linhaDe(p.id);
               return (
                 <tr key={`${p.id}-${mes}`}>
@@ -99,6 +143,13 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
                     <button type="button" className="wv-link" onClick={() => abrir(p.id)}><b>{p.nome}</b></button>
                     {p.empresa && <div>{p.empresa}</div>}
                     <div className="wv-mut">Padrão desde {fmtData(p.padrao_desde)}</div>
+                  </td>
+                  <td>
+                    <select aria-label={`Tipo de ${p.nome}`} value={p.padrao_tipo || ""} className={p.padrao_tipo ? "" : "wv-sem-tipo"}
+                      onChange={(e) => mudarTipo(p, (e.target.value || null) as TipoPadrao | null)}>
+                      <option value="">Escolher…</option>
+                      {TIPOS_PADRAO.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                    </select>
                   </td>
                   <td>
                     <label className="wv-oferecido">
@@ -125,10 +176,12 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
                   </td>
                 </tr>
               );
-            })}
-            {doMes.length === 0 && (
-              <tr><td colSpan={7} className="wv-mut">
-                Nenhum parceiro padrão em {rotuloMes(mes)}. Use o botão + Adicionar parceiro padrão, ou o botão ★ Tornar parceiro padrão no card concluído do Funil.
+            })])}
+            {filtrados.length === 0 && (
+              <tr><td colSpan={8} className="wv-mut">
+                {doMes.length === 0
+                  ? `Nenhum parceiro padrão em ${rotuloMes(mes)}. Use o botão + Adicionar parceiro padrão, ou o botão ★ Tornar parceiro padrão no card concluído do Funil.`
+                  : "Nenhum parceiro padrão desse tipo neste mês."}
               </td></tr>
             )}
           </tbody>
@@ -136,8 +189,9 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
       </div>
       {adicionando && (
         <AdicionarPadrao candidatos={todos.filter((p) => !p.padrao_desde)} fechar={() => setAdicionando(false)}
-          tornarPadrao={async (p, desde) => { const ok = await tornarPadrao(p, desde); if (ok) setAdicionando(false); }}
-          criarPadrao={async (d, desde) => { const ok = await criarPadrao(d, desde); if (ok) setAdicionando(false); }} />
+          tipoInicial={filtro === "interno" || filtro === "externo" ? filtro : null}
+          tornarPadrao={async (p, desde, tipo) => { const ok = await tornarPadrao(p, desde, tipo); if (ok) setAdicionando(false); }}
+          criarPadrao={async (d, desde, tipo) => { const ok = await criarPadrao(d, desde, tipo); if (ok) setAdicionando(false); }} />
       )}
     </div>
   );
@@ -145,12 +199,14 @@ export default function ParceirosPadrao({ sb, padroes, todos, tornarPadrao, cria
 
 // Janela "Adicionar parceiro padrão": busca quem já está no CRM (qualquer etapa) ou cadastra alguém novo.
 // Quem é cadastrado aqui entra direto como Concluído no funil, já marcado como padrão.
-function AdicionarPadrao({ candidatos, fechar, tornarPadrao, criarPadrao }: {
+function AdicionarPadrao({ candidatos, fechar, tipoInicial, tornarPadrao, criarPadrao }: {
   candidatos: Parceiro[];
   fechar: () => void;
-  tornarPadrao: (p: Parceiro, desde: string) => Promise<void>;
-  criarPadrao: (d: NovoPadrao, desde: string) => Promise<void>;
+  tipoInicial: TipoPadrao | null;
+  tornarPadrao: (p: Parceiro, desde: string, tipo: TipoPadrao) => Promise<void>;
+  criarPadrao: (d: NovoPadrao, desde: string, tipo: TipoPadrao) => Promise<void>;
 }) {
+  const [tipo, setTipo] = useState<TipoPadrao | null>(tipoInicial);
   const [busca, setBusca] = useState("");
   const [desde, setDesde] = useState(hoje());
   const [novo, setNovo] = useState<NovoPadrao>({ nome: "", empresa: "", whatsapp: "", segmento: "" });
@@ -176,6 +232,13 @@ function AdicionarPadrao({ candidatos, fechar, tornarPadrao, criarPadrao }: {
         <label className="wv-mut" style={{ display: "grid", gap: 4, fontSize: 12 }}>Padrão desde
           <input type="date" value={desde} max={hoje()} onChange={(e) => setDesde(e.target.value || hoje())} style={{ maxWidth: 200 }} />
         </label>
+        <fieldset className="wv-tipo-escolha">
+          <legend>Interno ou externo?</legend>
+          {TIPOS_PADRAO.map((t) => (
+            <label key={t.id}><input type="radio" name="tipo-padrao" checked={tipo === t.id} onChange={() => setTipo(t.id)} />{t.nome}</label>
+          ))}
+          {!tipo && <span className="wv-falta">Escolha antes de adicionar</span>}
+        </fieldset>
 
         <h3 className="wv-add-tit">Já está no CRM</h3>
         <input type="search" autoFocus placeholder="Buscar por nome, empresa ou WhatsApp" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar no CRM" />
@@ -184,7 +247,7 @@ function AdicionarPadrao({ candidatos, fechar, tornarPadrao, criarPadrao }: {
             {achados.map((p) => (
               <li key={p.id}>
                 <span><b>{p.nome}</b>{p.empresa && ` · ${p.empresa}`}<span className="wv-mut"> · {ETAPA[p.etapa]?.nome}</span></span>
-                <button className="wv-b s p" disabled={salvando} onClick={() => rodar(() => tornarPadrao(p, desde))}>★ Tornar padrão</button>
+                <button className="wv-b s p" disabled={salvando || !tipo} onClick={() => tipo && rodar(() => tornarPadrao(p, desde, tipo))}>★ Tornar padrão</button>
               </li>
             ))}
             {achados.length === 0 && <li className="wv-mut">Ninguém com esse nome no CRM. Cadastre abaixo.</li>}
@@ -200,8 +263,8 @@ function AdicionarPadrao({ candidatos, fechar, tornarPadrao, criarPadrao }: {
         </div>
         <p className="wv-mut" style={{ margin: 0, fontSize: 12 }}>Entra no funil já em Concluído, marcado como parceiro padrão.</p>
         <div className="wv-linha">
-          <button className="wv-b p" disabled={!novo.nome.trim() || salvando}
-            onClick={() => rodar(() => criarPadrao({ nome: novo.nome.trim(), empresa: novo.empresa.trim(), whatsapp: novo.whatsapp.trim(), segmento: novo.segmento.trim() }, desde))}>
+          <button className="wv-b p" disabled={!novo.nome.trim() || salvando || !tipo}
+            onClick={() => tipo && rodar(() => criarPadrao({ nome: novo.nome.trim(), empresa: novo.empresa.trim(), whatsapp: novo.whatsapp.trim(), segmento: novo.segmento.trim() }, desde, tipo))}>
             {salvando ? "Salvando…" : "Cadastrar como parceiro padrão"}
           </button>
           <button className="wv-b" onClick={fechar}>Cancelar</button>

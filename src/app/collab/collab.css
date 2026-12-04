@@ -339,3 +339,44 @@
 .wv-mes .wv-mes-add{margin-left:auto}
 .wv-add-tit{margin:6px 0 0;font-size:13px;font-weight:600;color:var(--accent);letter-spacing:.02em}
 @media (max-width:640px){.wv-mes .wv-mes-add{margin-left:0;width:100%;justify-content:center}}
+/* Parceiros padrão: internos x externos (migração 0032) e gráficos. Cores das séries: teal da marca para
+   internos; petróleo escuro (claro) / menta (escuro) para externos. Validadas para daltonismo e contraste. */
+.wv{--s-interno:#177D81;--s-externo:#09282A}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .wv{--s-interno:#3FA6A8;--s-externo:#BDDED7}}
+:root[data-theme="dark"] .wv{--s-interno:#3FA6A8;--s-externo:#BDDED7}
+.wv .s-interno{fill:var(--s-interno);background:var(--s-interno)}
+.wv .s-externo{fill:var(--s-externo);background:var(--s-externo)}
+.wv-ponto{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none;margin-right:6px;vertical-align:-1px}
+.wv-filtro-tipo{margin-bottom:0}
+.wv-grupo th{background:var(--sunk);text-align:left;font-weight:600;font-size:13px;color:var(--title);padding:8px 10px}
+.wv .wv-sem-tipo{border-color:#8A5A00;color:#8A5A00;font-weight:500}
+@media (prefers-color-scheme: dark){.wv .wv-sem-tipo{border-color:#E0B45A;color:#E0B45A}}
+:root[data-theme="dark"] .wv .wv-sem-tipo{border-color:#E0B45A;color:#E0B45A}
+.wv-tab select{min-width:110px}
+.wv-tipo-escolha{border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:0}
+.wv-tipo-escolha legend{font-size:12px;color:var(--muted);padding:0 4px}
+.wv-tipo-escolha label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.wv .wv-tipo-escolha input{width:16px;height:16px;padding:0;accent-color:#177D81}
+.wv-grafs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.wv-graf{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:6px;min-width:0}
+.wv-graf figcaption{display:grid;gap:0}
+.wv-graf figcaption b{color:var(--title);font-weight:500}
+.wv-graf figcaption span{font-size:12px}
+.wv-graf-leg{list-style:none;margin:0;padding:0;display:flex;gap:14px;font-size:12px;color:var(--fg)}
+.wv-graf-leg li{display:flex;align-items:center;gap:6px}
+.wv-graf-leg i,.wv-graf-dica i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.wv-graf-area{position:relative}
+.wv-graf svg{display:block;width:100%;height:auto;overflow:visible}
+.wv-graf .grade{stroke:var(--line);stroke-width:1;opacity:.6}
+.wv-graf .base{stroke:var(--muted);stroke-width:1;opacity:.5}
+.wv-graf .eixo{fill:var(--muted);font-size:11px}
+.wv-graf .eixo.forte{fill:var(--fg);font-weight:600}
+.wv-graf .valor{fill:var(--fg);font-size:11px;font-weight:600}
+.wv-graf .foco{fill:var(--sunk)}
+.wv-graf rect[fill="transparent"]{cursor:default}
+.wv-graf-dica{position:absolute;top:4px;transform:translateX(-50%);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(9,40,42,.14);pointer-events:none;min-width:130px;z-index:2}
+.wv-graf-dica b{display:block;margin-bottom:2px}
+.wv-graf-dica div{display:flex;align-items:center;gap:6px}
+.wv-graf-dica span{margin-left:auto;font-weight:600;padding-left:12px}
+.wv-graf-tab summary{font-size:12px;color:var(--accent);cursor:pointer;width:max-content}
+.wv-graf-tab table{margin-top:6px}

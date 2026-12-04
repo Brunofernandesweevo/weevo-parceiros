@@ -241,6 +241,8 @@ export type Parceiro = {
   checklist_itens?: ItensChecklist;
   // Parceiro padrão (migração 0031): quando virou padrão. Vazio = não é padrão.
   padrao_desde?: string | null;
+  // Interno ou externo (migração 0032). Vazio = ainda não classificado.
+  padrao_tipo?: TipoPadrao | null;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 
@@ -476,6 +478,12 @@ export type MesPadrao = {
   convidados: number | null; vieram: number | null; obs: string;
 };
 export const ehPadrao = (p: Parceiro) => !!p.padrao_desde;
+// Parceiros padrão divididos em internos e externos (migração 0032).
+export type TipoPadrao = "interno" | "externo";
+export const TIPOS_PADRAO: { id: TipoPadrao; nome: string; plural: string }[] = [
+  { id: "interno", nome: "Interno", plural: "Internos" },
+  { id: "externo", nome: "Externo", plural: "Externos" },
+];
 
 // "2026-12": o mês de uma data, no horário do navegador.
 export function mesDe(d = new Date()) {
@@ -509,4 +517,26 @@ export function resumoDoMes(padroes: Parceiro[], linhas: MesPadrao[], mes: strin
 // Total de convidados que vieram desde que virou padrão (todos os meses).
 export function vieramNoTotal(parceiroId: string, linhas: MesPadrao[]) {
   return linhas.filter((l) => l.parceiro_id === parceiroId).reduce((s, l) => s + (l.vieram ?? 0), 0);
+}
+
+// Gráficos da aba Parceiros padrão: convidados e quem veio em cada mês, separados em internos e externos.
+// Usa o tipo do parceiro (mesmo de quem já deixou de ser padrão, para não apagar o histórico).
+// Parceiro sem tipo conta em "sem".
+export type SomaMes = { convidados: number; vieram: number };
+export type PontoMensal = { mes: string; interno: SomaMes; externo: SomaMes; sem: SomaMes };
+export function ultimosMeses(ate: string, n: number) {
+  return Array.from({ length: n }, (_, i) => mudarMes(ate, i - n + 1));
+}
+export function serieMensal(parceiros: Parceiro[], linhas: MesPadrao[], meses: string[]): PontoMensal[] {
+  const tipo = new Map(parceiros.map((p) => [p.id, p.padrao_tipo || null]));
+  return meses.map((mes) => {
+    const ponto: PontoMensal = { mes, interno: { convidados: 0, vieram: 0 }, externo: { convidados: 0, vieram: 0 }, sem: { convidados: 0, vieram: 0 } };
+    for (const l of linhas) {
+      if (l.mes !== mes || !tipo.has(l.parceiro_id)) continue;
+      const alvo = ponto[tipo.get(l.parceiro_id) || "sem"];
+      alvo.convidados += l.convidados ?? 0;
+      alvo.vieram += l.vieram ?? 0;
+    }
+    return ponto;
+  });
 }

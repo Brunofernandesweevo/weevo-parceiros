@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, linhaVazia } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, linhaVazia } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -243,5 +243,26 @@ describe("parceiro padrão: controle do mês", () => {
     expect(resumoDoMes([a, b], linhas, "2026-12")).toEqual({ parceiros: 2, oferecidos: 1, convidados: 11, vieram: 5 });
     expect(vieramNoTotal("a", linhas)).toBe(12);
     expect(vieramNoTotal("b", linhas)).toBe(0);
+  });
+
+  it("monta os gráficos por mês, separando internos, externos e sem tipo", () => {
+    expect(ultimosMeses("2027-02", 4)).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    const a = parceiro({ id: "a", padrao_desde: "2026-11-01T12:00:00Z", padrao_tipo: "interno" });
+    const b = parceiro({ id: "b", padrao_desde: "2026-11-01T12:00:00Z", padrao_tipo: "externo" });
+    const c = parceiro({ id: "c", padrao_desde: null, padrao_tipo: "externo" }); // deixou de ser padrão
+    const d = parceiro({ id: "d", padrao_desde: "2026-12-01T12:00:00Z" }); // sem tipo
+    const linhas = [
+      { ...linhaVazia("a", "2026-12"), convidados: 8, vieram: 5 },
+      { ...linhaVazia("b", "2026-12"), convidados: 3, vieram: 1 },
+      { ...linhaVazia("c", "2026-11"), convidados: 4, vieram: 4 },
+      { ...linhaVazia("d", "2026-12"), convidados: 2 },
+      { ...linhaVazia("apagado", "2026-12"), convidados: 99 },
+    ];
+    const [nov, dez] = serieMensal([a, b, c, d], linhas, ["2026-11", "2026-12"]);
+    expect(nov.externo).toEqual({ convidados: 4, vieram: 4 });
+    expect(nov.interno).toEqual({ convidados: 0, vieram: 0 });
+    expect(dez.interno).toEqual({ convidados: 8, vieram: 5 });
+    expect(dez.externo).toEqual({ convidados: 3, vieram: 1 });
+    expect(dez.sem).toEqual({ convidados: 2, vieram: 0 });
   });
 });

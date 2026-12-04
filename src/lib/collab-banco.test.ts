@@ -93,3 +93,16 @@ describe("migração 0031 (parceiro padrão)", () => {
     expect(sobra.rows).toHaveLength(0);
   });
 });
+
+describe("migração 0032 (parceiro padrão interno ou externo)", () => {
+  it("aceita só interno, externo ou vazio", async () => {
+    const db = await novoBanco();
+    const a = await db.query<{ id: string; padrao_tipo: string | null }>("insert into public.collab_parceiros (nome, etapa) values ('Ana', 'concluido') returning id, padrao_tipo");
+    expect(a.rows[0].padrao_tipo).toBeNull();
+    const id = a.rows[0].id;
+    await db.query("update public.collab_parceiros set padrao_tipo = 'interno' where id = $1", [id]);
+    await db.query("update public.collab_parceiros set padrao_tipo = 'externo' where id = $1", [id]);
+    await db.query("update public.collab_parceiros set padrao_tipo = null where id = $1", [id]);
+    await expect(db.query("update public.collab_parceiros set padrao_tipo = 'outro' where id = $1", [id])).rejects.toThrow();
+  });
+});
