@@ -121,6 +121,8 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscrit
                   <button aria-label={`Mover a coluna ${ETAPA[id].nome} para a direita`} disabled={pos === colunas.length - 1} onClick={() => moverColuna(id, pos + 1)}>▶</button>
                 </span>
               </div>
+              {/* Os cards rolam dentro da etapa: a coluna para na altura da tela e o título fica sempre à vista. */}
+              <div className="wv-col-cards">
               {lista.length === 0 && <div className="vazio">{id === "a_abordar" ? "Ninguém aqui. Escolha alguém nas Sugestões." : id === "depois" ? "Arraste para cá quem pediu para falar mais tarde." : "Vazio"}</div>}
               {lista.map((p) => (
                 <Card key={p.id} p={p} onClick={() => abrir(p.id)} arrastando={card?.id === p.id} salvarObs={(t) => salvarObs(p.id, t)} salvarInscritos={(n) => salvarInscritos(p.id, n)}
@@ -128,6 +130,7 @@ export default function Funil({ porEtapa, abrir, mover, salvarObs, salvarInscrit
                   suspeito={(suspeitos.get(p.id) || []).map((x) => x.p.nome)}
                   onDragStart={() => setCard(p)} onDragEnd={terminar} />
               ))}
+              </div>
             </section>
           );
         })}
