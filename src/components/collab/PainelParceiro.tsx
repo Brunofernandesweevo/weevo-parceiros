@@ -23,11 +23,14 @@ const fmtQuando = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
 const CAMPOS_FORM = ["empresa", "whatsapp", "segmento", "motivacao", "quem_aborda", "resposta", "data_collab", "hora_collab", "contrapartida",
-  "cupom", "lp_url", "inscritos", "presentes", "observacao"] as const;
+  "cupom", "lp_url", "inscritos", "presentes", "observacao", "sim_em", "acordo_em"] as const;
+// Datas da migração 0034: só vão ao banco quando mudam (assim o card salva mesmo antes da migração ser aplicada).
+const SO_SE_MUDOU = new Set<string>(["sim_em", "acordo_em"]);
+const CAMPOS_DATA = new Set<string>(["data_collab", "sim_em", "acordo_em"]);
 type Form = Record<(typeof CAMPOS_FORM)[number] | "nome", string>;
 const formDe = (p: Parceiro): Form => {
   const f = { nome: p.nome } as Form;
-  for (const k of CAMPOS_FORM) f[k] = p[k] == null ? "" : String(p[k]);
+  for (const k of CAMPOS_FORM) f[k] = p[k] == null ? "" : CAMPOS_DATA.has(k) ? String(p[k]).slice(0, 10) : String(p[k]);
   return f;
 };
 
@@ -83,9 +86,11 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
   };
   const salvarForm = async () => {
     const patch: Record<string, unknown> = { nome: form.nome.trim() || p.nome };
+    const antes = formDe(p);
     for (const k of CAMPOS_FORM) {
       const v = form[k].trim();
-      patch[k] = k === "inscritos" || k === "presentes" ? (v === "" ? null : Number(v)) : k === "data_collab" ? (v || null) : v;
+      if (SO_SE_MUDOU.has(k) && v === antes[k]) continue;
+      patch[k] = k === "inscritos" || k === "presentes" ? (v === "" ? null : Number(v)) : CAMPOS_DATA.has(k) ? (v || null) : v;
     }
     if (await acoes.salvar(p.id, patch as Partial<Parceiro>)) acoes.avisar("Dados salvos");
   };
@@ -238,6 +243,8 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               <label>Resposta<input {...campo("resposta")} placeholder="Ex.: Quer conversar" /></label>
               <label>Data da collab<input type="date" {...campo("data_collab")} /></label>
               <label>Hora<input {...campo("hora_collab")} placeholder="Ex.: 17h" /></label>
+              <label>Data do sim à reunião<input type="date" {...campo("sim_em")} title="Preenchida sozinha quando o card entra em Reunião de fechamento" /></label>
+              <label>Data do acordo<input type="date" {...campo("acordo_em")} title="Preenchida sozinha quando o card entra em Acordo fechado" /></label>
               <label>Contrapartida financeira<select {...campo("contrapartida")}><option value="">A definir</option>{CONTRAPARTIDAS.map((c) => <option key={c}>{c}</option>)}</select></label>
               <label>Cupom<input {...campo("cupom")} placeholder="CONVIDADO_EMPRESA" /></label>
               <label>Landing page<input {...campo("lp_url")} placeholder="weevoedu.com/empresa" /></label>

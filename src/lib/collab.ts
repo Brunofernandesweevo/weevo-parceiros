@@ -30,6 +30,10 @@ export const LINKS = {
   percepcoes: { rotulo: "Formulário Percepções do parceiro", url: "https://docs.google.com/forms/d/1UrSpNV1kJq8Q4b4edeaPHXf7u_dNeprmfSEpkh5aunk/edit" },
 } satisfies Record<string, Link>;
 
+// Mínimo de inscritos do plano B (alerta D-7, passo d7 e selo verde de inscritos no card). Único lugar do número.
+// Hoje 15, como no POP v1.10 que está no site. Para trocar (o POP v1.11 fala em 20), mude só aqui.
+export const MINIMO_INSCRITOS = 15;
+
 export const ETAPAS: Etapa[] = [
   {
     id: "a_abordar", nome: "Parceiros a abordar", pop: "Etapas 1 a 3", dono: "Bruno",
@@ -110,12 +114,12 @@ export const ETAPAS: Etapa[] = [
     passos: [
       { id: "regua", texto: "SDR roda a régua de presença com os inscritos", dono: "SDR" },
       { id: "parcial_presenca", texto: "Seguir enviando a parcial de inscritos ao parceiro todo dia, até o D0", dono: "Bruno" },
-      { id: "d7", texto: "D-7: contar inscritos. Menos de 15: acionar o plano B com o parceiro", dono: "Bruno" },
+      { id: "d7", texto: `D-7: contar inscritos. Menos de ${MINIMO_INSCRITOS}: acionar o plano B com o parceiro`, dono: "Bruno" },
       { id: "d1", texto: "D-1: ligação da véspera", dono: "SDR" },
       { id: "lista", texto: "Lista final de presença enviada ao Bruno" },
     ],
     links: [],
-    atencao: ["Plano B: menos de 15 inscritos, os convidados vão ao workshop padrão (turma aberta), com palco para o parceiro."],
+    atencao: [`Plano B: menos de ${MINIMO_INSCRITOS} inscritos, os convidados vão ao workshop padrão (turma aberta), com palco para o parceiro.`],
   },
   {
     id: "workshop", nome: "Workshop (D0)", pop: "Etapa 7", dono: "Equipe Weevo",
@@ -245,6 +249,9 @@ export type Parceiro = {
   padrao_tipo?: TipoPadrao | null;
   // Cupons que representam o parceiro (migração 0033). Pode ser mais de um.
   cupons?: string[];
+  // Datas do sim à reunião e do acordo fechado (migração 0034). Vazio ou sem a migração: "sem registro".
+  sim_em?: string | null;
+  acordo_em?: string | null;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 
@@ -346,10 +353,10 @@ export function alertas(p: Parceiro, agora = new Date()): Alerta[] {
     case "kit":
       if (uteis >= 2 && !feito(p, "kit_entregue")) out.push({ nivel: "risco", texto: "Kit não entregue 2 dias úteis depois do acordo" });
       if (d !== null && d <= 10 && !feito(p, "post")) out.push({ nivel: "risco", texto: "D-10 sem post de divulgação" });
-      if (d !== null && d <= 7 && (p.inscritos ?? 0) < 15) out.push({ nivel: "risco", texto: "D-7 com menos de 15 inscritos: plano B" });
+      if (d !== null && d <= 7 && (p.inscritos ?? 0) < MINIMO_INSCRITOS) out.push({ nivel: "risco", texto: `D-7 com menos de ${MINIMO_INSCRITOS} inscritos: plano B` });
       break;
     case "presenca":
-      if (d !== null && d <= 7 && (p.inscritos ?? 0) < 15) out.push({ nivel: "risco", texto: "D-7 com menos de 15 inscritos: plano B" });
+      if (d !== null && d <= 7 && (p.inscritos ?? 0) < MINIMO_INSCRITOS) out.push({ nivel: "risco", texto: `D-7 com menos de ${MINIMO_INSCRITOS} inscritos: plano B` });
       break;
     case "workshop":
     case "pos":
@@ -358,6 +365,18 @@ export function alertas(p: Parceiro, agora = new Date()): Alerta[] {
   }
   return out;
 }
+
+// Fonte única dos números do Funil, da Rotina e do Gantt: cards por coluna (mais alerta primeiro, depois o D0 mais perto)
+// e cards com alerta (fora "Não seguiu"). Funil e Rotina chamam as mesmas funções.
+export function agruparPorEtapa(lista: Parceiro[], agora = new Date()) {
+  const m = new Map<EtapaId, Parceiro[]>();
+  for (const e of ETAPAS) m.set(e.id, []);
+  for (const p of lista) m.get(p.etapa)?.push(p);
+  for (const l of m.values()) l.sort((a, b) => alertas(b, agora).length - alertas(a, agora).length || (a.data_collab || "9").localeCompare(b.data_collab || "9"));
+  return m;
+}
+export const ativosDoFunil = (lista: Parceiro[]) => lista.filter((p) => p.etapa !== "descartado");
+export const comAlertaDoFunil = (lista: Parceiro[], agora = new Date()) => ativosDoFunil(lista).filter((p) => alertas(p, agora).length > 0);
 
 // Vagas da turma do Workshop em Collab (POP: até 25 convidados; meta de 15 a 25).
 export const VAGAS = 25;

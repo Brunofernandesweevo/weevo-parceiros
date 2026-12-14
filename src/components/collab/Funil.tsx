@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ETAPA, ORDEM, VAGAS, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
+import { ETAPA, MINIMO_INSCRITOS, ORDEM, VAGAS, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
 
 // Colunas do funil: as etapas do POP e, no fim, quem pediu para colocar para depois.
 export const COLUNAS: EtapaId[] = [...ORDEM, "depois"];
@@ -261,7 +261,7 @@ function Inscritos({ valor, editando, setEditando, salvar }: {
     );
   }
   return (
-    <span className={`wv-tag ins${(valor ?? 0) >= 15 ? " t" : ""}`} role="button" tabIndex={0} title="Clique para mudar o número de inscritos"
+    <span className={`wv-tag ins${(valor ?? 0) >= MINIMO_INSCRITOS ? " t" : ""}`} role="button" tabIndex={0} title="Clique para mudar o número de inscritos"
       onClick={abrir} onKeyDown={(e) => { if (e.key === "Enter") abrir(e); }}>
       {valor ?? 0}/{VAGAS} inscritos <span className="lapis" aria-hidden>✎</span>
     </span>

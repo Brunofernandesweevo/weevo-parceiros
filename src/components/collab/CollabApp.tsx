@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, ETAPAS, META_PADRAO, MOTIVACOES, ORDEM, alertas, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
+import { ETAPA, META_PADRAO, MOTIVACOES, ORDEM, agruparPorEtapa, ativosDoFunil, comAlertaDoFunil, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
+import Rotina from "./Rotina";
+import Gantt from "./Gantt";
 import Logo from "./Logo";
 import PainelParceiro from "./PainelParceiro";
 import Sugestoes from "./Sugestoes";
@@ -12,7 +14,8 @@ import Funil from "./Funil";
 import MetaKpi from "./MetaKpi";
 import ParceirosPadrao, { type NovoPadrao } from "./ParceirosPadrao";
 
-type Aba = "funil" | "sugestoes" | "mensagens" | "todos" | "calendario";
+type Aba = "funil" | "sugestoes" | "mensagens" | "todos" | "calendario" | "rotina" | "gantt";
+const ABAS: Aba[] = ["funil", "sugestoes", "mensagens", "todos", "calendario", "rotina", "gantt"];
 const CHAVE_ABA = "weevo-collab-aba";
 
 export type Acoes = {
@@ -47,7 +50,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   useEffect(() => {
     try {
       const a = localStorage.getItem(CHAVE_ABA) as Aba | null;
-      if (a && ["funil", "sugestoes", "mensagens", "todos", "calendario"].includes(a)) setAba(a);
+      if (a && ABAS.includes(a)) setAba(a);
     } catch {}
   }, []);
   const trocarAba = (a: Aba) => {
@@ -204,18 +207,14 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
       (!t || `${p.nome} ${p.empresa} ${p.segmento} ${p.whatsapp}`.toLowerCase().includes(t)));
   }, [parceiros, busca, quem]);
 
-  const porEtapa = useMemo(() => {
-    const m = new Map<EtapaId, Parceiro[]>();
-    for (const e of ETAPAS) m.set(e.id, []);
-    for (const p of filtrados) m.get(p.etapa)?.push(p);
-    for (const l of m.values()) l.sort((a, b) => alertas(b).length - alertas(a).length || (a.data_collab || "9").localeCompare(b.data_collab || "9"));
-    return m;
-  }, [filtrados]);
+  const porEtapa = useMemo(() => agruparPorEtapa(filtrados), [filtrados]);
+  // Rotina e Gantt: os mesmos cards do Funil, sem a busca nem o filtro de quem aborda.
+  const porEtapaTodos = useMemo(() => agruparPorEtapa(parceiros), [parceiros]);
 
-  const ativos = parceiros.filter((p) => p.etapa !== "descartado");
+  const ativos = ativosDoFunil(parceiros);
   // Collab agendado = acordo fechado em diante (inclui os já realizados).
   const agendados = ativos.filter((p) => ORDEM.indexOf(p.etapa) >= ORDEM.indexOf("acordo"));
-  const comAlerta = ativos.filter((p) => alertas(p).length > 0);
+  const comAlerta = comAlertaDoFunil(parceiros);
   const atual = parceiros.find((p) => p.id === aberto) || null;
 
   return (
@@ -234,7 +233,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
             </div>
           </div>
           <nav className="wv-abas" role="tablist">
-            {([["funil", "Funil", ativos.length], ["sugestoes", "Sugestões", null], ["mensagens", "Mensagens padrão", mensagens.length], ["todos", "Todos os parceiros", parceiros.length], ["calendario", "Calendário", null]] as const).map(([id, nome, n]) => (
+            {([["funil", "Funil", ativos.length], ["sugestoes", "Sugestões", null], ["mensagens", "Mensagens padrão", mensagens.length], ["todos", "Todos os parceiros", parceiros.length], ["calendario", "Calendário", null], ["rotina", "Rotina", comAlerta.length], ["gantt", "Gantt", null]] as const).map(([id, nome, n]) => (
               <button key={id} role="tab" className="wv-aba" aria-selected={aba === id} onClick={() => trocarAba(id)}>
                 {nome}{n !== null && <span className="n">{n}</span>}
               </button>
@@ -293,6 +292,14 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
 
         {!carregando && !erro && aba === "sugestoes" && (
           <Sugestoes sb={sb} parceiros={parceiros} acoes={acoes} abrir={(id) => setAberto(id)} />
+        )}
+
+        {!carregando && !erro && aba === "rotina" && (
+          <Rotina parceiros={parceiros} porEtapa={porEtapaTodos} abrir={(id) => setAberto(id)} />
+        )}
+
+        {!carregando && !erro && aba === "gantt" && (
+          <Gantt parceiros={parceiros} meta={meta} abrir={(id) => setAberto(id)} />
         )}
 
         {!carregando && !erro && aba === "mensagens" && (
