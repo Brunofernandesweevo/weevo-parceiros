@@ -23,10 +23,10 @@ const fmtQuando = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
 const CAMPOS_FORM = ["empresa", "whatsapp", "segmento", "motivacao", "quem_aborda", "resposta", "data_collab", "hora_collab", "contrapartida",
-  "cupom", "lp_url", "inscritos", "presentes", "observacao", "sim_em", "acordo_em"] as const;
-// Datas da migração 0034: só vão ao banco quando mudam (assim o card salva mesmo antes da migração ser aplicada).
-const SO_SE_MUDOU = new Set<string>(["sim_em", "acordo_em"]);
-const CAMPOS_DATA = new Set<string>(["data_collab", "sim_em", "acordo_em"]);
+  "cupom", "lp_url", "inscritos", "presentes", "observacao", "sim_em", "acordo_em", "reuniao_data", "reuniao_hora"] as const;
+// Campos das migrações 0034 e 0035: só vão ao banco quando mudam (assim o card salva mesmo antes da migração ser aplicada).
+const SO_SE_MUDOU = new Set<string>(["sim_em", "acordo_em", "reuniao_data", "reuniao_hora"]);
+const CAMPOS_DATA = new Set<string>(["data_collab", "sim_em", "acordo_em", "reuniao_data"]);
 type Form = Record<(typeof CAMPOS_FORM)[number] | "nome", string>;
 const formDe = (p: Parceiro): Form => {
   const f = { nome: p.nome } as Form;
@@ -244,6 +244,8 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               <label>Data da collab<input type="date" {...campo("data_collab")} /></label>
               <label>Hora<input {...campo("hora_collab")} placeholder="Ex.: 17h" /></label>
               <label>Data do sim à reunião<input type="date" {...campo("sim_em")} title="Preenchida sozinha quando o card entra em Reunião de fechamento" /></label>
+              <label>Data da reunião<input type="date" {...campo("reuniao_data")} title="No dia, a reunião aparece no topo da aba Rotina" /></label>
+              <label>Hora da reunião<input type="time" {...campo("reuniao_hora")} /></label>
               <label>Data do acordo<input type="date" {...campo("acordo_em")} title="Preenchida sozinha quando o card entra em Acordo fechado" /></label>
               <label>Contrapartida financeira<select {...campo("contrapartida")}><option value="">A definir</option>{CONTRAPARTIDAS.map((c) => <option key={c}>{c}</option>)}</select></label>
               <label>Cupom<input {...campo("cupom")} placeholder="CONVIDADO_EMPRESA" /></label>

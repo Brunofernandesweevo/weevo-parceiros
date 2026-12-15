@@ -229,32 +229,78 @@ export function aAbordarDoGantt(parceiros: Parceiro[], hoje: string, feriados: s
 }
 
 // ---------- Rotina ----------
-// Textos fixos de cada coluna, na ordem da tela (09 até 01, depois "Pediu para colocar para depois").
-export type LinhaRotina = { etapa: EtapaId; conferir: string; alerta: string; revisao: string };
+// Textos fixos de cada coluna, em ordem de prioridade (pedido do Márcio, 15/12/2026): kit, workshop, pós, presença e a
+// regressiva até 01; no fim, as duas colunas conferidas só na segunda. O que tem hora marcada vem antes (agendaDoDia).
+// itens: o checklist da coluna. O id fica gravado junto com a marcação; mudar o texto é livre, o id não deve mudar.
+// semanal: a marcação vale de segunda a domingo. Sem isso, o checklist recomeça todo dia.
+export type ItemRotina = { id: string; texto: string };
+export type LinhaRotina = { etapa: EtapaId; itens: ItemRotina[]; alerta: string; revisao: string; semanal?: boolean };
 export const ROTINA: LinhaRotina[] = [
-  { etapa: "concluido", conferir: "Relatório D+30, fechamentos, comissão ou crédito, se o parceiro repete ou indica.", alerta: "Nenhum definido no POP.", revisao: "D+30" },
-  { etapa: "pos", conferir: "Relatório ao parceiro, post de agradecimento, sessões de 1h, percepções do parceiro.", alerta: "D+1 sem relatório.", revisao: "D+1, D+3 e D+7" },
-  { etapa: "workshop", conferir: "Walter no grupo do parceiro, presença registrada, material do post separado.", alerta: "Nenhum definido.", revisao: "No D0" },
-  { etapa: "presenca", conferir: "Régua de presença do SDR e inscritos contra o mínimo.", alerta: "D-7 abaixo do mínimo: acionar plano B.", revisao: "D-7 e D-1" },
-  { etapa: "kit", conferir: "Kit, landing page, cupom, grupo dos inscritos, comando de IA (D-10), roteiro de palco (D-5).", alerta: "Kit não entregue em 2 dias úteis; inscritos sem grupo ou divulgação.", revisao: "Diária" },
-  { etapa: "acordo", conferir: "Acordo assinado, sala reservada, data registrada.", alerta: "Data fechada sem sala reservada.", revisao: "Diária" },
-  { etapa: "reuniao", conferir: "Sala livre checada, 2 opções de data, contrapartida escolhida.", alerta: "Acordo sem data há 7 dias.", revisao: "Diária" },
-  { etapa: "abordado", conferir: "Quem respondeu e quem precisa de um 2º toque.", alerta: "Sem regra definida (o POP ainda não define prazo).", revisao: "Diária" },
-  { etapa: "a_abordar", conferir: "Aprovados sem 1ª mensagem; descobrir e qualificar novos.", alerta: "Sem 1ª mensagem há 2 dias úteis.", revisao: "Diária" },
-  { etapa: "depois", conferir: "A data de volta de cada um.", alerta: "Nenhum definido.", revisao: "Semanal" },
+  { etapa: "kit", alerta: "Kit não entregue em 2 dias úteis; inscritos sem grupo ou divulgação.", revisao: "Diária", itens: [
+    { id: "kit", texto: "Kit" }, { id: "lp", texto: "Landing page" }, { id: "cupom", texto: "Cupom" },
+    { id: "grupo", texto: "Grupo dos inscritos" }, { id: "comando_ia", texto: "Comando de IA (D-10)" },
+    { id: "roteiro", texto: "Roteiro de palco (D-5)" }] },
+  { etapa: "workshop", alerta: "Nenhum definido.", revisao: "No D0", itens: [
+    { id: "walter", texto: "Walter no grupo do parceiro" }, { id: "presenca", texto: "Presença registrada" },
+    { id: "material", texto: "Material do post separado" }] },
+  { etapa: "pos", alerta: "D+1 sem relatório.", revisao: "D+1, D+3 e D+7", itens: [
+    { id: "relatorio", texto: "Relatório ao parceiro" }, { id: "post", texto: "Post de agradecimento" },
+    { id: "sessoes", texto: "Sessões de 1h" }, { id: "percepcoes", texto: "Percepções do parceiro" }] },
+  { etapa: "presenca", alerta: "D-7 abaixo do mínimo: acionar plano B.", revisao: "D-7 e D-1", itens: [
+    { id: "regua", texto: "Régua de presença do SDR" }, { id: "minimo", texto: "Inscritos contra o mínimo" }] },
+  { etapa: "acordo", alerta: "Data fechada sem sala reservada.", revisao: "Diária", itens: [
+    { id: "assinado", texto: "Acordo assinado" }, { id: "sala", texto: "Sala reservada" }, { id: "data", texto: "Data registrada" }] },
+  { etapa: "reuniao", alerta: "Acordo sem data há 7 dias.", revisao: "Diária", itens: [
+    { id: "sala_livre", texto: "Sala livre checada" }, { id: "opcoes", texto: "2 opções de data" },
+    { id: "contrapartida", texto: "Contrapartida escolhida" }] },
+  { etapa: "abordado", alerta: "Sem regra definida (o POP ainda não define prazo).", revisao: "Diária", itens: [
+    { id: "respondeu", texto: "Quem respondeu" }, { id: "segundo_toque", texto: "Quem precisa de um 2º toque" }] },
+  { etapa: "a_abordar", alerta: "Sem 1ª mensagem há 2 dias úteis.", revisao: "Diária", itens: [
+    { id: "sem_mensagem", texto: "Aprovados sem 1ª mensagem" }, { id: "novos", texto: "Descobrir e qualificar novos" }] },
+  { etapa: "concluido", semanal: true, alerta: "Nenhum definido no POP.", revisao: "D+30", itens: [
+    { id: "relatorio_d30", texto: "Relatório D+30" }, { id: "fechamentos", texto: "Fechamentos" },
+    { id: "comissao", texto: "Comissão ou crédito" }, { id: "repete_indica", texto: "Se o parceiro repete ou indica" }] },
+  { etapa: "depois", semanal: true, alerta: "Nenhum definido.", revisao: "Semanal", itens: [
+    { id: "data_volta", texto: "A data de volta de cada um" }] },
 ];
+
+// Marcações da Rotina: uma linha por caixinha na tabela collab_ajustes (migração 0028). A data na chave faz o checklist
+// recomeçar sozinho no dia seguinte (ou na segunda, nas colunas semanais), e o que foi marcado antes fica guardado.
+export const segundaDaSemana = (iso: string) => somarDias(iso, -((meioDia(iso).getUTCDay() + 6) % 7));
+export const chaveDoItem = (l: LinhaRotina, item: string, hoje: string) =>
+  l.semanal ? `rotina_semana_${segundaDaSemana(hoje)}_${l.etapa}_${item}` : `rotina_${hoje}_${l.etapa}_${item}`;
+export const chaveDoCard = (id: string, hoje: string) => `rotina_${hoje}_card_${id}`;
+// Coluna sem card não tem o que conferir. A exceção é Parceiros a abordar: descobrir novos vale sempre.
+export const temOQueConferir = (l: LinhaRotina, cards: number) => cards > 0 || l.etapa === "a_abordar";
 export const numeroDaColuna = (e: EtapaId) => (ORDEM.includes(e) ? String(ORDEM.indexOf(e) + 1).padStart(2, "0") : "");
 export const nomeDaColuna = (e: EtapaId) => ETAPA[e]?.nome || e;
 
-// Bloco "Hoje": cards com alerta, do mais urgente ao menos. Primeiro quem já passou do D0 ou está a até 3 dias dele
-// (D0 mais perto primeiro); depois o resto, na ordem da tela (09 até 01), o que deixa as etapas iniciais no fim.
-export function ordenarHoje(lista: Parceiro[], hoje: string) {
-  const urgente = (p: Parceiro) => !!p.data_collab && diasEntre(hoje, p.data_collab.slice(0, 10)) <= 3;
+// "14:00", "14h", "8h30", "8 h" → minutos do dia. Texto sem hora válida: null.
+export function minutosDaHora(texto: string | null | undefined): number | null {
+  const m = /^\D*(\d{1,2})\s*(?:[h:]\s*(\d{2})?)?/i.exec((texto || "").trim());
+  if (!m) return null;
+  const h = Number(m[1]), min = Number(m[2] || 0);
+  return h < 24 && min < 60 ? h * 60 + min : null;
+}
+export const horaCurta = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, "0") : ""}`;
+
+// Bloco "Hora marcada": reuniões de fechamento e workshops de hoje, por horário (sem hora preenchida vai para o fim).
+// A reunião continua na lista o dia todo, mesmo que o card já tenha passado para Acordo fechado.
+export type Compromisso = { tipo: "reuniao" | "workshop"; p: Parceiro; minutos: number | null; chave: string };
+export function agendaDoDia(lista: Parceiro[], hoje: string): Compromisso[] {
+  const out: Compromisso[] = [];
+  for (const p of lista) {
+    if (p.etapa === "descartado" || p.etapa === "depois") continue;
+    if (p.reuniao_data?.slice(0, 10) === hoje) out.push({ tipo: "reuniao", p, minutos: minutosDaHora(p.reuniao_hora), chave: `rotina_${hoje}_reuniao_${p.id}` });
+    if (p.data_collab?.slice(0, 10) === hoje) out.push({ tipo: "workshop", p, minutos: minutosDaHora(p.hora_collab), chave: `rotina_${hoje}_workshop_${p.id}` });
+  }
+  return out.sort((a, b) => (a.minutos ?? 9999) - (b.minutos ?? 9999) || a.p.nome.localeCompare(b.p.nome));
+}
+
+// Bloco "Hoje": cards com alerta na mesma prioridade das etapas; na mesma etapa, D0 mais perto primeiro.
+export function ordenarHoje(lista: Parceiro[]) {
   const posTela = (p: Parceiro) => { const i = ROTINA.findIndex((l) => l.etapa === p.etapa); return i < 0 ? 99 : i; };
   return [...lista].sort((a, b) => {
-    const ua = urgente(a), ub = urgente(b);
-    if (ua !== ub) return ua ? -1 : 1;
-    if (ua && ub) return a.data_collab!.localeCompare(b.data_collab!);
-    return posTela(a) - posTela(b) || a.nome.localeCompare(b.nome);
+    return posTela(a) - posTela(b) || (a.data_collab || "9").localeCompare(b.data_collab || "9") || a.nome.localeCompare(b.nome);
   });
 }

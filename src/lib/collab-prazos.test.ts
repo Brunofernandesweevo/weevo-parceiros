@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { agruparPorEtapa, alertas, comAlertaDoFunil, MINIMO_INSCRITOS, ORDEM, type Parceiro } from "./collab";
 import {
-  ATIVIDADES_FECHADOS, ROTINA, SEM_PASSO, aAbordarDoGantt, diasUteisAte, ehDiaUtil, fechadosDoGantt, ordenarHoje, piorStatus,
+  ATIVIDADES_FECHADOS, ROTINA, SEM_PASSO, aAbordarDoGantt, agendaDoDia, chaveDoItem, horaCurta, minutosDaHora, segundaDaSemana, temOQueConferir, diasUteisAte, ehDiaUtil, fechadosDoGantt, ordenarHoje, piorStatus,
   prazosAAbordar, prazosFechado, rotuloRelativo, somarDias, somarDiasUteis, statusDoPrazo,
 } from "./collab-prazos";
 import { FERIADOS } from "./feriados";
@@ -202,8 +202,9 @@ describe("rotina", () => {
     parceiro({ id: "5", etapa: "descartado" }),
     parceiro({ id: "6", etapa: "depois" }),
   ];
-  it("tem uma linha por coluna do Funil, de 09 até 01, mais Pediu para colocar para depois", () => {
-    expect(ROTINA.map((l) => l.etapa)).toEqual([...[...ORDEM].reverse(), "depois"]);
+  it("tem uma linha por coluna do Funil, na ordem de prioridade", () => {
+    expect(ROTINA.map((l) => l.etapa)).toEqual(["kit", "workshop", "pos", "presenca", "acordo", "reuniao", "abordado", "a_abordar", "concluido", "depois"]);
+    expect(ROTINA.map((l) => l.etapa).sort()).toEqual([...ORDEM, "depois"].sort());
   });
   it("conta os mesmos cards e alertas do Funil", () => {
     const porEtapa = agruparPorEtapa(lista, agora);
@@ -215,9 +216,47 @@ describe("rotina", () => {
       expect(cards.filter((p) => alertas(p, agora).length).length).toBe(comAlerta.filter((p) => p.etapa === l.etapa).length);
     }
   });
-  it("Hoje: primeiro quem passou do D0 ou está a até 3 dias dele, depois o resto", () => {
-    expect(ordenarHoje(comAlertaDoFunil(lista, agora), hoje).map((p) => p.id)).toEqual(["4", "2", "1"]);
+  it("checklist: recomeça todo dia, e só na segunda nas colunas semanais", () => {
+    const kit = ROTINA.find((l) => l.etapa === "kit")!, depois = ROTINA.find((l) => l.etapa === "depois")!;
+    expect(chaveDoItem(kit, "lp", "2026-12-15")).not.toBe(chaveDoItem(kit, "lp", "2026-12-16"));
+    expect(segundaDaSemana("2026-12-14")).toBe("2026-12-14"); // segunda
+    expect(segundaDaSemana("2026-12-20")).toBe("2026-12-14"); // domingo
+    expect(chaveDoItem(depois, "data_volta", "2026-12-14")).toBe(chaveDoItem(depois, "data_volta", "2026-12-20"));
+    expect(chaveDoItem(depois, "data_volta", "2026-12-20")).not.toBe(chaveDoItem(depois, "data_volta", "2026-12-21"));
+    const todas = ROTINA.flatMap((l) => l.itens.map((i) => chaveDoItem(l, i.id, "2026-12-15")));
+    expect(new Set(todas).size).toBe(todas.length);
   });
+  it("checklist: coluna sem card não conta, menos Parceiros a abordar", () => {
+    expect(ROTINA.filter((l) => temOQueConferir(l, 0)).map((l) => l.etapa)).toEqual(["a_abordar"]);
+    expect(ROTINA.every((l) => temOQueConferir(l, 1))).toBe(true);
+  });
+  it("Hoje: cards na prioridade das etapas e, na mesma etapa, D0 mais perto primeiro", () => {
+    const ps = [["a", "a_abordar", null], ["b", "pos", "2026-12-05"], ["c", "kit", "2026-12-30"], ["d", "kit", "2026-12-20"], ["e", "presenca", "2026-12-16"]] as const;
+    expect(ordenarHoje(ps.map(([id, etapa, data_collab]) => parceiro({ id, etapa, data_collab }))).map((p) => p.id)).toEqual(["d", "c", "b", "e", "a"]);
+  });
+  it("lê a hora como o time escreve", () => {
+    expect(["14:00", "14h", "8h30", "8 h", "17", "", "a combinar", "25h", null].map(minutosDaHora)).toEqual([840, 840, 510, 480, 1020, null, null, null, null]);
+    expect([510, 840, 545].map(horaCurta)).toEqual(["8h30", "14h", "9h05"]);
+  });
+  it("hora marcada: reuniões e workshops de hoje, por horário; sem hora no fim; fora quem saiu", () => {
+    const h = "2026-12-15";
+    const r = agendaDoDia([
+      parceiro({ id: "sem", etapa: "reuniao", reuniao_data: h, reuniao_hora: "" }),
+      parceiro({ id: "tarde", etapa: "reuniao", reuniao_data: h, reuniao_hora: "14:00" }),
+      parceiro({ id: "ws", etapa: "workshop", data_collab: h, hora_collab: "8h30" }),
+      parceiro({ id: "jafechou", etapa: "acordo", reuniao_data: h, reuniao_hora: "10:00" }),
+      parceiro({ id: "amanha", etapa: "reuniao", reuniao_data: "2026-12-16", reuniao_hora: "09:00" }),
+      parceiro({ id: "saiu", etapa: "descartado", reuniao_data: h, reuniao_hora: "09:00" }),
+    ], h);
+    expect(r.map((c) => [c.p.id, c.tipo])).toEqual([["ws", "workshop"], ["jafechou", "reuniao"], ["tarde", "reuniao"], ["sem", "reuniao"]]);
+  });
+  it("migração 0035: guarda o dia e a hora da reunião, vazios nos cards antigos", async () => {
+    const db = await novoBanco();
+    const { rows } = await db.query<{ id: string; reuniao_data: Date | null; reuniao_hora: string }>("insert into public.collab_parceiros (nome) values ('Ana') returning id, reuniao_data, reuniao_hora");
+    expect(rows[0]).toMatchObject({ reuniao_data: null, reuniao_hora: "" });
+    const r = await db.query<{ d: string; reuniao_hora: string }>("update public.collab_parceiros set reuniao_data = '2026-12-15', reuniao_hora = '14:00' where id = $1 returning reuniao_data::text as d, reuniao_hora", [rows[0].id]);
+    expect(r.rows[0]).toEqual({ d: "2026-12-15", reuniao_hora: "14:00" });
+  }, 120000);
   it("mantém o mínimo de inscritos do alerta de plano B em 15 (sem mudança)", () => {
     expect(MINIMO_INSCRITOS).toBe(15);
     expect(alertas(parceiro({ etapa: "presenca", data_collab: "2026-12-15", inscritos: 14 }), agora).map((a) => a.texto)).toContain("D-7 com menos de 15 inscritos: plano B");

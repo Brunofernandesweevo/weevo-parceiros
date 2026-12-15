@@ -107,7 +107,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
     avisar,
     salvar: async (id, patch) => {
       const { data, error } = await sb.from("collab_parceiros").update(patch).eq("id", id).select().single();
-      if (error) { avisar("Não salvou: " + error.message); return false; }
+      if (error) { avisar(/reuniao_(data|hora)/.test(error.message) ? "Não salvou: falta aplicar a migração 0035 no Supabase" : "Não salvou: " + error.message); return false; }
       setParceiros((l) => l.map((x) => (x.id === id ? (data as Parceiro) : x)));
       return true;
     },
@@ -295,7 +295,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
         )}
 
         {!carregando && !erro && aba === "rotina" && (
-          <Rotina parceiros={parceiros} porEtapa={porEtapaTodos} abrir={(id) => setAberto(id)} />
+          <Rotina sb={sb} email={email} avisar={avisar} parceiros={parceiros} porEtapa={porEtapaTodos} abrir={(id) => setAberto(id)} />
         )}
 
         {!carregando && !erro && aba === "gantt" && (

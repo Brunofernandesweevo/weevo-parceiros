@@ -252,6 +252,9 @@ export type Parceiro = {
   // Datas do sim à reunião e do acordo fechado (migração 0034). Vazio ou sem a migração: "sem registro".
   sim_em?: string | null;
   acordo_em?: string | null;
+  // Dia e hora da reunião de fechamento (migração 0035). Com a data de hoje, entra no topo da Rotina.
+  reuniao_data?: string | null;
+  reuniao_hora?: string;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 

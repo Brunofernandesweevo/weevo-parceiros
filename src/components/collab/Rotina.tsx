@@ -1,17 +1,82 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { alertas, comAlertaDoFunil, hojeISO, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
-import { ROTINA, nomeDaColuna, numeroDaColuna, ordenarHoje } from "@/lib/collab-prazos";
+import { ROTINA, agendaDoDia, chaveDoCard, chaveDoItem, horaCurta, nomeDaColuna, numeroDaColuna, ordenarHoje, temOQueConferir } from "@/lib/collab-prazos";
 
-// Aba Rotina: o que conferir hoje em cada etapa do Funil. Sem dado novo: contagens e alertas são os mesmos do Funil
+type Marca = { feito: boolean; por: string; em: string };
+
+// Aba Rotina: checklist do que conferir hoje em cada etapa do Funil. As marcações ficam em collab_ajustes, iguais para
+// o time todo. Marcar aqui não mexe no card nem nos passos do POP. Contagens e alertas são os mesmos do Funil
 // (porEtapa vem de agruparPorEtapa e os alertas da função alertas, as mesmas que o Funil usa).
-export default function Rotina({ parceiros, porEtapa, abrir }: {
+export default function Rotina({ sb, email, avisar, parceiros, porEtapa, abrir }: {
+  sb: SupabaseClient;
+  email: string;
+  avisar: (t: string) => void;
   parceiros: Parceiro[];
   porEtapa: Map<EtapaId, Parceiro[]>;
   abrir: (id: string) => void;
 }) {
   const hoje = hojeISO();
-  const comAlerta = ordenarHoje(comAlertaDoFunil(parceiros), hoje);
+  const comAlerta = ordenarHoje(comAlertaDoFunil(parceiros));
+  const agenda = agendaDoDia(parceiros, hoje);
+
+  const doDia = ROTINA.filter((l) => temOQueConferir(l, (porEtapa.get(l.etapa) || []).length)).flatMap((l) => l.itens.map((i) => chaveDoItem(l, i.id, hoje)));
+  const chaves = [...agenda.map((c) => c.chave), ...comAlerta.map((p) => chaveDoCard(p.id, hoje)), ...doDia];
+  const lista = chaves.join(",");
+  const pedido = useMemo(() => lista.split(","), [lista]);
+
+  const [marcas, setMarcas] = useState<Record<string, Marca>>({});
+  const [pronto, setPronto] = useState(false); // só libera as caixinhas depois de ler o que já foi marcado
+  const [salvando, setSalvando] = useState<string[]>([]);
+  const [erro, setErro] = useState("");
+
+  const ler = useCallback(async () => {
+    const { data, error } = await sb.from("collab_ajustes").select("chave, valor").in("chave", pedido);
+    if (error) { setErro(error.message); return; }
+    setErro("");
+    setMarcas(Object.fromEntries(((data || []) as { chave: string; valor: Marca }[]).map((l) => [l.chave, l.valor])));
+    setPronto(true);
+  }, [sb, pedido]);
+  // Lê ao abrir e quando a pessoa volta para a janela, para pegar o que outra pessoa do time marcou.
+  useEffect(() => {
+    ler();
+    window.addEventListener("focus", ler);
+    return () => window.removeEventListener("focus", ler);
+  }, [ler]);
+
+  const marcar = async (chave: string, feito: boolean) => {
+    const valor: Marca = { feito, por: email, em: new Date().toISOString() };
+    const antes = marcas[chave];
+    setSalvando((l) => [...l, chave]);
+    setMarcas((m) => ({ ...m, [chave]: valor }));
+    const mudar = () => sb.from("collab_ajustes").update({ valor }).eq("chave", chave).select();
+    let r = await mudar();
+    if (!r.error && !r.data?.length) {
+      r = await sb.from("collab_ajustes").insert({ chave, valor }).select();
+      if (r.error?.code === "23505") r = await mudar(); // outra pessoa marcou no mesmo instante
+    }
+    if (r.error) {
+      setMarcas((m) => {
+        const volta = { ...m };
+        if (antes) volta[chave] = antes; else delete volta[chave];
+        return volta;
+      });
+      avisar("Não salvou: " + r.error.message);
+    }
+    setSalvando((l) => l.filter((c) => c !== chave));
+  };
+  const feito = (chave: string) => !!marcas[chave]?.feito;
+  const feitos = chaves.filter(feito).length;
+  const quemMarcou = (chave: string) => {
+    const m = marcas[chave];
+    return m?.feito ? `Marcado por ${m.por} em ${new Date(m.em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : undefined;
+  };
+  const caixa = (chave: string, rotulo?: string) => (
+    <input type="checkbox" checked={feito(chave)} disabled={!pronto || salvando.includes(chave)} aria-label={rotulo} title={quemMarcou(chave)}
+      onChange={(e) => marcar(chave, e.target.checked)} />
+  );
 
   const linkCard = (p: Parceiro, mostrarColuna = false) => (
     <button type="button" className="wv-rot-card" onClick={() => abrir(p.id)} title="Abrir o card">
@@ -28,9 +93,32 @@ export default function Rotina({ parceiros, porEtapa, abrir }: {
       <div className="wv-cabeca">
         <div>
           <h1>Rotina de <em>hoje</em></h1>
-          <p>O que conferir em cada etapa do Funil. Os números e os alertas são os mesmos do Funil.</p>
+          <p>Marque o que já foi conferido. O checklist recomeça todo dia; nas colunas 09 e Pediu para depois, toda segunda.</p>
+        </div>
+        <div className="wv-rot-prog" role="status">
+          <span>{pronto ? <><b>{feitos}</b> de {chaves.length} feitos</> : erro ? "Marcações indisponíveis" : "Carregando…"}</span>
+          <span className="wv-barra" aria-hidden><i style={{ width: `${chaves.length ? (feitos / chaves.length) * 100 : 0}%` }} /></span>
         </div>
       </div>
+      {erro && <div className="wv-al risco" role="alert"><span aria-hidden>⚠</span><span>Não consegui ler as marcações: {erro}</span></div>}
+
+      <section className="wv-bloco">
+        <h3>Hora marcada</h3>
+        {agenda.length === 0 ? <p className="wv-mut">Nenhuma reunião nem workshop hoje. A data e a hora da reunião são preenchidas nos dados do card.</p> : (
+          <ul className="wv-rot-hoje wv-rot-agenda">{agenda.map((c) => (
+            <li key={c.chave} className={feito(c.chave) ? "feito" : ""}>
+              <div className="wv-rot-item">
+                {caixa(c.chave, `Feito: ${c.tipo === "reuniao" ? "reunião" : "workshop"} com ${c.p.nome}`)}
+                <span className="wv-rot-hora">{c.minutos === null ? "Sem hora" : horaCurta(c.minutos)}</span>
+                <button type="button" className="wv-rot-card" onClick={() => abrir(c.p.id)} title="Abrir o card">
+                  <b>{c.tipo === "reuniao" ? "Reunião" : "Workshop"} com {c.p.nome}</b>
+                  {c.p.empresa && <span className="wv-mut"> · {c.p.empresa}</span>}
+                </button>
+              </div>
+            </li>
+          ))}</ul>
+        )}
+      </section>
 
       <section className="wv-bloco">
         <p className="wv-rot-quem">
@@ -55,8 +143,11 @@ export default function Rotina({ parceiros, porEtapa, abrir }: {
         <h3>Hoje <span className="wv-rot-total">{comAlerta.length} {comAlerta.length === 1 ? "card com alerta" : "cards com alerta"}</span></h3>
         {comAlerta.length === 0 ? <p className="wv-mut">Nenhum card com alerta hoje.</p> : (
           <>
-            <p className="wv-mut">Primeiro quem já passou do D0 ou está a até 3 dias dele; depois o resto, da coluna 09 até a 01.</p>
-            <ol className="wv-rot-hoje">{comAlerta.map((p) => <li key={p.id}>{linkCard(p, true)}</li>)}</ol>
+            <p className="wv-mut">Na ordem de prioridade: Kit e convites, Workshop, Pós-workshop, Confirmar presença e depois da coluna 04 até a 01.</p>
+            <ol className="wv-rot-hoje">{comAlerta.map((p) => {
+              const c = chaveDoCard(p.id, hoje);
+              return <li key={p.id} className={feito(c) ? "feito" : ""}><div className="wv-rot-item">{caixa(c, `Conferido: ${p.nome}`)}{linkCard(p, true)}</div></li>;
+            })}</ol>
           </>
         )}
       </section>
@@ -75,7 +166,12 @@ export default function Rotina({ parceiros, porEtapa, abrir }: {
                   <td><span className="wv-rot-num">{numeroDaColuna(l.etapa)}</span> <b>{nomeDaColuna(l.etapa)}</b></td>
                   <td className="wv-rot-n">{cards.length}</td>
                   <td className={`wv-rot-n${emAlerta.length ? " alerta" : ""}`}>{emAlerta.length}</td>
-                  <td>{l.conferir}</td>
+                  <td>{!temOQueConferir(l, cards.length) ? <span className="wv-mut">Sem cards nesta etapa</span> : (
+                    <ul className="wv-rot-check">{l.itens.map((i) => {
+                      const c = chaveDoItem(l, i.id, hoje);
+                      return <li key={i.id} className={feito(c) ? "feito" : ""}><label className="wv-rot-item">{caixa(c)}<span>{i.texto}</span></label></li>;
+                    })}</ul>
+                  )}</td>
                   <td>{l.alerta}</td>
                   <td>{l.revisao}</td>
                   <td>{emAlerta.length === 0 ? <span className="wv-mut">Nenhum</span> : (
