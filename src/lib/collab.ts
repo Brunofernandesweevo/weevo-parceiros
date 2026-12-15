@@ -97,6 +97,7 @@ export const ETAPAS: Etapa[] = [
       { id: "testar", texto: "Testar o link antes de liberar" },
       { id: "alinhamento", texto: "Mandar a mensagem de alinhamento e esperar o parceiro confirmar o combinado" },
       { id: "kit_entregue", texto: "Mandar o kit: flyer, modelo de convite e modelo de lembrete D-7" },
+      { id: "grupo_inscritos", texto: "Criar o grupo do WhatsApp com os inscritos" },
       { id: "post", texto: "Marketing publicou o post de divulgação (até D-10)", dono: "Marketing" },
       { id: "parcial", texto: "Enviar a parcial de inscritos ao parceiro todo dia, até o D0", dono: "Bruno" },
     ],
@@ -115,7 +116,9 @@ export const ETAPAS: Etapa[] = [
       { id: "regua", texto: "SDR roda a régua de presença com os inscritos", dono: "SDR" },
       { id: "parcial_presenca", texto: "Seguir enviando a parcial de inscritos ao parceiro todo dia, até o D0", dono: "Bruno" },
       { id: "d7", texto: `D-7: contar inscritos. Menos de ${MINIMO_INSCRITOS}: acionar o plano B com o parceiro`, dono: "Bruno" },
+      { id: "img_d7", texto: "D-7: mandar a imagem \"Faltam 7 dias\" com a mensagem no grupo só com o parceiro" },
       { id: "d1", texto: "D-1: ligação da véspera", dono: "SDR" },
+      { id: "img_d1", texto: "D-1: mandar a imagem \"É amanhã\" com a mensagem no grupo com os inscritos" },
       { id: "lista", texto: "Lista final de presença enviada ao Bruno" },
     ],
     links: [],
@@ -126,6 +129,7 @@ export const ETAPAS: Etapa[] = [
     prazo: "D0",
     pronto: "Walter no grupo com o parceiro. Presença registrada. Material do post separado.",
     passos: [
+      { id: "img_d0", texto: "D0: mandar a imagem \"É hoje\" com a mensagem no grupo com os inscritos" },
       { id: "walter_grupo", texto: "Colocar o Walter no grupo do WhatsApp com o parceiro", dono: "Bruno" },
       { id: "palco", texto: "Palco de 10 min do parceiro, se combinado" },
       { id: "fotos", texto: "Registrar fotos e vídeo para o post collab" },
@@ -356,6 +360,8 @@ export function alertas(p: Parceiro, agora = new Date()): Alerta[] {
     case "kit":
       if (uteis >= 2 && !feito(p, "kit_entregue")) out.push({ nivel: "risco", texto: "Kit não entregue 2 dias úteis depois do acordo" });
       if (d !== null && d <= 10 && !feito(p, "post")) out.push({ nivel: "risco", texto: "D-10 sem post de divulgação" });
+      // Só cobra de quem tem o passo no checklist (o card pode ter um checklist editado sem ele).
+      if ((p.inscritos ?? 0) > 0 && !feito(p, "grupo_inscritos") && passosDoCard(p).some((s) => s.id === "grupo_inscritos")) out.push({ nivel: "risco", texto: "Inscritos sem grupo no WhatsApp" });
       if (d !== null && d <= 7 && (p.inscritos ?? 0) < MINIMO_INSCRITOS) out.push({ nivel: "risco", texto: `D-7 com menos de ${MINIMO_INSCRITOS} inscritos: plano B` });
       break;
     case "presenca":

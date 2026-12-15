@@ -415,6 +415,9 @@ label.wv-rot-item{cursor:pointer}
 .wv-rot-check .feito span,.wv-rot-hoje .feito .wv-rot-card{opacity:.6}
 .wv-rot-agenda{padding-left:0;list-style:none}
 .wv-rot-hora{flex:none;min-width:62px;font-weight:500;color:var(--accent);padding-top:2px}
+.wv-envio{border-top:1px solid var(--line);padding:8px 0}
+.wv-envio summary{cursor:pointer;font-size:14px}
+.wv-envio .wv-msg{margin:8px 0;white-space:pre-wrap}
 .wv-rot-prog{display:flex;flex-direction:column;gap:6px;min-width:190px;font-size:14px}
 .wv-rot-num{color:var(--accent);font-size:12px;font-weight:500}
 .wv-rot-n{text-align:center;font-size:18px;font-weight:300}

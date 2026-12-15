@@ -295,7 +295,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
         )}
 
         {!carregando && !erro && aba === "rotina" && (
-          <Rotina sb={sb} email={email} avisar={avisar} parceiros={parceiros} porEtapa={porEtapaTodos} abrir={(id) => setAberto(id)} />
+          <Rotina sb={sb} email={email} avisar={avisar} salvar={acoes.salvar} parceiros={parceiros} porEtapa={porEtapaTodos} abrir={(id) => setAberto(id)} />
         )}
 
         {!carregando && !erro && aba === "gantt" && (

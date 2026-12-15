@@ -8,6 +8,8 @@ import {
 } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
 import PopDaEtapa from "./PopDaEtapa";
+import MensagensGrupo from "./MensagensGrupo";
+import { ETAPAS_COM_ENVIO } from "@/lib/collab-envios";
 
 type Hist = { id: number; tipo: string; de: string | null; para: string | null; usuario_email: string; em: string };
 
@@ -165,6 +167,10 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
                   <h3>{etapa.nome}</h3>
                   {etapa.atencao?.map((t) => <div key={t} className="wv-caixa at"><b>Atenção:</b> {t}</div>)}
                 </section>
+              )}
+
+              {ETAPAS_COM_ENVIO.includes(p.etapa) && (
+                <MensagensGrupo p={p} copiar={async (t) => acoes.avisar((await copiar(t)) ? "Mensagem copiada" : "Não consegui copiar")} />
               )}
 
               <section className="wv-bloco">

@@ -57,7 +57,7 @@ describe("prazos e alertas (POP, seção 09)", () => {
   });
   it("avisa D-10 sem post e D-7 com menos de 15 inscritos no kit", () => {
     const p = parceiro({ etapa: "kit", data_collab: "2026-12-04", inscritos: 9, checklist: { kit_entregue: "x" } });
-    expect(alertas(p, agora).map((a) => a.texto)).toEqual(["D-10 sem post de divulgação", "D-7 com menos de 15 inscritos: plano B"]);
+    expect(alertas(p, agora).map((a) => a.texto)).toEqual(["D-10 sem post de divulgação", "Inscritos sem grupo no WhatsApp", "D-7 com menos de 15 inscritos: plano B"]);
   });
   it("avisa data fechada sem sala e D+1 sem relatório", () => {
     expect(alertas(parceiro({ etapa: "acordo", data_collab: "2026-12-20" }), agora)[0].texto).toBe("Data fechada sem sala reservada");
