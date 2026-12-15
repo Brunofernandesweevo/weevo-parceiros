@@ -1,6 +1,6 @@
 // Envios nos grupos do WhatsApp na reta final do Workshop em Collab (pedido do Márcio, 15/12/2026).
 // Cada envio é uma imagem com a mensagem. O de D-0 é o texto que o Márcio já usa, com os emojis dele;
-// os de D-7 e D-1 seguem o mesmo modelo. A imagem não fica no sistema: só o lembrete e o texto.
+// os de D-7 e D-1 seguem o mesmo modelo. A imagem é anexada em cada card (ImagemEnvio.tsx).
 import { diasAte, type EtapaId, type Parceiro } from "./collab";
 import { diasEntre } from "./collab-prazos";
 
@@ -44,6 +44,9 @@ ${questionario}
 
 Até daqui a pouco!` },
 ];
+// Imagem anexada: uma por card e por envio. O arquivo novo nunca reaproveita o nome do antigo.
+export const chaveDaImagem = (cardId: string, envio: Envio["id"]) => `imagem_${cardId}_${envio}`;
+export const caminhoDaImagem = (cardId: string, envio: Envio["id"], quando: number) => `collab/${cardId}/${envio}-${quando}.png`;
 export const ETAPAS_COM_ENVIO: EtapaId[] = ["acordo", "kit", "presenca", "workshop"];
 
 // Texto pronto. No D-7 atrasado, o número de dias acompanha a data (mínimo 2: com 1 já é o "É amanhã").

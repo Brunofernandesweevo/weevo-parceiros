@@ -179,6 +179,16 @@ class Consulta implements PromiseLike<Resposta> {
   }
 }
 
+// Imagens anexadas na simulação: ficam só na memória e somem ao recarregar a página.
+const arquivos = new Map<string, Blob>();
+const pasta = {
+  upload: async (caminho: string, b: Blob) => { arquivos.set(caminho, b); return { data: { path: caminho }, error: null }; },
+  download: async (caminho: string) => {
+    const data = arquivos.get(caminho) ?? null;
+    return { data, error: data ? null : { message: "Arquivo não encontrado" } };
+  },
+};
+
 export function criarClienteSimulado(): SupabaseClient {
-  return { from: (tabela: string) => new Consulta(tabela) } as unknown as SupabaseClient;
+  return { from: (tabela: string) => new Consulta(tabela), storage: { from: () => pasta } } as unknown as SupabaseClient;
 }

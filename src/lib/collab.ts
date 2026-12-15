@@ -97,7 +97,7 @@ export const ETAPAS: Etapa[] = [
       { id: "testar", texto: "Testar o link antes de liberar" },
       { id: "alinhamento", texto: "Mandar a mensagem de alinhamento e esperar o parceiro confirmar o combinado" },
       { id: "kit_entregue", texto: "Mandar o kit: flyer, modelo de convite e modelo de lembrete D-7" },
-      { id: "grupo_inscritos", texto: "Criar o grupo do WhatsApp com os inscritos" },
+      { id: "grupo_inscritos", texto: "Criar o grupo do WhatsApp com os inscritos", dono: "Márcio" },
       { id: "post", texto: "Marketing publicou o post de divulgação (até D-10)", dono: "Marketing" },
       { id: "parcial", texto: "Enviar a parcial de inscritos ao parceiro todo dia, até o D0", dono: "Bruno" },
     ],

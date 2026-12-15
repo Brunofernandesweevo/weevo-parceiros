@@ -1,11 +1,13 @@
 "use client";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { rotuloD, type Parceiro } from "@/lib/collab";
 import { ENVIOS, textoDoEnvio } from "@/lib/collab-envios";
+import ImagemEnvio from "./ImagemEnvio";
 
 // As três mensagens dos grupos (D-7, D-1 e D0), já com a empresa, a data e a hora do card. Marcar o envio é no
 // checklist da etapa ou na aba Rotina.
-export default function MensagensGrupo({ p, copiar }: { p: Parceiro; copiar: (texto: string) => void }) {
+export default function MensagensGrupo({ sb, p, avisar, copiar }: { sb: SupabaseClient; p: Parceiro; avisar: (t: string) => void; copiar: (texto: string) => void }) {
   const falta = [!p.empresa.trim() && "a empresa", !p.data_collab && "a data da collab", !p.hora_collab.trim() && "a hora"].filter(Boolean);
   return (
     <section className="wv-bloco">
@@ -17,6 +19,7 @@ export default function MensagensGrupo({ p, copiar }: { p: Parceiro; copiar: (te
         return (
           <details key={e.id} className="wv-envio">
             <summary><b>{e.dia ? `D-${e.dia}` : "D0"}</b> · Imagem &quot;{e.imagem}&quot; no {e.grupo}{p.checklist?.[e.id] ? " · enviada" : ""}</summary>
+            <ImagemEnvio sb={sb} p={p} e={e} avisar={avisar} />
             <div className="wv-msg">{texto}</div>
             <button type="button" className="wv-b s" onClick={() => copiar(texto)}>Copiar mensagem</button>
           </details>

@@ -170,7 +170,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               )}
 
               {ETAPAS_COM_ENVIO.includes(p.etapa) && (
-                <MensagensGrupo p={p} copiar={async (t) => acoes.avisar((await copiar(t)) ? "Mensagem copiada" : "Não consegui copiar")} />
+                <MensagensGrupo sb={sb} p={p} avisar={acoes.avisar} copiar={async (t) => acoes.avisar((await copiar(t)) ? "Mensagem copiada" : "Não consegui copiar")} />
               )}
 
               <section className="wv-bloco">

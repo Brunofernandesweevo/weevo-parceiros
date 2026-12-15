@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { alertas, comAlertaDoFunil, hojeISO, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
 import { ROTINA, agendaDoDia, chaveDoCard, chaveDoItem, horaCurta, nomeDaColuna, numeroDaColuna, ordenarHoje, temOQueConferir } from "@/lib/collab-prazos";
 import { enviosDoDia, textoDoEnvio } from "@/lib/collab-envios";
+import ImagemEnvio from "./ImagemEnvio";
 
 type Marca = { feito: boolean; por: string; em: string };
 
@@ -148,6 +149,7 @@ export default function Rotina({ sb, email, avisar, salvar, parceiros, porEtapa,
                   try { await navigator.clipboard.writeText(textoDoEnvio(e, p)); avisar("Mensagem copiada"); } catch { avisar("Não consegui copiar"); }
                 }}>Copiar mensagem</button>
               </div>
+              <ImagemEnvio sb={sb} p={p} e={e} avisar={avisar} />
             </li>
           ))}</ul>
         </section>
