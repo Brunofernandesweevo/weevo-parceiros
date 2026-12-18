@@ -45,6 +45,6 @@ Até daqui a pouco!`);
     expect(tem({ inscritos: 3 })).toBe(true);
     expect(tem({ inscritos: 0 })).toBe(false);
     expect(tem({ inscritos: 3, checklist: { grupo_inscritos: "x" } })).toBe(false);
-    expect(tem({ inscritos: 3, checklist_itens: { "kit:5": [{ id: "cupom", texto: "Cupom" }] } })).toBe(false);
+    expect(tem({ inscritos: 3, checklist_itens: { "kit:5-A": [{ id: "outro", texto: "Outro" }] } })).toBe(false);
   });
 });

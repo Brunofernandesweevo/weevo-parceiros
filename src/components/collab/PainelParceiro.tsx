@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CONTRAPARTIDAS, ETAPA, MOTIVACOES, ORDEM, alertas, passosDoCard, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
+  CONTRAPARTIDAS, contrapartidaAntiga, ETAPA, MOTIVACOES, ORDEM, alertas, passosDoCard, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
   type EtapaId, type Mensagem, type Parceiro,
 } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
@@ -253,7 +253,7 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               <label>Data da reunião<input type="date" {...campo("reuniao_data")} title="No dia, a reunião aparece no topo da aba Rotina" /></label>
               <label>Hora da reunião<input type="time" {...campo("reuniao_hora")} /></label>
               <label>Data do acordo<input type="date" {...campo("acordo_em")} title="Preenchida sozinha quando o card entra em Acordo fechado" /></label>
-              <label>Contrapartida financeira<select {...campo("contrapartida")}><option value="">A definir</option>{CONTRAPARTIDAS.map((c) => <option key={c}>{c}</option>)}</select></label>
+              <label>Contrapartida financeira<select {...campo("contrapartida")}><option value="">A definir</option>{CONTRAPARTIDAS.map((c) => <option key={c}>{c}</option>)}{contrapartidaAntiga(p.contrapartida) && <option value={p.contrapartida}>{p.contrapartida} (condição antiga)</option>}</select></label>
               <label>Cupom<input {...campo("cupom")} placeholder="CONVIDADO_EMPRESA" /></label>
               <label>Landing page<input {...campo("lp_url")} placeholder="weevoedu.com/empresa" /></label>
               <label>Inscritos<input type="number" min={0} {...campo("inscritos")} /></label>

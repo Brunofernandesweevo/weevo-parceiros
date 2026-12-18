@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ETAPA, mudarItens, passosPorPop, rotuloD, type ItensChecklist, type MudancaItem, type Parceiro } from "@/lib/collab";
+import { ETAPA, mudarItens, passosPorPop, rotuloD, type ItensChecklist, type MudancaItem, type Parceiro, type PopId } from "@/lib/collab";
 import { POP_ETAPAS, POP_VERSAO } from "@/lib/pop-collab";
 
 // A etapa do card no formato do POP-COL-001 (tabela com cabeçalho petróleo e linhas alternadas):
@@ -16,7 +16,7 @@ export default function PopDaEtapa({ p, marcar, salvarItens }: {
   const grupos = passosPorPop(p.etapa, p.checklist_itens);
   const etapa = ETAPA[p.etapa];
   if (!grupos.length) return null;
-  const mudar = (n: number, m: MudancaItem) => salvarItens(mudarItens(p.checklist_itens, p.etapa, n, m));
+  const mudar = (n: PopId, m: MudancaItem) => salvarItens(mudarItens(p.checklist_itens, p.etapa, n, m));
   return (
     <section className="wv-pop-card" aria-label="Etapa no POP">
       <div className="wv-pop-topo">

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { ETAPA, META_PADRAO, MOTIVACOES, ORDEM, agruparPorEtapa, ativosDoFunil, comAlertaDoFunil, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
+import { DONO, ETAPA, META_PADRAO, MOTIVACOES, ORDEM, agruparPorEtapa, ativosDoFunil, comAlertaDoFunil, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
 import Rotina from "./Rotina";
 import Gantt from "./Gantt";
 import Logo from "./Logo";
@@ -122,7 +122,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
           if (r !== "criar") { setNovo(false); setAberto(r); return null; }
         }
       }
-      const { data, error } = await sb.from("collab_parceiros").insert(dados).select().single();
+      const { data, error } = await sb.from("collab_parceiros").insert({ quem_aborda: DONO, ...dados }).select().single();
       if (error) { avisar("Não salvou: " + error.message); return null; }
       setParceiros((l) => [data as Parceiro, ...l]);
       return data as Parceiro;
@@ -394,7 +394,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
 }
 
 function NovoParceiro({ acoes, fechar, abrir }: { acoes: Acoes; fechar: () => void; abrir: (id: string) => void }) {
-  const [f, setF] = useState({ nome: "", empresa: "", whatsapp: "", segmento: "", motivacao: "A descobrir", quem_aborda: "Bruno" });
+  const [f, setF] = useState({ nome: "", empresa: "", whatsapp: "", segmento: "", motivacao: "A descobrir", quem_aborda: DONO });
   const [salvando, setSalvando] = useState(false);
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value }) });
   return (

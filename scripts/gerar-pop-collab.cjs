@@ -8,12 +8,12 @@ let html = fs.readFileSync(process.argv[2], "utf8");
 html = html.replace(/<a href="(https?:[^"]+)">/g, '<a href="$1" target="_blank" rel="noopener noreferrer">');
 // Seções com âncora: <h1>01  A oferta...</h1> -> id="secao-01"
 html = html.replace(/<h1>(\d{2})\s+/g, (m, n) => `<h1 id="secao-${n}">${n}  `);
-// Linhas da tabela "As 8 etapas" com âncora etapa-N e extração por etapa.
+// Linhas da tabela "As etapas" (1 a 8, mais 5-A e 5-B) com âncora etapa-N e extração por etapa.
 const ini = html.indexOf('id="secao-03"');
 const fimTab = html.indexOf("</table>", ini);
 const tabela = html.slice(ini, fimTab);
 const etapas = {};
-const novaTabela = tabela.replace(/<tr><td><p>(\d)<\/p><\/td>([\s\S]*?)<\/tr>/g, (linha, n, resto) => {
+const novaTabela = tabela.replace(/<tr><td><p>(\d(?:-[A-Z])?)<\/p><\/td>([\s\S]*?)<\/tr>/g, (linha, n, resto) => {
   const tds = [...resto.matchAll(/<td>([\s\S]*?)<\/td>/g)].map((x) => x[1]);
   const txt = (h) => h.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
   etapas[n] = { nome: txt(tds[0]), dono: txt(tds[1]), prazo: txt(tds[2]), comoFazer: tds[3].trim(), pronto: txt(tds[4]) };
@@ -28,7 +28,7 @@ const saida = `// POP-COL-001 Workshop em Collab, convertido do .docx (${versao}
 export const POP_VERSAO = ${JSON.stringify(versao)};
 
 export type PopEtapa = { nome: string; dono: string; prazo: string; comoFazer: string; pronto: string };
-export const POP_ETAPAS: Record<number, PopEtapa> = ${JSON.stringify(etapas, null, 2)};
+export const POP_ETAPAS: Record<string, PopEtapa> = ${JSON.stringify(etapas, null, 2)};
 
 export const POP_HTML = ${JSON.stringify(html)};
 `;

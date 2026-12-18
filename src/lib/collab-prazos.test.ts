@@ -149,10 +149,15 @@ describe("gráfico Fechados", () => {
     expect(fechadosDoGantt(lista, hoje).map((f) => f.p.id)).toEqual(["e", "b"]);
   });
 
+  it("passo novo da v1.11: concluído quando marcado, sem registro quando não (nunca atrasado)", () => {
+    const st = (checklist: Record<string, string>) => prazosFechado(parceiro({ data_collab: "2026-12-01", checklist }), hoje).grupos.flatMap((g) => g.atividades).find((a) => a.id === "comando_ia")!.status;
+    expect(st({})).toBe("sem_registro");
+    expect(st({ comando_ia: "2026-11-20T10:00:00Z" })).toBe("concluida");
+  });
+
   it("lista as atividades que o card não tem como registrar", () => {
     expect(SEM_PASSO).toEqual([
-      "Flyer", "Convites enviados", "Comando de IA ao parceiro", "Pergunta no grupo: qual tarefa você quer resolver com IA?",
-      "Roteiro de palco", "Arte da etiqueta do parceiro", "Gravação do podcast simulado", "Pagamento da comissão em dinheiro",
+      "Flyer", "Convites enviados", "Arte da etiqueta do parceiro", "Gravação do podcast simulado", "Pagamento da comissão em dinheiro",
     ]);
   });
 });
@@ -257,10 +262,10 @@ describe("rotina", () => {
     const r = await db.query<{ d: string; reuniao_hora: string }>("update public.collab_parceiros set reuniao_data = '2026-12-15', reuniao_hora = '14:00' where id = $1 returning reuniao_data::text as d, reuniao_hora", [rows[0].id]);
     expect(r.rows[0]).toEqual({ d: "2026-12-15", reuniao_hora: "14:00" });
   }, 120000);
-  it("mantém o mínimo de inscritos do alerta de plano B em 15 (sem mudança)", () => {
-    expect(MINIMO_INSCRITOS).toBe(15);
-    expect(alertas(parceiro({ etapa: "presenca", data_collab: "2026-12-15", inscritos: 14 }), agora).map((a) => a.texto)).toContain("D-7 com menos de 15 inscritos: plano B");
-    expect(alertas(parceiro({ etapa: "presenca", data_collab: "2026-12-15", inscritos: 15 }), agora)).toEqual([]);
+  it("usa o mínimo de 20 inscritos no alerta de plano B (POP v1.11)", () => {
+    expect(MINIMO_INSCRITOS).toBe(20);
+    expect(alertas(parceiro({ etapa: "presenca", empresa: "Empresa X", data_collab: "2026-12-15", inscritos: 19 }), agora).map((a) => a.texto)).toContain("D-7 com menos de 20 inscritos: plano B");
+    expect(alertas(parceiro({ etapa: "presenca", empresa: "Empresa X", data_collab: "2026-12-15", inscritos: 20 }), agora)).toEqual([]);
   });
 });
 

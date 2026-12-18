@@ -90,16 +90,18 @@ export const GRUPOS: { id: GrupoId; nome: string }[] = [
   { id: "comissao", nome: "Comissão (D+60)" },
 ];
 // Atividade com prazo do POP. passo: id do passo do card que diz se está feita (null = o card não tem esse passo).
-type Modelo = { id: string; nome: string; grupo: GrupoId; base: "acordo" | "d0"; dias: number; uteis?: boolean; passo: string | null; condicao?: string };
+type Modelo = { id: string; nome: string; grupo: GrupoId; base: "acordo" | "d0"; dias: number; uteis?: boolean; passo: string | null; condicao?: string; semCobrar?: boolean };
+// semCobrar: passo que entrou no card com o POP v1.11. Marcado, aparece concluído; sem marcar, fica "sem registro", para
+// collabs que começaram antes não virarem atrasados nem voltarem ao gráfico.
 export const ATIVIDADES_FECHADOS: Modelo[] = [
   { id: "acordo", nome: "Acordo assinado", grupo: "acordo", base: "acordo", dias: 0, passo: "assinou" },
   { id: "kit_entregue", nome: "Kit entregue", grupo: "kit", base: "acordo", dias: 2, uteis: true, passo: "kit_entregue" },
   { id: "lp", nome: "Landing page no ar", grupo: "kit", base: "acordo", dias: 2, uteis: true, passo: "lp" },
   { id: "flyer", nome: "Flyer", grupo: "kit", base: "acordo", dias: 2, uteis: true, passo: null },
   { id: "convites", nome: "Convites enviados", grupo: "kit", base: "d0", dias: -10, passo: null },
-  { id: "comando_ia", nome: "Comando de IA ao parceiro", grupo: "kit", base: "d0", dias: -10, passo: null },
-  { id: "pergunta_grupo", nome: "Pergunta no grupo: qual tarefa você quer resolver com IA?", grupo: "kit", base: "d0", dias: -10, passo: null },
-  { id: "roteiro_palco", nome: "Roteiro de palco", grupo: "kit", base: "d0", dias: -5, passo: null, condicao: "só se o palco foi combinado" },
+  { id: "comando_ia", nome: "Comando de IA ao parceiro", grupo: "kit", base: "d0", dias: -10, passo: "comando_ia", semCobrar: true },
+  { id: "pergunta_grupo", nome: "Pergunta no grupo: qual tarefa você quer resolver com IA?", grupo: "kit", base: "d0", dias: -10, passo: "pergunta_ia", semCobrar: true },
+  { id: "roteiro_palco", nome: "Roteiro de palco", grupo: "kit", base: "d0", dias: -5, passo: "roteiro_palco", semCobrar: true, condicao: "só se o palco foi combinado" },
   { id: "plano_b", nome: "Checagem de inscritos e plano B", grupo: "presenca", base: "d0", dias: -7, passo: "d7" },
   { id: "regua_d7", nome: "Régua de presença (D-7)", grupo: "presenca", base: "d0", dias: -7, passo: "regua" },
   { id: "regua_d1", nome: "Régua de presença (D-1, ligação da véspera)", grupo: "presenca", base: "d0", dias: -1, passo: "d1" },
@@ -138,7 +140,7 @@ export function prazosFechado(p: Parceiro, hoje: string, feriados: string[] = FE
     const base = m.base === "acordo" ? acordo : d0;
     const prazo = base ? (m.uteis ? somarDiasUteis(base, m.dias, feriados) : somarDias(base, m.dias)) : null;
     const feitaEm = m.passo ? diaDoPasso(p, m.passo) : null;
-    const feito = m.passo ? !!feitaEm : null;
+    const feito = m.passo && (feitaEm || !m.semCobrar) ? !!feitaEm : null;
     // Sem prazo: "sem data" quando falta o D0; "sem registro" quando falta a data do acordo (o site não tinha onde guardar).
     const rotulo = !prazo ? (m.base === "acordo" ? "data do acordo sem registro" : "sem data") : m.base === "d0" ? rotuloRelativo(d0!, prazo) : m.dias ? `acordo + ${m.dias} dias úteis` : "data do acordo";
     const condicao = m.id === "comissao" && !p.contrapartida ? "se o parceiro escolher comissão" : m.condicao;

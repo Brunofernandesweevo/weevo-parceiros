@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ETAPA, MINIMO_INSCRITOS, ORDEM, VAGAS, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
+import { DONO, ETAPA, minimoDoCard, ORDEM, VAGAS, alertas, inscritosNoCard, progresso, rotuloD, type EtapaId, type Parceiro } from "@/lib/collab";
 
 // Colunas do funil: as etapas do POP e, no fim, quem pediu para colocar para depois.
 export const COLUNAS: EtapaId[] = [...ORDEM, "depois"];
@@ -187,10 +187,10 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salva
         <span key={a.texto} className={`wv-al ${a.nivel}`}><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span>{a.nivel === "risco" ? "Risco" : "Atenção"}: {a.texto}</span>
       ))}
       <span className="rod">
-        {ins && <Inscritos valor={p.inscritos} editando={editandoIns} setEditando={setEditandoIns} salvar={salvarInscritos} />}
+        {ins && <Inscritos valor={p.inscritos} minimo={minimoDoCard(p)} editando={editandoIns} setEditando={setEditandoIns} salvar={salvarInscritos} />}
         {p.motivacao && p.motivacao !== "A descobrir" && <span className="wv-tag">{p.motivacao}</span>}
         {p.data_collab && <span className="wv-tag t">{rotuloD(p.data_collab)} · {fmtData(p.data_collab)}</span>}
-        {p.quem_aborda && p.quem_aborda !== "Bruno" && <span className="wv-tag">{p.quem_aborda}</span>}
+        {p.quem_aborda && p.quem_aborda !== DONO && <span className="wv-tag">{p.quem_aborda}</span>}
       </span>
       {pr.total > 0 && (
         <>
@@ -230,8 +230,8 @@ function Card({ p, onClick, arrastando, onDragStart, onDragEnd, salvarObs, salva
 
 // Inscritos editáveis direto no card: clique em "3/25 inscritos", digite o número e aperte Enter (ou saia do campo).
 // Esc desfaz. Campo vazio apaga o número.
-function Inscritos({ valor, editando, setEditando, salvar }: {
-  valor: number | null; editando: boolean; setEditando: (v: boolean) => void; salvar: (n: number | null) => Promise<boolean>;
+function Inscritos({ valor, minimo, editando, setEditando, salvar }: {
+  valor: number | null; minimo: number; editando: boolean; setEditando: (v: boolean) => void; salvar: (n: number | null) => Promise<boolean>;
 }) {
   const [texto, setTexto] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -264,7 +264,7 @@ function Inscritos({ valor, editando, setEditando, salvar }: {
     );
   }
   return (
-    <span className={`wv-tag ins${(valor ?? 0) >= MINIMO_INSCRITOS ? " t" : ""}`} role="button" tabIndex={0} title="Clique para mudar o número de inscritos"
+    <span className={`wv-tag ins${(valor ?? 0) >= minimo ? " t" : ""}`} role="button" tabIndex={0} title="Clique para mudar o número de inscritos"
       onClick={abrir} onKeyDown={(e) => { if (e.key === "Enter") abrir(e); }}>
       {valor ?? 0}/{VAGAS} inscritos <span className="lapis" aria-hidden>✎</span>
     </span>

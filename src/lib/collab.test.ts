@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, usosDoParceiro, mesDoUso, donoDoCupom, codigoValido, linhaVazia } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, usosDoParceiro, mesDoUso, donoDoCupom, codigoValido, linhaVazia, contrapartidaAntiga, minimoDoCard } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -55,9 +55,18 @@ describe("prazos e alertas (POP, seção 09)", () => {
     expect(alertas(parceiro({ etapa_desde: "2026-11-26T10:00:00Z" }), agora)).toEqual([]);
     expect(alertas(parceiro({ etapa_desde: "2026-11-25T10:00:00Z" }), agora)[0].texto).toMatch(/1ª mensagem/);
   });
-  it("avisa D-10 sem post e D-7 com menos de 15 inscritos no kit", () => {
+  it("avisa grupo, divulgação e D-7 abaixo do mínimo no kit (v1.11: sem o alerta do post no D-10)", () => {
     const p = parceiro({ etapa: "kit", data_collab: "2026-12-04", inscritos: 9, checklist: { kit_entregue: "x" } });
-    expect(alertas(p, agora).map((a) => a.texto)).toEqual(["D-10 sem post de divulgação", "Inscritos sem grupo no WhatsApp", "D-7 com menos de 15 inscritos: plano B"]);
+    expect(alertas(p, agora).map((a) => a.texto)).toEqual(["Inscritos sem grupo no WhatsApp", "D-7 com menos de 15 inscritos: plano B"]);
+    const outro = { ...p, empresa: "Empresa X", inscritos: 19, checklist: { kit_entregue: "x", grupo_inscritos: "x" } };
+    expect(alertas(outro, agora).map((a) => a.texto)).toEqual(["Grupo dos inscritos sem a divulgação", "D-7 com menos de 20 inscritos: plano B"]);
+    expect(alertas({ ...outro, inscritos: 20, checklist: { ...outro.checklist, divulgacao: "x" } }, agora)).toEqual([]);
+  });
+  it("mínimo 20; NTW e Braga e Dantas seguem com 15 só na 1ª collab, até a decisão", () => {
+    expect(minimoDoCard(parceiro({ empresa: "Empresa X" }))).toBe(20);
+    expect(minimoDoCard(parceiro({ empresa: "Braga & Dantas" }))).toBe(15);
+    expect(minimoDoCard(parceiro())).toBe(15);
+    expect(minimoDoCard(parceiro({ rodada: 2 }))).toBe(20);
   });
   it("avisa data fechada sem sala e D+1 sem relatório", () => {
     expect(alertas(parceiro({ etapa: "acordo", data_collab: "2026-12-20" }), agora)[0].texto).toBe("Data fechada sem sala reservada");
@@ -127,6 +136,9 @@ describe("repetir a collab", () => {
     expect(r).not.toHaveProperty("checklist");
     expect(r).not.toHaveProperty("observacao");
     expect(dadosDaRepeticao({ ...p, id: "a2", rodada: 2 }).rodada).toBe(3);
+    expect(r.contrapartida).toBe("10% de comissão");
+    expect(contrapartidaAntiga("20% de desconto na Imersão")).toBe(true);
+    expect(dadosDaRepeticao({ ...p, contrapartida: "20% de desconto na Imersão" }).contrapartida).toBe("");
   });
 });
 
@@ -191,6 +203,17 @@ describe("checklist editável em cada card", () => {
     expect(progresso(p)).toEqual({ feitos: 1, total: 3 });
   });
 
+  it("cópia da v1.10 guardada no card mostra o texto novo, mantém o que a pessoa escreveu e não repete o grupo", () => {
+    const copia = { "kit:5": [
+      { id: "cupom", texto: "Meu cupom", dono: "Bruno" }, { id: "post", texto: "Marketing publicou o post de divulgação (até D-10)", dono: "Marketing" },
+      { id: "grupo_inscritos", texto: "Criar o grupo do WhatsApp com os inscritos", dono: "Márcio" }, { id: "x_1", texto: "Item meu" }] };
+    const g = passosPorPop("kit", copia);
+    expect(g[0].passos.map((s) => [s.id, s.texto, s.dono])).toEqual([
+      ["cupom", "Meu cupom", "Márcio"], ["grupo_inscritos", "Criar o grupo do WhatsApp com o parceiro e os inscritos", "Márcio"], ["x_1", "Item meu", undefined]]);
+    expect(g[1].passos.map((s) => s.id)).toEqual(["divulgacao", "pergunta_ia", "envios_grupo"]);
+    const r = passosPorPop("reuniao", { "reuniao:4": [{ id: "escolheu", texto: "Parceiro escolheu a data e a contrapartida financeira (10% de comissão ou 20% de desconto na Imersão)" }] });
+    expect(r[0].passos[0].texto).toContain("20% de crédito");
+  });
   it("texto vazio não muda nada; voltar ao igual ao POP não guarda nada", () => {
     expect(mudarItens({}, "abordado", 3, { tipo: "adicionar", texto: "   " })).toEqual({});
     const um = mudarItens({}, "abordado", 3, { tipo: "adicionar", texto: "Extra" }, id);
