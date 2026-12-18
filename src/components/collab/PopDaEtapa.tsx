@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ETAPA, mudarItens, passosPorPop, rotuloD, type ItensChecklist, type MudancaItem, type Parceiro, type PopId } from "@/lib/collab";
+import { ETAPA, horaInicio, mudarItens, passosPorPop, rotuloD, type ItensChecklist, type MudancaItem, type Parceiro, type PopId } from "@/lib/collab";
 import { POP_ETAPAS, POP_VERSAO } from "@/lib/pop-collab";
 
 // A etapa do card no formato do POP-COL-001 (tabela com cabeçalho petróleo e linhas alternadas):
@@ -47,7 +47,7 @@ export default function PopDaEtapa({ p, marcar, salvarItens }: {
                 <tr><th>Dono</th><td>{e.dono}</td></tr>
                 <tr><th>Prazo</th><td>{e.prazo}</td></tr>
                 {i === 0 && p.data_collab && (
-                  <tr><th>Workshop</th><td>{p.data_collab.split("-").reverse().join("/")} {p.hora_collab} · {rotuloD(p.data_collab)}</td></tr>
+                  <tr><th>Workshop</th><td>{p.data_collab.split("-").reverse().join("/")} {[horaInicio(p), p.hora_fim].filter(Boolean).join(" às ")} · {rotuloD(p.data_collab)}</td></tr>
                 )}
                 <tr><th>Como fazer</th><td className="como" dangerouslySetInnerHTML={{ __html: e.comoFazer }} /></tr>
                 <tr><th>Pronto quando</th><td>{e.pronto}</td></tr>

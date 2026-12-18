@@ -2,7 +2,7 @@
 // Tudo calculado a partir do que o card já guarda: data da collab (D0), datas do sim e do acordo (migração 0034) e os
 // passos marcados no card. Atividade sem passo correspondente no card fica "sem registro": nunca é dada como feita.
 // Datas sempre no formato "AAAA-MM-DD". D-n e D+n contam dias corridos a partir do D0.
-import { ETAPA, ORDEM, alertas, type EtapaId, type Parceiro } from "./collab";
+import { ETAPA, ORDEM, alertas, type EtapaId, type Parceiro, horaInicio } from "./collab";
 import { FERIADOS } from "./feriados";
 
 // ---------- Datas ----------
@@ -294,7 +294,7 @@ export function agendaDoDia(lista: Parceiro[], hoje: string): Compromisso[] {
   for (const p of lista) {
     if (p.etapa === "descartado" || p.etapa === "depois") continue;
     if (p.reuniao_data?.slice(0, 10) === hoje) out.push({ tipo: "reuniao", p, minutos: minutosDaHora(p.reuniao_hora), chave: `rotina_${hoje}_reuniao_${p.id}` });
-    if (p.data_collab?.slice(0, 10) === hoje) out.push({ tipo: "workshop", p, minutos: minutosDaHora(p.hora_collab), chave: `rotina_${hoje}_workshop_${p.id}` });
+    if (p.data_collab?.slice(0, 10) === hoje) out.push({ tipo: "workshop", p, minutos: minutosDaHora(horaInicio(p)), chave: `rotina_${hoje}_workshop_${p.id}` });
   }
   return out.sort((a, b) => (a.minutos ?? 9999) - (b.minutos ?? 9999) || a.p.nome.localeCompare(b.p.nome));
 }

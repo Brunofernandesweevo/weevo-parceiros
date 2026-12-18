@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ETAPAS, ORDEM, alertas, chavePessoa, dataISO, diasUteisDesde, etapaDaPlanilha, linkWhats, mensagensDaEtapa, mesclarLinha,
-  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, usosDoParceiro, mesDoUso, donoDoCupom, codigoValido, linhaVazia, contrapartidaAntiga, minimoDoCard } from "./collab";
+  montarMensagem, proximaEtapa, rotuloD, type Mensagem, type Parceiro, lerMeta, META_PADRAO, dadosDaRepeticao, mesmaPessoa, possiveisRepetidos, passosPorPop, ETAPA, mudarItens, passosDoCard, progresso, inscritosNoCard, mesDe, mudarMes, rotuloMes, resumoDoMes, vieramNoTotal, serieMensal, ultimosMeses, usosDoParceiro, mesDoUso, donoDoCupom, codigoValido, linhaVazia, contrapartidaAntiga, minimoDoCard, faltaNoAcordo, horaInicio, normalizarInstagram, normalizarSite } from "./collab";
 
 const agora = new Date("2026-11-27T15:00:00Z"); // sexta-feira
 
@@ -303,5 +303,21 @@ describe("cupons do parceiro", () => {
     expect(donoDoCupom("ana10", [p], "a")).toBeNull();
     expect(codigoValido("Convidados_Ana-2")).toBe(true);
     expect(codigoValido("tem espaço")).toBe(false);
+  });
+});
+
+describe("dados das imagens de divulgação (migração 0036)", () => {
+  it("lista o que falta na etapa 04 e usa a hora antiga enquanto a nova está vazia", () => {
+    expect(faltaNoAcordo(parceiro({ empresa: "" }))).toEqual(["empresa", "artigo", "data", "hora de início", "hora de fim", "cupom", "landing page", "logo"]);
+    const cheio = parceiro({ artigo: "A", data_collab: "2026-12-20", hora_collab: "14h", hora_fim: "18h", cupom: "CONVIDADO_NTW", lp_url: "weevoedu.com/ntw", logo_url: "https://x/logo.png" });
+    expect(faltaNoAcordo(cheio)).toEqual([]);
+    expect(horaInicio(cheio)).toBe("14h");
+    expect(horaInicio({ ...cheio, hora_inicio: "15h" })).toBe("15h");
+  });
+  it("guarda o Instagram só com o @ e o site com https", () => {
+    for (const t of ["https://www.instagram.com/ntw.contabil/?igsh=abc", "instagram.com/ntw.contabil", "@ntw.contabil", "ntw.contabil"]) expect(normalizarInstagram(t)).toBe("@ntw.contabil");
+    expect(normalizarInstagram("  ")).toBe("");
+    expect(normalizarSite("ntw.com.br")).toBe("https://ntw.com.br");
+    expect(normalizarSite("http://ntw.com.br")).toBe("http://ntw.com.br");
   });
 });

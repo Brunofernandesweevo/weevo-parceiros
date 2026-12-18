@@ -16,7 +16,7 @@ const novoId = () => (globalThis.crypto?.randomUUID?.() ?? String(Math.random())
 const PADRAO_PARCEIRO: Linha = {
   nome: "", empresa: "", whatsapp: "", segmento: "", motivacao: "A descobrir", quem_aborda: "Márcio", forma_abordagem: "",
   etapa: "a_abordar", resposta: "", abordado_em: null, data_collab: null, hora_collab: "", contrapartida: "", cupom: "",
-  lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, checklist_itens: {}, sim_em: null, acordo_em: null, reuniao_data: null, reuniao_hora: "", padrao_desde: null, padrao_tipo: null, cupons: [], motivo_saida: "",
+  lp_url: "", inscritos: null, presentes: null, observacao: "", por_que: "", nota: null, checklist: {}, checklist_itens: {}, sim_em: null, acordo_em: null, reuniao_data: null, reuniao_hora: "", artigo: "", logo_url: "", instagram: "", site: "", hora_inicio: "", hora_fim: "", padrao_desde: null, padrao_tipo: null, cupons: [], motivo_saida: "",
   origem: "sistema", chave_planilha: null, planilha_ultimo: {}, atualizado_por: "simulacao", rodada: 1, repete_de: null,
 };
 
@@ -186,6 +186,10 @@ const pasta = {
   download: async (caminho: string) => {
     const data = arquivos.get(caminho) ?? null;
     return { data, error: data ? null : { message: "Arquivo não encontrado" } };
+  },
+  getPublicUrl: (caminho: string) => {
+    const b = arquivos.get(caminho);
+    return { data: { publicUrl: b ? URL.createObjectURL(b) : "" } };
   },
 };
 

@@ -116,3 +116,21 @@ describe("migração 0033 (cupons do parceiro)", () => {
     expect(b.rows[0].cupons).toEqual(["Convidados_Ana", "ANA10"]);
   });
 });
+
+describe("migração 0036 (dados das imagens de divulgação)", () => {
+  it("copia a hora atual para a hora de início, sem apagar a antiga, e aceita só A ou O no artigo", async () => {
+    const db = await novoBanco();
+    // Simula um card de antes da 0036: hora só no campo antigo.
+    const { rows } = await db.query<{ id: string }>("insert into public.collab_parceiros (nome, hora_collab) values ('Ana', '14h') returning id");
+    await db.query("update public.collab_parceiros set hora_inicio = '' where id = $1", [rows[0].id]);
+    const sql = (await import("node:fs")).readFileSync(require("node:path").join(__dirname, "../../supabase/migrations/0036_collab_dados_da_divulgacao.sql"), "utf8");
+    await db.exec(sql.replace(/create policy[\s\S]*?;\n/g, "")); // rodar de novo não estraga nada (as regras da pasta já existem)
+    const r = await db.query<{ hora_collab: string; hora_inicio: string; hora_fim: string; artigo: string; logo_url: string }>(
+      "select hora_collab, hora_inicio, hora_fim, artigo, logo_url from public.collab_parceiros where id = $1", [rows[0].id]);
+    expect(r.rows[0]).toEqual({ hora_collab: "14h", hora_inicio: "14h", hora_fim: "", artigo: "", logo_url: "" });
+    await db.query("update public.collab_parceiros set artigo = 'A' where id = $1", [rows[0].id]);
+    await expect(db.query("update public.collab_parceiros set artigo = 'X' where id = $1", [rows[0].id])).rejects.toThrow();
+    const b = await db.query<{ public: boolean; allowed_mime_types: string[] }>("select public, allowed_mime_types from storage.buckets where id = 'logos-parceiros'");
+    expect(b.rows[0]).toEqual({ public: true, allowed_mime_types: ["image/png", "image/jpeg"] });
+  });
+});

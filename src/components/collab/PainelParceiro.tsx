@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CONTRAPARTIDAS, contrapartidaAntiga, ETAPA, MOTIVACOES, ORDEM, alertas, passosDoCard, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
+  ARTIGOS, CONTRAPARTIDAS, contrapartidaAntiga, ETAPA, faltaNoAcordo, horaInicio, normalizarInstagram, normalizarSite, textoFaltaNoAcordo, MOTIVACOES, ORDEM, alertas, passosDoCard, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
   type EtapaId, type Mensagem, type Parceiro,
 } from "@/lib/collab";
 import type { Acoes } from "./CollabApp";
 import PopDaEtapa from "./PopDaEtapa";
 import MensagensGrupo from "./MensagensGrupo";
+import LogoParceiro from "./LogoParceiro";
 import { ETAPAS_COM_ENVIO } from "@/lib/collab-envios";
 
 type Hist = { id: number; tipo: string; de: string | null; para: string | null; usuario_email: string; em: string };
@@ -24,15 +25,16 @@ async function copiar(t: string) {
 const fmtQuando = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
-const CAMPOS_FORM = ["empresa", "whatsapp", "segmento", "motivacao", "quem_aborda", "resposta", "data_collab", "hora_collab", "contrapartida",
+const CAMPOS_FORM = ["empresa", "whatsapp", "segmento", "motivacao", "quem_aborda", "resposta", "data_collab", "hora_inicio", "hora_fim", "artigo", "instagram", "site", "contrapartida",
   "cupom", "lp_url", "inscritos", "presentes", "observacao", "sim_em", "acordo_em", "reuniao_data", "reuniao_hora"] as const;
-// Campos das migrações 0034 e 0035: só vão ao banco quando mudam (assim o card salva mesmo antes da migração ser aplicada).
-const SO_SE_MUDOU = new Set<string>(["sim_em", "acordo_em", "reuniao_data", "reuniao_hora"]);
+// Campos das migrações 0034, 0035 e 0036: só vão ao banco quando mudam (assim o card salva mesmo antes da migração ser aplicada).
+const SO_SE_MUDOU = new Set<string>(["sim_em", "acordo_em", "reuniao_data", "reuniao_hora", "hora_inicio", "hora_fim", "artigo", "instagram", "site"]);
 const CAMPOS_DATA = new Set<string>(["data_collab", "sim_em", "acordo_em", "reuniao_data"]);
 type Form = Record<(typeof CAMPOS_FORM)[number] | "nome", string>;
 const formDe = (p: Parceiro): Form => {
   const f = { nome: p.nome } as Form;
   for (const k of CAMPOS_FORM) f[k] = p[k] == null ? "" : CAMPOS_DATA.has(k) ? String(p[k]).slice(0, 10) : String(p[k]);
+  f.hora_inicio = horaInicio(p); // antes da 0036, mostra a hora antiga
   return f;
 };
 
@@ -84,17 +86,21 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
     acoes.salvar(p.id, { checklist: c });
   };
   const moverPara = async (e: EtapaId, extra: Partial<Parceiro> = {}) => {
-    if (await acoes.salvar(p.id, { etapa: e, ...extra })) acoes.avisar(`${p.nome} → ${ETAPA[e].nome}`);
+    if (await acoes.salvar(p.id, { etapa: e, ...extra })) acoes.avisar(acoes.avisoDeMudanca({ ...p, ...extra, etapa: e }));
   };
   const salvarForm = async () => {
     const patch: Record<string, unknown> = { nome: form.nome.trim() || p.nome };
     const antes = formDe(p);
     for (const k of CAMPOS_FORM) {
-      const v = form[k].trim();
+      const v = k === "instagram" ? normalizarInstagram(form[k]) : k === "site" ? normalizarSite(form[k]) : form[k].trim();
       if (SO_SE_MUDOU.has(k) && v === antes[k]) continue;
       patch[k] = k === "inscritos" || k === "presentes" ? (v === "" ? null : Number(v)) : CAMPOS_DATA.has(k) ? (v || null) : v;
     }
-    if (await acoes.salvar(p.id, patch as Partial<Parceiro>)) acoes.avisar("Dados salvos");
+    if (await acoes.salvar(p.id, patch as Partial<Parceiro>)) {
+      // Instagram e site vão ao banco já ajustados (@ e https): a tela mostra o valor gravado.
+      setForm((f) => ({ ...f, instagram: normalizarInstagram(f.instagram), site: normalizarSite(f.site) }));
+      acoes.avisar("Dados salvos");
+    }
   };
   const campo = (k: keyof Form) => ({
     value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }),
@@ -158,6 +164,9 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
             </div>
           ) : (
             <>
+              {p.etapa === "acordo" && faltaNoAcordo(p).length > 0 && (
+                <div className="wv-al atencao" role="status"><span aria-hidden>◐</span><span><b>Para as imagens de divulgação:</b> {textoFaltaNoAcordo(faltaNoAcordo(p))} Os campos ficam em Dados do parceiro.</span></div>
+              )}
               {al.map((a) => (
                 <div key={a.texto} className={`wv-al ${a.nivel}`} role="alert"><span aria-hidden>{a.nivel === "risco" ? "⚠" : "◐"}</span><span><b>{a.nivel === "risco" ? "Risco" : "Atenção"}:</b> {a.texto}</span></div>
               ))}
@@ -248,7 +257,9 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               <label>Quem aborda<input {...campo("quem_aborda")} /></label>
               <label>Resposta<input {...campo("resposta")} placeholder="Ex.: Quer conversar" /></label>
               <label>Data da collab<input type="date" {...campo("data_collab")} /></label>
-              <label>Hora<input {...campo("hora_collab")} placeholder="Ex.: 17h" /></label>
+              <label>Hora de início<input {...campo("hora_inicio")} placeholder="Ex.: 14h" /></label>
+              <label>Hora de fim<input {...campo("hora_fim")} placeholder="Ex.: 18h" /></label>
+              <label>Artigo<select {...campo("artigo")} title="Como a empresa aparece na divulgação: a Weevo em parceria com A empresa ou O escritório"><option value="">A definir</option>{ARTIGOS.map((a) => <option key={a}>{a}</option>)}</select></label>
               <label>Data do sim à reunião<input type="date" {...campo("sim_em")} title="Preenchida sozinha quando o card entra em Reunião de fechamento" /></label>
               <label>Data da reunião<input type="date" {...campo("reuniao_data")} title="No dia, a reunião aparece no topo da aba Rotina" /></label>
               <label>Hora da reunião<input type="time" {...campo("reuniao_hora")} /></label>
@@ -256,6 +267,9 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
               <label>Contrapartida financeira<select {...campo("contrapartida")}><option value="">A definir</option>{CONTRAPARTIDAS.map((c) => <option key={c}>{c}</option>)}{contrapartidaAntiga(p.contrapartida) && <option value={p.contrapartida}>{p.contrapartida} (condição antiga)</option>}</select></label>
               <label>Cupom<input {...campo("cupom")} placeholder="CONVIDADO_EMPRESA" /></label>
               <label>Landing page<input {...campo("lp_url")} placeholder="weevoedu.com/empresa" /></label>
+              <label>Instagram<input {...campo("instagram")} placeholder="@empresa" /></label>
+              <label>Site<input {...campo("site")} placeholder="empresa.com.br" inputMode="url" /></label>
+              <div className="larga"><LogoParceiro sb={sb} p={p} acoes={acoes} /></div>
               <label>Inscritos<input type="number" min={0} {...campo("inscritos")} /></label>
               <label>Presentes<input type="number" min={0} {...campo("presentes")} /></label>
               <label className="larga">Observação<textarea {...campo("observacao")} /></label>

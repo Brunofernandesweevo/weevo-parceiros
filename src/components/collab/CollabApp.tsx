@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { criarClienteNavegador } from "@/lib/supabase/client";
 import { criarClienteSimulado, recomecarSimulacao } from "@/lib/collab-simulacao";
-import { DONO, ETAPA, META_PADRAO, MOTIVACOES, ORDEM, agruparPorEtapa, ativosDoFunil, comAlertaDoFunil, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
+import { DONO, ETAPA, faltaNoAcordo, textoFaltaNoAcordo, META_PADRAO, MOTIVACOES, ORDEM, agruparPorEtapa, ativosDoFunil, comAlertaDoFunil, dadosDaRepeticao, lerMeta, possiveisRepetidos, type EtapaId, type Mensagem, type Meta, type Parceiro, type TipoPadrao } from "@/lib/collab";
 import Rotina from "./Rotina";
 import Gantt from "./Gantt";
 import Logo from "./Logo";
@@ -23,6 +23,8 @@ export type Acoes = {
   criar: (dados: Partial<Parceiro>) => Promise<Parceiro | null>;
   excluir: (id: string) => Promise<boolean>;
   avisar: (t: string) => void;
+  // "Fulano → Acordo fechado", e na etapa 04 o que falta para as imagens de divulgação.
+  avisoDeMudanca: (p: Parceiro) => string;
 };
 type Repetido = { p: Parceiro; motivo: string };
 // Pergunta aberta quando alguém tenta criar um card de quem já está no funil.
@@ -60,7 +62,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
 
   const avisar = useCallback((t: string) => {
     setAviso(t);
-    setTimeout(() => setAviso(""), 2600);
+    setTimeout(() => setAviso((a) => (a === t ? "" : a)), t.length > 60 ? 6000 : 2600); // aviso longo fica mais tempo
   }, []);
 
   const carregar = useCallback(async () => {
@@ -105,9 +107,16 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
 
   const acoes: Acoes = {
     avisar,
+    avisoDeMudanca: (p) => {
+      const base = `${p.nome} → ${ETAPA[p.etapa].nome}`;
+      const falta = p.etapa === "acordo" ? faltaNoAcordo(p) : [];
+      return falta.length ? `${base}. ${textoFaltaNoAcordo(falta)}` : base;
+    },
     salvar: async (id, patch) => {
       const { data, error } = await sb.from("collab_parceiros").update(patch).eq("id", id).select().single();
-      if (error) { avisar(/reuniao_(data|hora)/.test(error.message) ? "Não salvou: falta aplicar a migração 0035 no Supabase" : "Não salvou: " + error.message); return false; }
+      if (error) { avisar(/reuniao_(data|hora)/.test(error.message) ? "Não salvou: falta aplicar a migração 0035 no Supabase"
+        : /hora_inicio|hora_fim|artigo|logo_url|instagram|'site'|\bsite\b/.test(error.message) ? "Não salvou: falta aplicar a migração 0036 no Supabase"
+        : /sim_em|acordo_em/.test(error.message) ? "Não salvou: falta aplicar a migração 0034 no Supabase" : "Não salvou: " + error.message); return false; }
       setParceiros((l) => l.map((x) => (x.id === id ? (data as Parceiro) : x)));
       return true;
     },
@@ -152,7 +161,7 @@ export default function CollabApp({ email, simulacao = false }: { email: string;
   const mover = async (id: string, etapa: EtapaId) => {
     const p = parceiros.find((x) => x.id === id);
     if (!p || p.etapa === etapa) return;
-    if (await acoes.salvar(p.id, { etapa })) avisar(`${p.nome} → ${ETAPA[etapa].nome}`);
+    if (await acoes.salvar(p.id, { etapa })) avisar(acoes.avisoDeMudanca({ ...p, etapa }));
   };
 
   // "Repetir" num card concluído: card novo da mesma pessoa, na rodada seguinte (migração 0029).

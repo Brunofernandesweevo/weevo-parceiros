@@ -47,4 +47,11 @@ Até daqui a pouco!`);
     expect(tem({ inscritos: 3, checklist: { grupo_inscritos: "x" } })).toBe(false);
     expect(tem({ inscritos: 3, checklist_itens: { "kit:5-A": [{ id: "outro", texto: "Outro" }] } })).toBe(false);
   });
+
+  it("usa a hora de início (migração 0036) e cai na hora antiga enquanto ela está vazia", () => {
+    const e = ENVIOS.find((x) => x.id === "img_d0")!;
+    const base = { empresa: "NTW", data_collab: "2026-12-15", hora_collab: "14h" } as unknown as Parceiro;
+    expect(textoDoEnvio(e, base, agora)).toContain("começa hoje às 14h");
+    expect(textoDoEnvio(e, { ...base, hora_inicio: "15h" }, agora)).toContain("começa hoje às 15h");
+  });
 });

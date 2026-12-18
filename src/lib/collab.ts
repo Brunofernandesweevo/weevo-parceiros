@@ -307,6 +307,9 @@ export type Parceiro = {
   // Dia e hora da reunião de fechamento (migração 0035). Com a data de hoje, entra no topo da Rotina.
   reuniao_data?: string | null;
   reuniao_hora?: string;
+  // O que as imagens de divulgação precisam (migração 0036). hora_inicio e hora_fim substituem hora_collab, que fica no
+  // banco só como cópia antiga (use horaInicio(p), que cai nela enquanto a 0036 não foi aplicada).
+  artigo?: "" | "A" | "O"; logo_url?: string; instagram?: string; site?: string; hora_inicio?: string; hora_fim?: string;
 };
 export type Mensagem = { id: number; forma: string; etapa: string; texto: string; padrao: boolean; ordem: number };
 
@@ -321,6 +324,33 @@ export function dadosDaRepeticao(p: Parceiro): Partial<Parceiro> {
     rodada: (p.rodada || 1) + 1, repete_de: p.id,
   };
 }
+
+// ---------- Dados da divulgação (migração 0036) ----------
+export const ARTIGOS = ["A", "O"] as const;
+export const horaInicio = (p: Pick<Parceiro, "hora_inicio" | "hora_collab">) => (p.hora_inicio || p.hora_collab || "").trim();
+// "https://instagram.com/empresa/", "instagram.com/empresa?igsh=x", "@empresa" ou "empresa" → "@empresa".
+export function normalizarInstagram(t: string) {
+  const s = (t || "").trim();
+  if (!s) return "";
+  const m = /instagram\.com\/([^/?#\s]+)/i.exec(s);
+  const nome = (m ? m[1] : s).replace(/^@+/, "").replace(/\/+$/, "").trim();
+  return nome ? "@" + nome : "";
+}
+// "empresa.com.br" → "https://empresa.com.br". Já com http(s), fica como está.
+export function normalizarSite(t: string) {
+  const s = (t || "").trim();
+  if (!s) return "";
+  return /^https?:\/\//i.test(s) ? s : "https://" + s.replace(/^\/+/, "");
+}
+// O que a etapa 04 Acordo fechado pede preenchido para as imagens de divulgação. Vazio = nada falta.
+export function faltaNoAcordo(p: Parceiro): string[] {
+  const campos: [string, unknown][] = [
+    ["empresa", p.empresa?.trim()], ["artigo", p.artigo], ["data", p.data_collab], ["hora de início", horaInicio(p)],
+    ["hora de fim", p.hora_fim?.trim()], ["cupom", p.cupom?.trim()], ["landing page", p.lp_url?.trim()], ["logo", p.logo_url?.trim()],
+  ];
+  return campos.filter(([, v]) => !v).map(([n]) => n);
+}
+export const textoFaltaNoAcordo = (falta: string[]) => `Falta preencher: ${falta.join(", ")}.`;
 
 export function proximaEtapa(e: EtapaId): EtapaId | null {
   const i = ORDEM.indexOf(e);

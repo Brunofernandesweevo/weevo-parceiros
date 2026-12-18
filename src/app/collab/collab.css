@@ -481,3 +481,8 @@ label.wv-rot-item{cursor:pointer}
 .wv-gt-semdata.faixa{position:absolute;left:4px;margin:0;font-size:11px}
 .wv-gt-barras{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px;font-size:12px}
 .wv-gt-barras li{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+/* Logo do parceiro no card (migração 0036) */
+.wv-logo-parceiro{display:grid;gap:6px}
+.wv-logo-parceiro .rot{font-size:12px;color:var(--muted)}
+.wv-logo-parceiro .lin{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wv-logo-parceiro img{display:block;max-height:64px;max-width:160px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px}

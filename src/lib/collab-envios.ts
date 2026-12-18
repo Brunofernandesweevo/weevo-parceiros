@@ -1,7 +1,7 @@
 // Envios nos grupos do WhatsApp na reta final do Workshop em Collab (pedido do Márcio, 15/12/2026).
 // Cada envio é uma imagem com a mensagem. O de D-0 é o texto que o Márcio já usa, com os emojis dele;
 // os de D-7 e D-1 seguem o mesmo modelo. A imagem é anexada em cada card (ImagemEnvio.tsx).
-import { diasAte, type EtapaId, type Parceiro } from "./collab";
+import { diasAte, horaInicio, type EtapaId, type Parceiro } from "./collab";
 import { diasEntre } from "./collab-prazos";
 
 export type Envio = { id: "img_d7" | "img_d1" | "img_d0"; dia: 7 | 1 | 0; imagem: string; grupo: string; montar: (p: Parceiro, dias: number) => string };
@@ -11,7 +11,7 @@ const questionario = `📝 Antes de chegar, responda o questionário rápido. Co
 https://weevoedu.com/questionario`;
 // Sem empresa ou hora no card, fica o aviso entre colchetes para ninguém mandar sem perceber.
 const empresa = (p: Parceiro) => p.empresa.trim() || "[NOME DA EMPRESA]";
-const hora = (p: Parceiro) => p.hora_collab.trim() || "[HORA]";
+const hora = (p: Parceiro) => horaInicio(p) || "[HORA]";
 const diaMes = (p: Parceiro) => (p.data_collab ? p.data_collab.slice(5, 10).split("-").reverse().join("/") : "[DATA]");
 
 // id: o mesmo do passo no checklist do card (collab.ts). Marcar num lugar marca no outro.

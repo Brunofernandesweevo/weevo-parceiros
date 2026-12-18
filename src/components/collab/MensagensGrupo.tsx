@@ -1,14 +1,14 @@
 "use client";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { rotuloD, type Parceiro } from "@/lib/collab";
+import { horaInicio, rotuloD, type Parceiro } from "@/lib/collab";
 import { ENVIOS, textoDoEnvio } from "@/lib/collab-envios";
 import ImagemEnvio from "./ImagemEnvio";
 
 // As três mensagens dos grupos (D-7, D-1 e D0), já com a empresa, a data e a hora do card. Marcar o envio é no
 // checklist da etapa ou na aba Rotina.
 export default function MensagensGrupo({ sb, p, avisar, copiar }: { sb: SupabaseClient; p: Parceiro; avisar: (t: string) => void; copiar: (texto: string) => void }) {
-  const falta = [!p.empresa.trim() && "a empresa", !p.data_collab && "a data da collab", !p.hora_collab.trim() && "a hora"].filter(Boolean);
+  const falta = [!p.empresa.trim() && "a empresa", !p.data_collab && "a data da collab", !horaInicio(p) && "a hora de início"].filter(Boolean);
   return (
     <section className="wv-bloco">
       <h3>Mensagens dos grupos</h3>
