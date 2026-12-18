@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   ARTIGOS, CONTRAPARTIDAS, contrapartidaAntiga, ETAPA, faltaNoAcordo, horaInicio, normalizarInstagram, normalizarSite, textoFaltaNoAcordo, MOTIVACOES, ORDEM, alertas, passosDoCard, passosPorPop, hojeISO, linkWhats, mensagensDaEtapa, montarMensagem, proximaEtapa,
@@ -60,6 +60,19 @@ export default function PainelParceiro({ p, mensagens, acoes, sb, email, fechar,
   const wa = texto ? linkWhats(p.whatsapp, texto) : "";
   const [hist, setHist] = useState<Hist[]>([]);
   const [form, setForm] = useState<Form>(formDe(p));
+  // O banco também muda o card sozinho (ex.: a data do acordo ao entrar em 04). O formulário acompanha esses valores,
+  // menos nos campos que a pessoa está editando. Sem isso, o campo ficava vazio e o Salvar apagava a data.
+  const base = useRef<Form>(formDe(p));
+  useEffect(() => {
+    const novo = formDe(p);
+    const antigo = base.current;
+    base.current = novo;
+    setForm((f) => {
+      const r = { ...f };
+      for (const k of Object.keys(novo) as (keyof Form)[]) if (f[k] === antigo[k]) r[k] = novo[k];
+      return r;
+    });
+  }, [p]);
   const [motivo, setMotivo] = useState("");
   const [saindo, setSaindo] = useState(false);
   const mudouForm = JSON.stringify(form) !== JSON.stringify(formDe(p));

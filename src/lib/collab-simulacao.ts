@@ -149,6 +149,9 @@ class Consulta implements PromiseLike<Resposta> {
         if (this.tabela === "collab_parceiros") {
           l.atualizado_em = agora();
           if (antes !== l.etapa) { l.etapa_desde = agora(); this.historico(l.id as string, "etapa", antes as string, l.etapa as string); }
+          // Como o banco (migração 0034): ao entrar na coluna, preenche a data do sim ou do acordo se estiver vazia.
+          if (antes !== l.etapa && l.etapa === "reuniao" && !l.sim_em) l.sim_em = agora().slice(0, 10);
+          if (antes !== l.etapa && l.etapa === "acordo" && !l.acordo_em) l.acordo_em = agora().slice(0, 10);
         }
       }
     } else {
